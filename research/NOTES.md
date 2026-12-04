@@ -9805,3 +9805,17 @@ Still not checked on the camera: a photo on a film with a shift (live view shows
   code it moves differ from beta4). Feedback on beta4 before release: crombach on #99, "does seem to work as you
   outlined"; the WB menu's stars on a film with a shift are cosmetic.
 
+
+## The shooting screen's OSD draw buffers and palettes (2026-12-04; issue #127 hunt; emulator only)
+Full numbers in `research/border/PLAN-127.md` (its "mechanism hunt" section). Kept here because they are general:
+- Ports, `OM_EMU_MODEL=E147`: `GPI_DRAW_OSD_RECTANGLE` runtime `0x610f74e6`, `GPI_DRAW_OSD_LINE` `0x610f73db`.
+- Live view (grid on, Border +3) draws into exactly two OSD records, `0x62b77c74` and `0x62b77c84`, **alternating frame
+  to frame**; the menu pages use the other records a few times. The current one is `u32[layer table + 4 * u8[0x6036faac]]`
+  (om-emu `lab/text.mjs:267 front_record`), layer tables `0x62b8f704` / `0c` / `14` for GUI layer 0 / 1 / 2.
+- The rectangle call's colour argument is **one byte: an index into that plane's palette** (`dev/engine.mjs cmdFill`).
+  Plane arrays `0x62b78cbd` (pid 61, 32 colours: black 2, white 14), `0x62b784bd` (pid 62, 256: white 6, black 33),
+  `0x62b77cbd` (pid 63, 256: white 13, black 7); 4 B per colour, the 4th is alpha (x 8 = coverage). om-emu's display
+  demo comment that 13 is white in palette 62 is wrong, per this dump.
+- Not settled: which GUI layer's table owns `c74` / `c84` (so which plane, so which colour constants), and whether a
+  solid fill composes over the live image - the driver's new `fill:` verb still throws "outside a drawing() bracket".
+- Driver verbs added on `feature/border-127` for this hunt, probe only: `mem:ADDR:LEN` and `fill:X,Y,W,H,C,PLANE,BUF`.
