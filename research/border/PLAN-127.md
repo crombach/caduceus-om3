@@ -51,7 +51,8 @@ different grid style id or our own draw path.
    grid builders? If yes, the existing `bl_gv` path may already reach them and only needs the style/colour change plus
    a border value known while editing (the slot being edited is on screen). If no, a separate light draw path is needed.
    **Not researched yet.**
-3. **Fill vs line in the editor.** The issue asks for a border *preview*, the live view only has its inner-edge line.
+3. **Fill vs line in the editor.** *(settled today by the owner - see "The plan for #127 (v2)" at the end).* The issue
+   asks for a border *preview*, the live view only has its inner-edge line.
    A filled band needs the OSD rectangle path (or painting into a buffer as `bd_run` does, which is far too heavy for
    live screens). Behaviour difference from the current release → the owner's call: state it, do not decide it.
 
@@ -217,3 +218,47 @@ or the card makers stop with `no font` (the build itself, LookLab and the test s
   record. Rebuild with `firmware/build.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out DIR`, then rerun
   `tools/test/emu_test.py` after any change before opening the pull request. Nothing here is camera-tested, and
   nothing goes on the owner's card until they say so.
+
+## The plan for #127 (v2, 2026-12-04; the owner settled fill vs line today)
+
+**Owner, in chat today:** show the **whole border band**, not just its inner edge, on live view and in the profile
+editor; "would have to be a near-zero performance hit". That answers question 3: a filled band, both screens, colour
+by sign (white 1..5, black -1..-5 = the photo's own `BD_WORD` / `BD_BLACK`).
+
+**Why the grid path cannot show a band** (camera-tested shape today, `research/NOTES.md:6416`): every grid rect is a
+line segment 2 px wide and is never filled, and the grid has only 5 "V" + 3 "H" slots - a band wants 4 filled rects.
+So the band needs the OSD engine's own rectangle draw: `GPI_DRAW_OSD_RECTANGLE` runtime `0x610ddeda` (emulator
+`om-emu emu/src/lab/osd.mjs:304 rectangle(x, y, w, h, colour, layer, buffer)`), and the engine command under it is a
+solid fill (`dev/engine.mjs:92 cmdFill`: colour byte, width, height, target address, guard-checked). The Picture
+Mode panel the camera already paints over the live view is the same kind of draw, so filling a band over the live
+image is not a new capability - **analysis, not yet tried by us.**
+
+1. **Hook:** keep what is already shipped - the four grid builders' grid read (`bl_gv`, `hook_blk` `0x611c7922`). The
+   read runs in live view and in the Picture Mode screen (an earlier run found our value read running there while the
+   submenu is open; today's `px:` run finds no line there), so one hook covers both halves of #127, with the picture
+   rect and aspect from the same thirds record as now. **The Picture Mode screen part is emulator only, unwatched today
+   - re-watch `WATCH=60f94408,60f944da` there before coding on it.**
+2. **Draw:** 4 fills per frame (top, bottom, left, right) at the picture's rect, thickness `B = max(1, S 983 L >> 16)`
+   exactly as `bd_run`, so the preview matches the saved file bit for bit (`research/border/model.py` covers B).
+3. **Colour:** the sign is already in hand at `editor.s:23156`, before `bgt 4f / not / inc` normalizes it: keep it in
+   the free bits above `v` (bit 10 and up) and pass white or black at the draw site.
+4. **Space:** a few hundred bytes. GUIDES.BIN block (16448 B malloc cap) or section 6 past the sliders branch, which
+   means raising the loader's end word to the camera-proven `0x60f99800` (`experiment/firmware-space-probe-256k`).
+5. **Cost:** 4 fills instead of 8 thin lines. At Border 5 on the emulator's 800 x 600 picture (B = 45) the band is
+   126 000 of 480 000 pixels, about 26 % of the frame, against a Picture Mode panel the camera fills every frame in
+   the menu - the same class of work as stock OSD, but **only the owner's in-camera test can judge "no lag"**.
+6. **Must stay as now:** nothing in the stills or video files (the band is display only, `bd_run` untouched), no band
+   in video / S&Q / the movie grid 446, none before the first half-press, and the grid's own thirds / golden lines
+   still draw beside it.
+7. **Tests** in `tools/test/emu_test.py` on the same branch, one behaviour each: a luma verb for a composed pixel
+   (`expect:py:X,Y=VALUE`), then band present and white for +1..+5, present and black for -1..-5, none at Border 0,
+   none before the first half-press, none in video, and the seven border tests above still passing.
+8. **The three unknowns, in the order to settle them** (all emulator / analysis until the owner flashes):
+   a. **how our code gets the current screen's OSD draw buffer** (`a0` of the rectangle call). The stock callers of
+      `0x610ddeda` are in blocks `01_0101_41ec0000` / `02_0106_458c0000`, and the calls are indirect - grepping for a
+      call site finds nothing, so look for the word `0x610ddeda` in the data tables instead (scan the decoded blocks,
+      or the emulator's runtime memory). This is the piece that decides whether the fill is cheap to write.
+   b. **does a solid fill land over the live image** rather than behind it (the `layer` argument; the shooting screen's
+      GUI layers are 0/1/2 to the osddraw planes, `SHOOTING_PALETTE_FOR_PLANE`).
+   c. **what the colour argument means** there: a colour word or a palette index (the GUI palettes for the shooting
+      screen are pids 61 / 62 / 63, heap-built, entries 14 B apart near `0x81887f18` - read them with a `peek:` verb).
