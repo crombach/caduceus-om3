@@ -213,6 +213,30 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const at = (X, Y) => Buffer.from(px.slice((Y * w + X) * bpp, (Y * w + X) * bpp + 3)).toString('hex');
     if ((at(x, y) === at(x2, y2)) !== same) { console.error(`${t}: ${at(x, y)} / ${at(x2, y2)}`); process.exit(1); }
   }
+  else if (t.startsWith('mem:')) {
+    // mem:ADDR:LEN (the #127 hunt, 2026-12-04; probe only, reads nothing but the camera's own tables): prints LEN bytes
+    // at ADDR as hex, then the LEN/4 little-endian words. Both hex. Used for the GUI layer tables (GUI_BUFFER_TABLES
+    // 0x62b8f704 / 0c / 14 per GUI layer, the front/back byte at 0x6036faac - see the run's numbers in
+    // research/border/PLAN-127.md), an OSD record (16 B: base, kind, stride, height)
+    // and a plane's palette array (4 B per colour).
+    const [at, n] = t.slice(4).split(':').map((x) => parseInt(x, 16));
+    const bb = Buffer.from(rd(at >>> 0, n));
+    console.error('MEM', at.toString(16), n.toString(16), bb.toString('hex'));
+    console.error('MEMW', at.toString(16), Array.from({ length: n / 4 }, (_, i) => bb.readUInt32LE(4 * i).toString(16)).join(' '));
+  }
+  else if (t.startsWith('fill:')) {
+    // fill:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-04; probe only, no firmware code): paints one solid rect through
+    // the camera's own GPI_DRAW_OSD_RECTANGLE (0x610f74e6) inside a drawing() bracket, exactly as om-emu's display
+    // demo_gui does: C is the palette index of plane PLANE (GUI layer L draws on plane (L + 1) % 3), BUF the record's
+    // slot in lab.records. Shows what that draw would do on the shooting screen before any of our code is written.
+    // Tried today (2026-12-04, /tmp/opencode/probe/fill_test.py): it throws `EngineError: outside a drawing() bracket`
+    // (firmware error log 0x1c005002 from 0x60062531 = dis 0x50041511) part way through a play session, so the fill
+    // result is not read yet - the bracket has to be opened where the session's lab accepts it.
+    const [x, y, wd, ht, col, plane, buf] = t.slice(5).split(',').map(Number);
+    const st = lab.drawing_enter();
+    try { lab.rectangle(x, y, wd, ht, col, plane, buf); } catch (e) { lab.drawing_exit(st, e); }
+    lab.drawing_exit(st);
+  }
   else if (t.startsWith('expect:gui:')) {
     // expect:gui:NAME ends the run with exit 1 unless the GUI state's name ends with NAME.
     const got = String(lab.state_names.get(lab.state()) ?? lab.state());

@@ -262,3 +262,37 @@ image is not a new capability - **analysis, not yet tried by us.**
       GUI layers are 0/1/2 to the osddraw planes, `SHOOTING_PALETTE_FOR_PLANE`).
    c. **what the colour argument means** there: a colour word or a palette index (the GUI palettes for the shooting
       screen are pids 61 / 62 / 63, heap-built, entries 14 B apart near `0x81887f18` - read them with a `peek:` verb).
+
+## The mechanism hunt, measured today (2026-12-04; emulator only, no firmware written yet)
+
+Ports for this firmware, as om-emu reports them with `OM_EMU_MODEL=E147` (`emu/src/lab/osd.mjs`): `GPI_DRAW_OSD_RECTANGLE`
+runtime `0x610f74e6`, `GPI_DRAW_OSD_LINE` runtime `0x610f73db` (`0x610ddeda`, written in point 8a above, did not fire
+today - watch the two addresses above instead). GUI layer buffer tables `0x62b8f704` / `0c` / `14` (GUI layer 0 / 1 / 2),
+the front/back byte at `0x6036faac`, the three plane palette arrays `0x62b78cbd` (plane 0 = pid 61, 32 colours),
+`0x62b784bd` (plane 1 = pid 62, 256), `0x62b77cbd` (plane 2 = pid 63, 256), 4 B per colour (R, G, B, alpha, alpha x 8 =
+coverage). Probes: `/tmp/opencode/probe/who_draws.py` and `osd_tables.py`, driver verbs `WATCH=...` and the new `mem:`
+(see `tools/emulator/session_ed1.mjs`).
+
+1. **Which buffer the shooting screen draws into - settled in principle.** With live view up, grid on and Border +3,
+   the two watches see 317 calls in a run that also opened and closed the Picture Mode submenu: rectangle into
+   `0x62b77c84` (112) and `0x62b77c74` (110), line into `0x62b77c74` (35) and `0x62b77c84` (35); the other records
+   (`0x62b77c34` / `44` / `54` / `64`) get only the handful of calls the menu pages make. A live-view-only run gives
+   66 / 66 and 34 / 33. So the shooting screen draws into exactly two records, **alternating frame to frame** (one
+   record is front, the other back). om-emu's own text callback shows how the current one is found
+   (`lab/text.mjs:267 front_record`): `record = u32[layer table + 4 * u8[0x6036faac]]`, two loads, no searching, and
+   `0x6036faac` read `00` in the sample. **Our code can do the same: read the byte, index the layer's table, pass that
+   word as `a0`** - so no hunting for a call site is needed after all, and a fill into the front record cannot lag a
+   frame. Which layer's table owns `c74` / `c84` is not settled (the read was 10 B): that picks the osddraw plane, so
+   the plane, and so the colour constants. A 16 B read of each table answers it (next session's first run).
+2. **The colour argument - a palette index, settled (emulator only).** `dev/engine.mjs:92 cmdFill` writes one colour
+   byte per pixel into the plane's 8 bpp surface, so the byte indexes that plane's palette. Dumped greys, alpha 255:
+   plane 0 (pid 61) black 2, 15 = 170, 14 = 254, 13 = 85; plane 1 (pid 62) white 6 = 255 (1 = 254), black 33, 2..5 =
+   210 / 170 / 130 / 80; plane 2 (pid 63) white 13 = 255 (10 = 254), black 7, 11 = 170, 12 = 85. So white and black are
+   two constants once the plane is known. Ignore om-emu's display demo comment that 13 is white in palette 62: the dump
+   says palette 62 index 13 is not a grey (its white is 6); that comment is the harness's, not a measurement.
+3. **Does a fill land over the live image - still open.** The `fill:` verb added today paints through the camera's
+   own rectangle port inside a `drawing()` bracket, as om-emu's `demo_gui` does, and so far it only throws
+   `EngineError: outside a drawing() bracket` (firmware error log `0x1c005002` from `0x60062531` = dis `0x50041511`)
+   part way through a play session, so no composed pixel has been read yet. Next session: open the bracket where the
+   session's lab accepts it (or drive it between the session's own compose steps), then sample the band's pixels with
+   `px:` against the live view's `ycc(11,128,128)`, the same way the shipped border line is checked.
