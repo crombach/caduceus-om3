@@ -77,6 +77,9 @@ function armWatch(L) {
 }
 if (WATCH.size && !bootLab) armWatch(lab);
 lab.sim.write(0xa32de590, new Uint8Array([0xff, 0x03, 0, 0])); lab.sim.write(0x60369308, new Uint8Array([0x00, 0xf0, 0, 0]));
+// shot:FILE.png writes the composed screen's RAW bytes as an RGB PNG; those bytes are Y, Cb, Cr, not R, G, B (om-emu's
+// compose), so the picture's colours are only right after research/showcase/ycc2rgb.py (what research/showcase/shoot.sh
+// does for every shot: NAME.png -> NAME.rgb.png -> NAME.png).
 const shot = (file, tick = true) => {
     if (tick) s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true); const w = comp.header.width, h = comp.header.height, px = comp.raw; const bpp = px.length / (w * h); console.log('shot', w, h, bpp, comp.status, comp.errors.length);
     const raw = Buffer.alloc((w * 3 + 1) * h);
@@ -187,6 +190,19 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     for (const o of offs) at = o.endsWith('*') ? u32((at + parseInt(o, 16)) >>> 0) : (at + parseInt(o, 16)) >>> 0;
     const got = Buffer.from(rd(at >>> 0, hex.length / 2)).toString('hex');
     if (got !== hex.toLowerCase()) { console.error(`expect:mem ${where}: ${got}, not ${hex}`); process.exit(1); }
+  }
+  else if (t.startsWith('px:')) {
+    // px:X,Y,X,Y,... prints the composed rear-screen pixels at those points as the eye sees them: the raw Y / Cb / Cr
+    // bytes converted with research/showcase/ycc2rgb.py's inverse BT.601 (the shot: PNGs hold those raw bytes).
+    s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true);
+    const w = comp.header.width, px = comp.raw, bpp = px.length / (w * comp.header.height);
+    const cs = [], co = (v) => Math.max(0, Math.min(255, v)), nn = t.slice(3).split(',').map(Number);
+    for (let k = 0; k + 1 < nn.length; k += 2) { const X = nn[k], Y = nn[k + 1], o = (Y * w + X) * bpp;
+      const yy = px[o], cb = px[o + 1] - 128, cr = px[o + 2] - 128;
+      cs.push(`${X},${Y}=rgb(${co(yy + ((91881 * cr + 32768) >> 16))},${co(yy + ((-22554 * cb - 46802 * cr + 32768) >> 16))},` +
+        `${co(yy + ((116130 * cb + 32768) >> 16))}) ycc(${px[o]},${px[o + 1]},${px[o + 2]})`);
+    }
+    console.error('PX', curStep, cs.join(' ')); continue;
   }
   else if (t.startsWith('expect:pxsame:') || t.startsWith('expect:pxdiff:')) {
     // expect:pxsame:X,Y,X2,Y2 / expect:pxdiff:X,Y,X2,Y2 (border preview, 2026-11-17): the rear screen drawn as shot:

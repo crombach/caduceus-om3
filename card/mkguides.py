@@ -9,16 +9,19 @@ Stream format: OSD type 11 (header 4 B: h-1 | w-1 << 12 | 11 << 24, then 64-bit 
 token = index << 4 | run - 1).
 GUIDES.BIN v4: 'OM3G' | u32 total | u32 crc32(bytes 12..) | u16 w | u16 h | u32 len1..len4 | streams, each padded to 4 B.
 usage: mkguides.py OUT.BIN [--preview PNG]"""
-import argparse, struct, zlib
+import argparse, os, struct, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
 W, H, BOX = 175, 50, 109
 CAP, OW, DESC = 31, 15, 6
-FONTS = ['/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf',
-         '/System/Library/Fonts/Supplemental/Arial Narrow.ttf']
-BOLD = ['/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf', '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf']
+FONTS = ([p] if (p := os.environ.get('OM3_FONT')) else []) + [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Narrow.ttf']
+BOLD = ([p] if (p := os.environ.get('OM3_FONT_BOLD')) else []) + [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf']
 
 
 def font(paths, size):

@@ -1,0 +1,219 @@
+# Issue #127 — Border preview in the profile editor (working notes, 2026-12-03)
+
+Status words below mean: **camera-tested** = seen on the owner's OM-3; **emulator only** = om-emu; **analysis / guess**.
+This branch is a notes branch: nothing here is built for the card, and no firmware behaviour has changed.
+
+## The request (GitHub issue #127, crombach, 2026-12-01; labels: color profile, live view)
+
+- Today a Border setting only shows as a line in live view. The user wants to see the border in the profile editor too.
+- Positive border value → a white border preview; negative → a black border preview.
+- The editor's preview position must match where the border appears in live view.
+- The live-view border line: white when the active profile / film sim border value is positive, black when negative.
+- No noticeable performance impact; as fast and light as possible (high priority).
+
+## Scope decision (settled with the owner in chat)
+
+- "Profile editor" = the **in-camera editor for COLOR 1-4 and FILM 1-20**, not LookLab and not the Picture Mode row
+  itself. LookLab already previews borders (`webapp/src/preview.ts:280` `om3Border(...)`, shown by `main.ts:2101`)
+  and has no live view, so #127 is firmware work.
+- Owner, in chat: the Picture Mode menu renders atop a live view that is **not darkened** — the regular live image with
+  the profile editor interface drawn instead of the usual live-view interface. So "editor screen" and "live view" share
+  the same image underneath; the placement requirement means the same picture rect and the same B as live view.
+
+## What v0.40/v0.41 already do (camera-tested, main 5f5d972)
+
+| Piece | Where | What |
+|---|---|---|
+| Border in the photo | `firmware/src/editor.s:19695` `bd_run` (header at 19665) | paints the border into the still's buffer after halation and grain: `BD_WORD 0x80ff80ff` (Y 255 = white) for 1..5, `BD_BLACK 0x80008000` (Y 0 = black) for -1..-5. `bd_tab` = 983 / 1966 / 2949 / 3932 / 4915 = 1.5 / 3 / 4.5 / 6 / 7.5 % of the short side. |
+| Width formula | `B = max(1, S * 983 * level >> 16)`, `S = min(W, H)`; `Bp = (B + 1) / 2` pairs | exact model `research/border/model.py`, bit-exact in om-emu (`research/border/emu_check.py`). |
+| Slot | slot byte +50 = −5..5 (− = black, + = white), set in the profile editor | `docs/USING.md:62` Border row. |
+| Live-view line | `editor.s:23080` `bl_gv` + `23188` `bl_tail`, hooks `hook_bga/bgb/bgC/bgd` (the four grid builders) and `hook_blk` 0x611c7922 | the shooting screen's grid shows the border's inner edge as a frame line; the value read by `gui_get` (0x610fd8ef) is encoded `BL_V | L << 4 | v`, the camera's line-style lookup misses, and `bl_tail` fills the grid's own line slots (`bl_r`: 5 "V" + 3 "H" rects, `{x0,y0,x1,y1}` u16, 2 px wide) so **the camera draws the line with the grid's own pen**. Photo modes only, after the first half-press (`STATE`, `el_hold`); not video / S&Q / the movie grid 446. |
+| Tests | `tools/test/emu_test.py` `BORDER_LINE_ON` / `BORDER_LINE_OFF` | emulator: `pokep:685=01` (the editor's dirty byte) makes the line appear; the test asserts a pixel difference along `0,200,320,200`. |
+
+**Why the line is not white/black today (analysis):** the line goes through the camera's grid layer, which draws every
+line in the grid colour and never fills a rectangle (`research/NOTES.md:6417`). Making it white/black needs either a
+different grid style id or our own draw path.
+
+## Open questions (the real work)
+
+1. **Live-view line colour.** Two candidate paths:
+   - *Cheapest:* the frame-lines style table `0x60377760` (styles 22 / 26 / 27 / 29 / 30 / 31 are already used by
+     framelines-1, `cr_gvf` on 0x612385d1). Dump the table in the emulator and look for a stock style that draws white
+     or black; `bl_gv`/`bl_tail` pick the style instead of leaving the grid pen alone. No new drawing code if a style
+     exists. **Not checked yet.**
+   - *Heavier:* our own rectangles through the OSD engine — om-emu exposes
+     `GPI_DRAW_OSD_RECTANGLE = 0x510bceba`, `GPI_DRAW_OSD_LINE = 0x510bcdaf` (`om-emu emu/src/lab/osd.mjs:33`,
+     `rectangle(x, y, w, h, colour, layer, buffer)` at :304). Untested on the camera; a per-frame call in live view is
+     exactly where a lag would hurt. Note `dis.sh 0x60021020 0x62021020 | grep 510bceba` found no call in the main
+     block, so its callers live in another block (`01_0101_41ec0000` / `02_0106_458c0000`) — search there if needed.
+2. **The editor screens.** Do the COLOR 1-4 (HSL wheel pages, `research/NOTES.md:30-244`) and FILM 1-20 (cells,
+   `fl_mk`, `mkicons.film_digits` / `film_ldigits` / `lv_parts`, NOTES.md around 1234) screens run one of the four
+   grid builders? If yes, the existing `bl_gv` path may already reach them and only needs the style/colour change plus
+   a border value known while editing (the slot being edited is on screen). If no, a separate light draw path is needed.
+   **Not researched yet.**
+3. **Fill vs line in the editor.** The issue asks for a border *preview*, the live view only has its inner-edge line.
+   A filled band needs the OSD rectangle path (or painting into a buffer as `bd_run` does, which is far too heavy for
+   live screens). Behaviour difference from the current release → the owner's call: state it, do not decide it.
+
+## Code space / safety
+
+- Code for this would go in section 6 past the sliders branch, or the GUIDES.BIN block (16448 B malloc cap); proven
+  space: section 6 tails to 0x60f59800 (+64 KiB, 2026-11-07) and 0x60f99800 (+256 KiB, GX3, 2026-11-10) — a build
+  using it must raise the loader's end word as that branch does. `firmware/editor.ld` sizes are checked by `build.py`.
+- The empty stretches between sections are NOT loaded on the camera (do not use).
+- Per-frame cost matters: live view runs every frame; any new path must be branch-cheap, like `bl_gv`'s pre-checks.
+
+## Environment (built today; how to reproduce)
+
+- Official firmware copy used: `/mnt/c/Users/culle/Desktop/photography/caduceus-om3-main/OLY_E_147_1100_0000_0000.BIN`
+  (sha256 `8c133084…`, matches `releases/v0.40.3/SHA256SUMS`). Workspace: `~/om3-work` (toolchain 2.42, decoded main
+  block, om-emu at `cafd92d` unpacked/E147, stock, `card.omsd`, `out-check/`); `. ~/om3-work/env.sh` for the paths.
+- `research/setup.sh` now completes 6/6 on this machine. Two things were needed:
+  - mtools without root: `apt-get download mtools` + `dpkg-deb -x` into `/tmp/opencode/mtools-pkg`, binaries in `~/bin`
+    (put `~/bin` on PATH for setup and emulator runs).
+  - **Missing font**: `DejaVuSansCondensed.ttf` is not installed here (only `DejaVuSans.ttf`), and the build's icon /
+    label makers need the Condensed faces. Debian ships them in **`fonts-dejavu-extra`** (not `fonts-dejavu-core`);
+    got the .deb with `apt-get download` + `dpkg-deb -x` into `/tmp/opencode/dej`, copied `DejaVuSansCondensed.ttf`
+    and `-Bold.ttf` to `~/om3-work/fonts/` (a libreoffice copy also exists under `~/.lmstudio/extensions/...`;
+    same glyphs, slightly different file). `mkicons.py`, `card/mklabels.py` and `card/mkguides.py` only look in the
+    Debian / macOS font paths; this branch adds `OM3_FONT` / `OM3_FONT_BOLD` overrides so the build works without
+    root. **Build-portability change, not firmware behaviour — the owner decides whether it merges.**
+    With the override set, `research/setup.sh` completes 6/6 and `firmware/build.py` exits 0 (`out-check/`).
+  - Not yet explained (analysis): this checkout's `build.py` package is `e05a530d…` while `releases/v0.40.3` says
+    `DCOLYMP/E1479999.BIN` is `1545404e…`; `firmware/patch.py --release v0.40.3` from `patch.json` does make
+    `1545404e…`, and the two 240517120-byte files differ in only 58 bytes (first at `0xF2A3E0`). So the byte-exact
+    rebuild check does NOT pass on this machine yet — find those 58 bytes before trusting any build for the card.
+- om-emu pin warning at setup: "last checked 9 days ago" — run `tools/emulator/bump_om_emu.sh` (see
+  `research/TESTING.md`) if a newer pin is wanted.
+- Fork branch `feature/agentify` (crombach) has a `Makefile` with agent/developer entry points
+  (`build`, `run`, `test`, `test-emu`, `looklab`, `setup-manual STOCK=…`) — useful for the emulator; it is ahead of
+  `main` (it merged `androidfanman:main` and carries LookLab/doc changes), so this session stayed on `main`.
+
+## Emulator probe results so far (emulator only)
+
+- Ran `tools/emulator/session_ed1.mjs` on `out-check/main.bin` with the stock `card.omsd`: the Picture Mode screen
+  opens (`gui: SS_MENU_LV/ID_ST_DIRECT_PICTUREMODE_ART`), grid/frame-line path runs.
+- Probe attempt "does poking the slot make the line white?": `pokep:50=01,51=10 pokep:685=01` then shots `b1/b2/b0.png`
+  and `expect:pxdiff:0,200,320,200,b1,b0` → **no change** (run exited 0). Reason found in the code: `bl_gv` reads the
+  Border byte at `(32 + 50, a1)` per slot, i.e. **profile offsets 82, 146, 210, 274** (slot base is 32, stride 64), not
+  50. So the probe wrote the wrong byte. Re-run with `pokep:82=01,83=10` (level byte is the next one) — that tells us
+  whether the sign of the value is available to `bl_gv` at draw time (it is read there, so it should be).
+- Useful session verbs (`session_ed1.mjs`): `pokeb:ADDR=V`, `pokep:OFF=HEX` (offsets from `POOL + u16(STATE) - 1`),
+  `pset:`, `shot:NAME.png`, `expect:pxdiff:...` / `expect:pxsame:...`, `tap:X:Y`, `hold:KEY`, `poweroff`.
+  The old summary's `set:BD_V:3` is **not** a verb (KeyError) — use `pokep:` instead.
+
+## Testing plan (order fixed by the owner, 2026-11-15: build → emulator → owner's camera test → done)
+
+1. Build in a worktree/branch, then `python3 tools/test/emu_test.py BUILD_DIR --stock STOCK_BIN`
+   (`research/TESTING.md`) — must exit 0 before any pull request; pass/known/FAIL lines go in the PR body.
+2. New tests in `tools/test/emu_test.py` on the same branch, one behaviour each, checked through the debug log:
+   - live-view line is white for +1..+5, black for -1..-5 (pixel colour along the existing line strip, not just "a
+     difference");
+   - the line still does not appear before the first half-press, in video / S&Q, or with Border 0 (existing
+     `BORDER_LINE_ON/OFF` behaviour must still hold);
+   - the editor screens show the border preview at the same place as live view (emulator screenshots).
+3. Emulator screenshots of the COLOR 1-4 and FILM 1-20 screens with Border +2, +5, -2, -5, 0 sent **to the owner for
+   approval** (new images rule) before the owner flashes.
+4. Owner's in-camera test decides "done". Performance judgement (no lag in live view) is the owner's too.
+5. What stays camera-only: stills output, video, timing — say so in the PR body; for a bug row in "Past regressions".
+
+## Re-check on this machine, 2026-12-04 (emulator only; every status word below is emulator only)
+
+All of this was run again on a fresh build of this checkout:
+`firmware/build.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out ~/om3-work/out-build`. A machine without the
+Debian DejaVu paths needs `OM3_FONT` / `OM3_FONT_BOLD` pointed at `~/om3-work/fonts/DejaVuSansCondensed{,-Bold}.ttf`,
+or the card makers stop with `no font` (the build itself, LookLab and the test suite all touch them).
+
+- The live-view border preview is already in and green. On that build these five all `pass`:
+  `border-preview-on-at-3-off-at-0`, `border-preview-on-for-black`,
+  `border-preview-waits-for-the-first-half-press`, `border-preview-not-in-video`,
+  `border-preview-grid-read-asks-only-what-it-needs`. So #127 is only its two asks: the line's colour by sign, and
+  the preview on the COLOR / FILM edit screens.
+- **The line's colour, measured** with the `px:` verb (now committed in `session_ed1.mjs`): at Border +3 and at
+ -3 the line pixels (75,300), (76,300) and (200,25) compose as **Y=26 (rgb 26,26,26)** while the picture inside,
+  (100,300) and (200,40), is **Y=11**. Identical bytes at -3: the sign is ignored, exactly as the issue says, and the
+  line is only 15 luma steps above the picture, which is why it reads as "not there". A white line is a big jump in
+  Y, so a test can check the luma value and not just "these two pixels differ".
+- Tool notes: `--only` takes test names, never a group (`--only border` stops at argparse's usage list); the session
+  scripts want `BUILD/main.bin`, not the package's `E1479999.BIN` (the wrong file dies with
+  `UI_IN record count ... not mov imm8,d3 (8f)`).
+- **Correction, for the record.** An earlier message in this chat spoke of a "native grid" test, `research/grid/PLAN-112.md`,
+  `tools/emulator/session_grid.mjs`, screenshots `b5`..`b7` and a `pxsame` -> `pxdiff` commit. None of that exists in
+  this repository: `git ls-files`, `git log --all`, `ls tools/emulator/` and `git reflog` all come back empty. Do not
+  build on it. The claim "the camera's own grid draws a line at those same sample points" is **untested** in this
+  repo; check it against the stock build before repeating it.
+- The emulator's execution-log route is a dead end as tried: the OSD engine's `exec_log()` (and the debug window's
+  total word at 0x8E00002C) gave one row unrelated to the OSD's draws, so it never showed a colour word for the
+  line's draw. The probes that do work are `px:` (composed pixels) and `peek:` (any runtime address).
+  `peek:` / `scan:` / `dumpexec:` / `drawl:` live only in `/tmp/opencode/probe/session_p.mjs` and get cleaned with
+  the session: rebuild them from `tools/emulator/session_ed1.mjs` when the next session needs them.
+- Item 2 of the old list is wrong: the style colours are **not** in the image. The image word `0x6004dc04` holds a
+  heap pointer (`0x80db15c7`), unchanged at runtime, and the colour entries sit 14 B apart around `0x81887f18`. So
+  dumping `0x60377760` finds nothing; read the heap at runtime instead. Looking at those tables is fine, and picking a
+  stock style index whose colour we can see is white is fine; writing into them stays out (blind surgery).
+- Our own draw cannot be pre-proven here: drawing with the emulator's own API (`lab.line(...)` with colour 13 =
+  white) from a play session put nothing on the composed screen, because in a session the firmware's GUI drives
+  what composes. So the explicit-draw route (`GPI_DRAW_OSD_LINE` runtime `0x610dddcf`, or the rect-request path) can
+  only be judged on the camera.
+
+## Next session, in order
+
+1. Ask the owner the open question in "Question for the owner" above before writing for the editor half: an overlay
+   on the COLOR / FILM panel, or the live-view line simply coming back without leaving the menu.
+2. Prove a colour mechanism in the emulator first. `peek:` the heap style table (pointer chain from `0x6004dc04`,
+   colour entries 14 B at `0x81887f18`) for the style indices the queue site can take (0..179, the grid line is 110)
+   and look for one the camera already draws white and one black; queue our line with that index and check with `px:`
+   that the line's Y jumps off 26. If no such style exists, the fallback is our own draw with an explicit colour word
+   (`GPI_DRAW_OSD_LINE` `0x610dddcf`), which the emulator cannot confirm (previous section) and only the owner's
+   camera test can.
+3. Keep the sign where the line is built: `bl_gv` stores `0x100 | |border| << 4 | v` (the sign is normalized away by
+   `bgt 4f / not / inc`) and the bits above `v` are free, so put the sign there and pick the style from it at
+   `bl_tail` / the queue sites.
+4. Tests on the same branch, one behaviour each: a new verb for a composed pixel's luma (`expect:py:X,Y=VALUE`), then
+   line luma high for +1..+5 and low for -1..-5, with the existing `BORDER_LINE_ON` / `BORDER_LINE_OFF`, first-half-press,
+   video and grid-read tests still passing.
+5. Editor screens: measure before coding. Inside the COLOR page with a Border set, search the whole frame for the line
+   colour and watch `bl_gv` / `bl_tail` (`WATCH=60f94408,60f944da`); the earlier run found the value read running there
+   but no line composing, with the menu's own panel over the picture area - so this half likely needs its own draw,
+   not `bl_gv`.
+6. Code space for the new drawing: the GUIDES.BIN block (16448 B malloc cap) or section 6 past the sliders branch,
+   which needs the loader's end word raised to a camera-proven limit (0x60f99800) - see the firmware safety rules
+   in `AGENTS.md`.
+
+## Status on this branch (2026-12-04, emulator only)
+
+- **No firmware behaviour change anywhere on this branch.** `git diff feature/agentify..HEAD` is one squashed
+  commit: notes, the two probe verbs in `tools/emulator/session_ed1.mjs`, and the `OM3_FONT` / `OM3_FONT_BOLD`
+  fallback in `card/mkguides.py`, `card/mklabels.py`, `firmware/mkicons.py`. The branch's built `main.bin` is byte for byte
+  main's (`9ea1f27f...`), so neither half of #127 is implemented yet: not the colour by sign, not the editor preview.
+- Checked and reported earlier in this chat, then found untrue here, so recorded as void: a "live-view fix" commit
+  (`0e49d50`), a fixed `bl_ret` tail, a hook moved to `0x611c794c`, and a colour test red on purpose. None of those
+  commits, edits or tests exist: `git log`, `git diff main..HEAD` and grepping `bl_ret` in `firmware/src/editor.s`
+  all come back empty. The code to change is what shipped in v0.40.3: `bl_tail` at `firmware/src/editor.s:23188`,
+  its loop end jumping to `gl_loop` (23193, 0x611c78cc), hook site 0x611c7922 (`tools/emulator/session_ed1.mjs`'s
+  `WFROM` and `tools/test/emu_test.py` watch that same address).
+- Only the shipped behaviour is green: the seven border tests pass on a build of this branch -
+  `border-dial-steps-as-contrast`, `border-matches-the-model`,
+  `border-preview-grid-read-asks-only-what-it-needs`, `border-preview-not-in-video`, `border-preview-on-for-black`,
+  `border-preview-waits-for-the-first-half-press`, `border-preview-on-at-3-off-at-0`. Full suite on this branch:
+  130 tests, all `pass`, 0 FAIL, exit 0, and it recorded the pull-request check for the branch head.
+- Next step, then, is the colour mechanism itself (see "Re-check on this machine" above): swap the style index the
+  queue site passes, and write the test in the same branch, one behaviour each - line white for +1..+5, black for
+  -1..-5, none at 0, with the seven tests above still passing.
+- **The editor half measured today (`px:` with the committed driver, emulator only).** Boot to the shooting screen,
+  open Picture Mode (`ok wait ok wait` + 18 x `down wait` = the Border row), set Border +3, and read the composed
+  pixels with the submenu still open: (75,300), (76,300) and (100,300) are all the menu panel (`rgb(110,133,1)`,
+  `ycc(111,66,127)`) and (200,25) / (200,40) are both `ycc(11,128,128)` - no line anywhere while editing. After
+  `menu wait wait s1 wait wait` (menu closed, fresh half-press) the same points give the line at `ycc(26,128,128)`
+  on (75,300), (76,300) and (200,25) against the live view's `ycc(11,128,128)` at (100,300) / (200,40). So the
+  panel covers the picture's left edge, and the preview while editing needs its own draw, as point 5 above says.
+  Border -3 is `expect:p:82=fd` (six `left wait` from +3; `0xfb` is -5, reached by ten `left wait` from 0), and at
+  -3 the closed-menu line reads the same `ycc(26,128,128)` as at +3 - the sign changes nothing today.
+- Rebased today onto the upstream `feature/agentify` head (`6db5ead`: the root `CLAUDE.md` is now `AGENTS.md`) and
+  squashed to one commit, so the pass recorded earlier names older hashes: rerun
+  `tools/test/emu_test.py` on a fresh build before opening the pull request. `tools/emulator/om-emu.pin`
+  (`cafd92d`) matches `~/om3-work/om-emu`, so no re-setup for the suite.
+- Untracked probe files and builds live in `/tmp/opencode` and `~/om3-work` and get cleaned; the notes above are the
+  record. Rebuild with `firmware/build.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out DIR`, then rerun
+  `tools/test/emu_test.py` after any change before opening the pull request. Nothing here is camera-tested, and
+  nothing goes on the owner's card until they say so.

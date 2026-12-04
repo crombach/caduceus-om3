@@ -9,11 +9,12 @@ are copied.
 Output: OSD type-11 streams, patched into the firmware by build.py (in PICTURES order; ids 0x7f80 + index).
 usage: mkicons.py [--preview PNG]"""
 import argparse
+import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf'
+FONT = os.environ.get('OM3_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf')
 W, H = 46, 46                      # slider-row icon
 CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
@@ -875,7 +876,7 @@ def arrows4_stream():
 # - value pictures as the camera's "AF Stop" (118 x 40): letters filled 13, a 1 px outline 7, a 1 px rim 8 / 9, cap
 #   ~31 px (rows 3..34 filled).
 DIAL_WORDS = ('CRT', 'ART', 'COLOR', 'MONO')
-BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
+BOLD = os.environ.get('OM3_FONT_BOLD', '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
 
 
 def dial_label(txt, cap=28, maxw=74):
