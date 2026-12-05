@@ -389,3 +389,51 @@ Control measurement for judging band pixels (`out-head`, run14, shooting screen,
 closed): at y = 300, `x 40 = 11, x 50 = 26, x 64 = 11, x 75 = 26, x 76 = 26, x 90 = 11` - the picture-box edge at x 50,
 the shipped 2 px line at 75 / 76 (B = 26 inside a picture box of x 50..850), everything else dark live view. A painted
 white band reads 255 across x 50..75 there.
+
+## 2026-12-05, still nothing painted: what the buffer reads say (emulator only, `out-band10`, probes run14 / run16)
+
+Decisive control run (`/tmp/opencode/probe/emu14.py`, `run14`): the *same* token script on `out-head` and `out-band10`,
+shotting screen with the Picture Mode submenu closed, Border +3 (4:3): at y = 300, `x 40 = 11, x 50 = 26, x 64 = 11,
+x 75 = 26, x 76 = 26, x 90 = 11` in **both** builds. The shipped 2 px line is there (75 / 76), our band is not. So the
+port call runs with right arguments and produces nothing, not "the wrong colour" and not "the wrong geometry".
+Note for future border pixel tests: with the border submenu still open the screen is dimmed (that row measured 110 at
+every x), and one state later it measured 27 - so `expect:pxdiff:` points for the band must be taken after the submenu
+is closed, as `BORDER_LINE_ON` already does.
+
+Raw reads of the GUI banks (`/tmp/opencode/probe/emu16.py`, `run16`; `mem:` of the two kind-2 buffers the layer table
+points at, stride 1664, one byte per pixel - the engine's `cmdFill` writes `Uint8Array(width).fill(w[1])`):
+
+| bank address | y = 3, x 440..495 | y = 300, x 40..125 | y = 590, x 440 |
+|---|---|---|---|
+| `0xb7493000` | `ff` (255) | `47` (71) | `34` (52) |
+| `0xb767a800` | `ff` | `47` | `34` |
+
+Neither shows our band's index (13 / 7) - nor the shipped line's `7d`, and `47` / `ff` / `34` are not palette indices at
+all (they are the composed screen's own grey / white values, so these two banks are the live-view / letterbox content
+planes, not where the shooting screen's OSD marks are blitted). Conclusion: **the record the layer table gives us is not
+the buffer the shipped border line draws into.** The dereference is committed (it is one level further than the struct),
+but which of the six GUI banks really carries a stock OSD mark is the next question, and the read that answers it is
+`/tmp/opencode/probe/emu17.py` (`run17`, still running when this was written): scan x = 40..327 at y = 300 across all
+six banks - `0xb7c31000` / `0xb7e18800` (kind 0), `0xb7862000` / `0xb7a49800` (kind 1), `0xb7493000` / `0xb767a800`
+(kind 2) - on **stock** firmware, where the only marks in that row are the picture-box edge (x 50), the border line
+(x 75, 76) and the thirds grid lines (x 50 + 800/3 and 50 + 1600/3). The bank and x-offset where `7d` shows up is the
+buffer and coordinate mapping the band must use; if no bank holds `7d`, the line is drawn somewhere else entirely (an
+offscreen OSD surface the compositor reads, not one of these banks), and the band must go through that same path.
+
+Two ruled-out dead ends, kept so nobody repeats them:
+- `eng:N` in the harness (the emulator engine's `exec_log()` / `errors()`) prints `cmds 0 errs 0` even when stock draws
+  do paint - the engine's debug window is not enabled in the play-session harness, so "did the command reach the
+  queue" cannot be read that way (it stays useful only if that window is ever switched on).
+- No run of this hunt has an `om-emu: osd-engine ERROR` line in its stderr (`GUARD`, `DMA_RANGE`, `COLOR_HIGH`,
+  `DEPTH`, `SIZE_4096` all print there when a command is refused), and none has a firmware error log line: the engine
+  accepted every command our band sent, it just went to a place the screen does not show.
+
+Housekeeping in this pass (all committed on `feature/border-127`): the four-index experiment's leftovers (`125 / 13 /
+0 / 32` written per call) are gone - the colour is index 13 white / 7 black chosen once from BLB, kept in `(44,sp)`
+and re-armed before each of the four port calls; `bl_band` reads the record one level deeper (the buffer inside the
+struct). Nothing has been tested on the owner's camera yet, no pull request, `main` untouched (`5f5d972`), and the full
+`tools/test/emu_test.py` suite has not been re-run since these edits - it must pass before any PR.
+
+Probe scripts for this hunt live outside the repo in `/tmp/opencode/probe/` (`emu6.py` = the shared boot / card helper,
+`emu9` `emu11` `emu12` `emu13` `emu14` `emu16` `emu17` and their `runN/` folders); the only committed probe-only
+harness additions are the read-only verbs in `tools/emulator/session_ed1.mjs` (`px:`, `mem:`, `eng:`).
