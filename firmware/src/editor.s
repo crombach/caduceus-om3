@@ -23426,7 +23426,12 @@ bl_band:
  mov BANDTAB,d3
  add 8,d3                             /* layer 1's row: the layer the shooting grid's lines go on */
  mov d3,a0
- mov (d2,a0),d1                         /* this frame's record for that row */
+ mov (d2,a0),d1                         /* layer 1's record struct for this frame (measured 0x62b77c74 / 0x62b77c84) */
+ mov d1,a0
+ mov (0,a0),d1                          /* the struct's first word, the buffer to draw on (measured 0xb7493000 /
+                                         * 0xb767a800): the port wants the buffer, not the struct, as the camera's own
+                                         * draw code passes it - drawing through the struct address wrote outside the
+                                         * screen (emulator: the call ran, the engine refused nothing, nothing showed) */
  mov d1,(36,sp)
  mov 1,d2
  mov d2,(12,sp)                         /* the GUI layer argument */
@@ -23437,6 +23442,7 @@ bl_band:
  mov 7,d2
 5:
  mov d2,(8,sp)                          /* the band's colour: 13 white, 7 black */
+ mov d2,(44,sp)                         /* kept: the port's own code may write (8,sp), and each band re-arms it from here */
  mov (16,sp),d3
  mov d3,(4,sp)                          /* h = B: the top band */
  mov (36,sp),a0                         /* the record (the port's own code is free to write a0) */
@@ -23446,7 +23452,7 @@ bl_band:
  mov d2,a1
  mov (20,sp),d0                         /* x = x0 */
  mov (28,sp),d1                         /* y = y0 */
- mov 13,d2
+ mov (44,sp),d2
  mov d2,(8,sp)
  call bl_rect,[d2,d3,a2,a3],92
  mov (36,sp),a0                         /* the bottom band: same x and w, y = y1 - B */
@@ -23460,7 +23466,7 @@ bl_band:
  mov (32,sp),d1
  sub d2,d1                              /* y = y1 - B */
  mov (20,sp),d0
-  mov 125,d2
+  mov (44,sp),d2
  mov d2,(8,sp)
  call bl_rect,[d2,d3,a2,a3],92
  mov (16,sp),d3
@@ -23480,7 +23486,7 @@ bl_band:
  add d3,d2
  mov d2,d1                              /* y = y0 + B */
  mov (20,sp),d0
-  mov 0,d2
+  mov (44,sp),d2
  mov d2,(8,sp)
  call bl_rect,[d2,d3,a2,a3],92
  mov (36,sp),a0                         /* the right band: same w, y and h, x = x1 - B */
@@ -23493,7 +23499,7 @@ bl_band:
  mov d2,d1
  mov (24,sp),d0
  sub d3,d0                              /* x = x1 - B */
-  mov 32,d2
+  mov (44,sp),d2
  mov d2,(8,sp)
  call bl_rect,[d2,d3,a2,a3],92
 9:

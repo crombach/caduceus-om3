@@ -357,3 +357,35 @@ and no camera error log, so this is the only way to tell "never queued" from "qu
 the rect's size comes from `w[3]` and a stride, and the target must be inside the record's guarded area
 (`guarded(dst, stride, width, height)`, else `GUARD`) and inside the mapped span (`DMA_RANGE`). Compare the head
 build's fills (the shipped 2 px line: 2 x 548 and 749 x 2) with band8's (800 x 26, 800 x 26, 26 x 522, 26 x 522).
+
+## 2026-12-05, the record argument (measured on the emulator, `out-band9` / run15)
+
+The band's four rectangles reached the port with right x, y, w, h, colour and layer and the engine logged no refusal, yet
+nothing painted. The wrong argument was the **record**: the GUI layer buffer table holds *record structs*, and the port
+wants the **buffer inside them**.
+
+Measured with `mem:` (Border +3, shooting screen): each struct is `[buffer, kind, stride / height]` -
+
+| struct | buffer | kind | stride, height |
+|---|---|---|---|
+| `0x62b77c34` | `0xb7c31000` | 0 | 1664, 1200 |
+| `0x62b77c44` | `0xb7e18800` | 0 | 1664, 1200 |
+| `0x62b77c54` | `0xb7862000` | 1 | 1664, 1200 |
+| `0x62b77c64` | `0xb7a49800` | 1 | 1664, 1200 |
+| `0x62b77c74` | `0xb7493000` | 2 | 1664, 1200 |
+| `0x62b77c84` | `0xb767a800` | 2 | 1664, 1200 |
+
+The six buffers are exactly the emulator's GUI banks (`lab/osd.mjs`'s `GUI.banks`: kind 0 / 1 / 2, two records each,
+`stride 1664, height 1200`, and its `EXPECTED_RECORDS` guard list), so the guard list is the *buffer*, and a struct address
+is not in it - the fill went into the static-data area around `0x62b77c74`, which is mapped, so `guarded()` never even
+noticed. `bl_band` now dereferences: `record = u32[ u32[BANDTAB + 8 * 1 + 4 * front/back] ]` (measured buffer
+`0xb7493000` for the frames we probed, the front/back byte at `0x6036faac` reading 0 then 1 as the camera swaps).
+
+Also in this pass: the colour is kept in a second slot (`(44,sp)`) and re-armed before each of the four calls, since the
+port's own code is free to write `(8,sp)` - a leftover of the four-index experiment (`125 / 13 / 0 / 32`) had crept into
+the branch and is gone; the band's colour is once again index 13 (white, Border 1..5) or 7 (black, -1..-5).
+
+Control measurement for judging band pixels (`out-head`, run14, shooting screen, Border +3, the Picture Mode submenu
+closed): at y = 300, `x 40 = 11, x 50 = 26, x 64 = 11, x 75 = 26, x 76 = 26, x 90 = 11` - the picture-box edge at x 50,
+the shipped 2 px line at 75 / 76 (B = 26 inside a picture box of x 50..850), everything else dark live view. A painted
+white band reads 255 across x 50..75 there.
