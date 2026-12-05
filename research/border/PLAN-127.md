@@ -296,3 +296,37 @@ coverage). Probes: `/tmp/opencode/probe/who_draws.py` and `osd_tables.py`, drive
    part way through a play session, so no composed pixel has been read yet. Next session: open the bracket where the
    session's lab accepts it (or drive it between the session's own compose steps), then sample the band's pixels with
    `px:` against the live view's `ycc(11,128,128)`, the same way the shipped border line is checked.
+
+## The layer tables settled (2026-12-05; emulator only; probe `/tmp/opencode/probe/mem2.py`, `mem:` verb)
+
+Read in the shooting screen with live view up: front/back byte `0x6036faac` = `01` (a run before live view gave `00`,
+so it does flip), and the GUI layer buffer tables are **two words each, 8 B apart**:
+
+| GUI layer | table | its records | record kind |
+|---|---|---|---|
+| 0 | `0x62b8f704` | `0x62b77c54`, `62b77c64` | kind 1 |
+| 1 | `0x62b8f70c` | `0x62b77c74`, `62b77c84` | kind 2 |
+| 2 | `0x62b8f714` | `0x62b77c34`, `62b77c44` | kind 0 |
+
+(The `0c` / `14` tables' extra words in the earlier run were the next table's words: the reads were 16 B, the tables 8 B
+apart. A record's 16 B is base, kind, stride, height, and kind says the layer: kind `(L + 1) % 3`. The registry
+`0x62b77c00` holds pairs (record, id): `62b77c34` 0x10000, `64` 0x10001, `54` 0x10002, `64` 0x10003, `74` 0x10004,
+`84` 0x10005.)
+
+**So the shooting screen's own drawing - the grid lines, the HUD boxes, and our band - is GUI layer 1, records `c74` /
+`c84`, chosen by the front/back byte.** Which answers unknown 8a in the way our code will use it, two loads:
+`record = u32[0x62b8f70c + 4 * u8[0x6036faac]]`, pass it as the rectangle call's record argument. GUI layer 1 draws on
+osddraw plane 2 (`SHOOTING_PALETTE_FOR_PLANE`: plane 2 = palette pid 63), whose greys measured today are **white index
+13 (255,255,255), black index 7** - the colour argument is one byte.
+
+Unknown 8b (does a fill land over the live image) is answered as strongly as the emulator allows: in one live-view run
+the rectangle port gets 66 calls and the line port 34, **all into those same two records**, so the camera already fills
+solid boxes into the very record its grid lines are drawn into. A fill there composes where the grid lines do, and the
+grid lines over the live view are camera-tested. Emulator only, still.
+
+Unknown 8c, and the harness's own drawing API, are settled too, in the negative: `fill:` throws
+`outside a drawing() bracket` because `drawing_enter` starts by `outside_brackets()` (om-emu `lab/osd.mjs:282`), which
+dumps the error-log entries the camera's live-view pipeline keeps logging (`0x1c005002` from `0x60062531`); the harness
+bracket fights the running live-view engine and also wants exactly one engine interrupt per bracket. **Do not fight it
+from the harness: prove the band through our own firmware** - build, then read the composed pixels with `px:` the way
+the shipped border-line test does.
