@@ -437,3 +437,29 @@ struct). Nothing has been tested on the owner's camera yet, no pull request, `ma
 Probe scripts for this hunt live outside the repo in `/tmp/opencode/probe/` (`emu6.py` = the shared boot / card helper,
 `emu9` `emu11` `emu12` `emu13` `emu14` `emu16` `emu17` and their `runN/` folders); the only committed probe-only
 harness additions are the read-only verbs in `tools/emulator/session_ed1.mjs` (`px:`, `mem:`, `eng:`).
+
+## 2026-12-05, run17 (stock firmware, six-bank scan): the documented GUI banks never carry the line's colour
+
+`/tmp/opencode/probe/emu17.py` (`run17`, `out-head`, Border +3, submenu closed, 120 B requested = `0x78` = 288 bytes,
+y = 300, bank x = 40..327) on stock firmware, where the only marks in that row are the picture-box edge, the border
+line at screen x 75 / 76 and the two thirds grid lines:
+
+| bank | row contents |
+|---|---|
+| `0xb7c31000`, `0xb7e18800` (kind 0) | uniform `1f` |
+| `0xb7862000`, `0xb7a49800` (kind 1) | uniform `7f` |
+| `0xb7493000`, `0xb767a800` (kind 2) | `47`, then `ff` from bank x 110 |
+
+No `7d` (the shipped line's colour index) anywhere, and the rows are otherwise flat: these banks hold each *plane*'s
+palette index (31 / 127 / 71 with the letterbox's white 255 kicking in mid-row), and a bank is 1664 x 1200 while our
+drawing coordinates run to 864 x 600, so the scan's x, y may also be the wrong place in the bank (scale 2 would put the
+line at bank x 150 and the sampled row at screen y 150). Either way the conclusion holds for what we tried: **the
+record that the layer table + front/back byte gives us is not how the stock border line reaches the screen** - the
+stock rect / line calls seen earlier carried a heap record near `0x62bd72d0`, not `0x62b77c74` and not the bank base.
+
+Next discriminator (not run yet, the plan for it): watch the camera's own **line** port `0x610f73db`
+(`GPI_DRAW_OSD_LINE`, `lab/osd.mjs` line 33) with the harness's `hits:` + `WARGS=1` on `out-head` in the state where the
+line paints, and read the record value it passes (then `mem:` that struct: its first word is the buffer to draw on, and
+`7d` should be found in it at the mapped x, y). The band must take its record the same way the line does - that table is
+what `BANDTAB` should point at, and if it is heap-built the band must read the pointer at run time rather than hardcode
+an address (a heap address is not stable across sessions).
