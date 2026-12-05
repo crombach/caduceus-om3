@@ -11,6 +11,7 @@ const { loadBlock } = await import(EMU + '/bin/run.mjs');
 const { Player } = await import(EMU + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
+const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
@@ -73,7 +74,13 @@ if (WRANGE) { wdbg = Debugger.attach(lab.sim, { lab }); }
 function armWatch(L) {
   const { rd, u16, u32 } = readers(L);
   const dbg = Debugger.attach(L.sim, { lab: L });
-  dbg.traceExec((r) => { const g = dbg.regs(); if (process.env.WIDS && !((g.d0 >>> 0) >= 928 && (g.d0 >>> 0) <= 975) && !(((g.d0 >>> 0) >> 4) >= 928 && ((g.d0 >>> 0) >> 4) <= 975 && (g.d0 >>> 0) < 0x10000)) return; if (process.env.WFROM && !globalThis.__armed) return; if (hits.length < 200000) { const h = { step: curStep, pc: r.pc.toString(16), mdr: (g.mdr >>> 0).toString(16), sp: (g.sp >>> 0), d0: g.d0 | 0, d1: g.d1 | 0, d2: g.d2 | 0, d3: g.d3 | 0, a0: (g.a0 >>> 0).toString(16) }; if (r.pc === 0x6051861a) { const out = u32((g.a2 >>> 0) + 12); h.rec = []; for (let i = 0; i < 12; i++) { const b = rd(out + 836 + 24 * i + 18, 6); const sh = (o) => ((b[o] | b[o + 1] << 8) << 16) >> 16; h.rec.push([sh(0), sh(2), sh(4)]); } } if (process.env.WSTR) { try { const b = L.sim.read(g.a0 >>> 0, 64), z = b.indexOf(0); h.s = Buffer.from(b.subarray(0, z < 0 ? 64 : z)).toString('latin1'); } catch (e) { h.s = null; } } if (process.env.WTID) { const cpu = u32(0x8050), t1 = u32((0x97f00004 + 4 * cpu) >>> 0), t2 = u32((t1 + 96) >>> 0), t3 = u32(t2); h.tid = u16((t3 + 16) >>> 0); h.hls = u16(0x62b4dd14); } if (process.env.WSTACK) { h.stk = []; for (let k = 0; k < 160; k++) { const v = u32(((g.sp >>> 0) + 4 * k) >>> 0); if (v >= 0x60021020 && v < 0x62020fe0) h.stk.push(k * 4 + ':' + v.toString(16)); } } hits.push(h); if (process.env.WLIVE) console.log('HIT ' + JSON.stringify(h)); } }, { pcs: [...WATCH] });   // WLIVE=1: each hit printed at once (a run that crashes writes no OUT)
+  dbg.traceExec((r) => { const g = dbg.regs(); if (process.env.WIDS && !((g.d0 >>> 0) >= 928 && (g.d0 >>> 0) <= 975) && !(((g.d0 >>> 0) >> 4) >= 928 && ((g.d0 >>> 0) >> 4) <= 975 && (g.d0 >>> 0) < 0x10000)) return; if (process.env.WFROM && !globalThis.__armed) return; if (hits.length < 200000) { const h = { step: curStep, pc: r.pc.toString(16), mdr: (g.mdr >>> 0).toString(16), sp: (g.sp >>> 0), d0: g.d0 | 0, d1: g.d1 | 0, d2: g.d2 | 0, d3: g.d3 | 0, a0: (g.a0 >>> 0).toString(16), a1: (g.a1 >>> 0).toString(16) }; if (r.pc === 0x6051861a) { const out = u32((g.a2 >>> 0) + 12); h.rec = []; for (let i = 0; i < 12; i++) { const b = rd(out + 836 + 24 * i + 18, 6); const sh = (o) => ((b[o] | b[o + 1] << 8) << 16) >> 16; h.rec.push([sh(0), sh(2), sh(4)]); } } if (process.env.WSTR) { try { const b = L.sim.read(g.a0 >>> 0, 64), z = b.indexOf(0); h.s = Buffer.from(b.subarray(0, z < 0 ? 64 : z)).toString('latin1'); } catch (e) { h.s = null; } } if (process.env.WTID) { const cpu = u32(0x8050), t1 = u32((0x97f00004 + 4 * cpu) >>> 0), t2 = u32((t1 + 96) >>> 0), t3 = u32(t2); h.tid = u16((t3 + 16) >>> 0); h.hls = u16(0x62b4dd14); } if (process.env.WSTACK) { h.stk = []; for (let k = 0; k < 160; k++) { const v = u32(((g.sp >>> 0) + 4 * k) >>> 0); if (v >= 0x60021020 && v < 0x62020fe0) h.stk.push(k * 4 + ':' + v.toString(16)); } }
+    // WARGS=1 (the #127 hunt, 2026-12-05): the hit also gets the frame's first words - a GPI draw port's args, since a
+    // callee shares its caller's frame: for GPI_DRAW_OSD_RECTANGLE / _LINE that is (4) h, (8) the colour index,
+    // (12) the plane, with d0 = x, d1 = y, a0 = the buffer's record, a1 = w (om-emu's lab.rectangle / lab.line).
+    // WARGS=1 reads the words at both possible arg placements (the frame the call made sits below the caller's sp, so
+    // the caller's (4,sp) shows as (92,sp) two calls deep - see the run's numbers in research/border/PLAN-127.md).
+    if (process.env.WARGS) h.args = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 84, 88, 92, 96, 100, 104, 108].map((k) => k + ':' + u32(((g.sp >>> 0) + k) >>> 0).toString(16)); hits.push(h); if (process.env.WLIVE) console.log('HIT ' + JSON.stringify(h)); } }, { pcs: [...WATCH] });   // WLIVE=1: each hit printed at once (a run that crashes writes no OUT)
 }
 if (WATCH.size && !bootLab) armWatch(lab);
 lab.sim.write(0xa32de590, new Uint8Array([0xff, 0x03, 0, 0])); lab.sim.write(0x60369308, new Uint8Array([0x00, 0xf0, 0, 0]));
@@ -223,6 +230,34 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const bb = Buffer.from(rd(at >>> 0, n));
     console.error('MEM', at.toString(16), n.toString(16), bb.toString('hex'));
     console.error('MEMW', at.toString(16), Array.from({ length: n / 4 }, (_, i) => bb.readUInt32LE(4 * i).toString(16)).join(' '));
+  }
+  else if (t.startsWith('eng:')) {
+    // eng:N (the #127 hunt, 2026-12-05; probe only, reads the emulator's own OSD engine debug window): what the engine
+    // actually EXECUTED recently - one row per command (seq, the source address, word count, result, then the command
+    // words, where word0 & 0xff is 10 fill / 20 copy / 30 bitmap / 40 lut) - and every error it recorded (the engine
+    // silently drops a command it refuses: GUARD, DMA_RANGE, COLOR_HIGH, DEPTH, SIZE_4096). Shows whether a draw of ours
+    // reached the command list at all, and if it was refused and why. See src/dev/engine.mjs cmdFill.
+    const n = t.length > 4 ? parseInt(t.slice(4), 10) : 12;
+    let rows = [], errs = [];
+    try { rows = lab.engine.exec_log(); } catch (e) { console.error('ENG rows threw', e.message); }
+    try { errs = lab.engine.errors(); } catch (e) { console.error('ENG errs threw', e.message); }
+    console.error('ENG', 'cmds', lab.engine.exec_total(), 'errs', lab.engine.error_total());
+    for (const r of rows.slice(-n)) console.error('CMD', r[1].toString(16), 'n', r[2], 'res', r[3],
+      r.slice(4).map((x) => x.toString(16).padStart(8, '0')).join(' '));
+    for (const e of errs.slice(-14)) console.error('ERR', e.name, 'pc', e.pc.toString(16), 'arg', (e.arg >>> 0).toString(16),
+      'val', (e.value >>> 0).toString(16), (e.words || []).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+  }
+  else if (t.startsWith('rectf:')) {
+    // rectf:X,Y,W,H,C,PLANE,REC (the #127 hunt, 2026-12-05; probe only, no firmware code): the camera's own
+    // GPI_DRAW_OSD_RECTANGLE call direct through the harness's call(), no drawing() bracket - a bracket cannot run
+    // while the live-view engine is alive (its own error log trips outside_brackets). REC is the record's address
+    // (from the GUI layer's buffer table, read with mem:), C the palette index of plane PLANE. Then px: reads the
+    // composed pixels: what a fill of ours on the shooting screen would look like.
+    const [x, y, wd, ht, col, plane, rec] = t.slice(6).split(',').map((v, i) => i === 6 ? parseInt(v, 16) >>> 0 : Number(v));
+    const stk = Buffer.alloc(12);
+    stk.writeUInt32LE(ht >>> 0, 0); stk.writeUInt32LE(col >>> 0, 4); stk.writeUInt32LE(plane >>> 0, 8);
+    try { const r = lab.call(OSD_RECT, { d0: x, d1: y, a0: rec, a1: wd }, stk); console.error('RECTF', t, 'd0', (r.d0 >>> 0).toString(16)); }
+    catch (e) { console.error('RECTF', t, 'threw', e.message); }
   }
   else if (t.startsWith('fill:')) {
     // fill:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-04; probe only, no firmware code): paints one solid rect through

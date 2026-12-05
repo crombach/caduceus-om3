@@ -296,3 +296,4 @@ cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio
 cr_za2_back   = 0x60c13f9c;         /* #97: adjustZoomFrameLimitPos after the same call */
 cr_szt        = 0x61577278;         /* #97: the Image Aspect screen's size records (5 x 266 B: 4:3, 16:9, 3:2, 1:1, 3:4) */
 cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1` (movhu (a1),d0: the record's ratio) */
+bl_rect     = 0x610f74e6;         /* border preview #127: GPI_DRAW_OSD_RECTANGLE's port, called for the band (a `call` immediate is PC-relative, so the stock address must be a script symbol) */

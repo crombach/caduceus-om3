@@ -23093,6 +23093,14 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  * misses and bl_tail draws it. Frame: (0) call slot, (4) id, then the picture mode, (8) -> the value. */
  .set BL_V, 0x100
  .set BL_C, 0x200                 /* crop modes (crop.s cr_gm): the lines fit the crop's strip */
+ .set BLB, 0x400                  /* #127: the Border is -1..-5, so the band is black (the sign of slot +50's value) */
+ .set GBUF, 0x6036faac            /* the GUI's front / back buffer word (0 / 1), read by the camera's own draw code */
+ .set BANDTAB, 0x62b8f704         /* the GUI layer's two buffer records, 8 B per layer (probed: layer 1's 0x62b77c74 / 84) */
+/* RECT (0x610f74e6, GPI_DRAW_OSD_RECTANGLE's port that stock 0x610f659b calls) is set in the linker
+   script, not a .set here: `call` immediates are PC-relative, so a stock address only works as a link
+   delta when it is a script symbol (as crop.s's `jmp cr_za1_back` is). Its args: d0 x, d1 y, a0 record,
+   a1 w, (4,sp) h, (8,sp) the palette index, (12,sp) the GUI layer. */
+ .set BANDMAX, 40                 /* no band at 40 px or more: it would reach across the preview's short edge */
 .section .ext12,"ax"
 bl_gv:
  mov d0,(4,sp)
@@ -23155,9 +23163,11 @@ bl_gv:
  add d1,a2                        /* COLOR k's slot */
  movbu (50,a2),d0                 /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
  extb d0
+ clr d2                           /* d2: BLB for -1..-5 (the sign is lost by the abs below; bl_band reads it back) */
  cmp 0,d0
  beq 9f
  bgt 4f
+ or BLB,d2
  not d0
  inc d0
 4:
@@ -23170,6 +23180,7 @@ bl_gv:
  asl 4,d0
  or d1,d0
  or BL_V,d0
+ or d2,d0                         /* #127: BLB for a black Border (bl_tail's mask keeps bit 10, crop.s cr_gm too) */
  mov d0,(a0)
 9:
  mov (8,sp),a0                    /* crop modes: a crop's grid lines go inside the strip (crop.s cr_gm, BL_C) */
@@ -23183,8 +23194,9 @@ bl_gv:
  * rects, (24,sp) -> its 3 "H" rects ({x0, y0, x1, y1} u16; each draws a line from (x0, y0) to (x1, y1), 2 px wide,
  * om-emu). The loop goes on as stock; at its end a value of ours (BL_V | L << 4 | v) gets: v's lines when v is thirds
  * (1) or golden (6), then the frame B inside the picture (the thirds record's V[0] y0..y1 and H[0] x0..x1),
- * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots. No calls (the frame has no free word);
- * returns through the stack (mul uses mdr). */
+ * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots, and (#127) the band itself: bl_tail calls
+ * bl_band with d0 = B (see bl_band below) before the frame's lines are written; the lines stay, so the band's inner
+ * edge keeps the thin line the owner asked for on 2026-11-17. Returns through the stack (mul uses mdr). */
 bl_tail:
  inc d3
  add 68,a1
@@ -23193,10 +23205,11 @@ bl_tail:
  jmp gl_loop                      /* 0x611c78cc: the next record */
 1:
  mov d0,d2
- and 0xfffffc00,d2                /* ours: only bits 8 (BL_V, a Border) and 9 (BL_C, a crop: crop.s cr_gm) above v, L */
+ and 0xfffffc00,d2                /* ours: only bits 8 (BL_V, a Border), 9 (BL_C, a crop: crop.s cr_gm) and 10 (BLB,
+                                     * a black Border: #127) above v, L */
  bne 0f
  mov d0,d2
- and 0x300,d2
+ and 0x700,d2
  bne 2f
 0:
  jmp gl_ret                       /* 0x611c7927: retf (a miss writes nothing, as stock) */
@@ -23296,6 +23309,12 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  bne 64f
  mov 1,d0                         /* B */
 64:
+ cmp BANDMAX,d0
+ bge 65f                          /* #127: 40 px or more: no band (it would cross the preview's short edge), the
+                                     frame line alone as shipped */
+ call bl_band,[d2,d3,a2,a3],96    /* #127: the band itself (see bl_band below): d0 = B, a3 -> bl_q; gives back d0 = B
+                                     and leaves a3 as it was (the port call's mask keeps a2, a3, d2, d3) */
+65:
  movhu (6,a3),d1                  /* yb = y1 - B (kept where the bottom line's y1 goes) */
  sub d0,d1
  movhu d1,(30,a3)
@@ -23372,6 +23391,114 @@ bl_q:                             /* the picture's x0 x1 y0 y1, then the frame's
  .space 32
 bl_v:                             /* the value */
  .long 0
+
+/* bl_band <- `call bl_band,[d2,d3,a2,a3],96` from bl_tail's frame branch (#127, owner: "the border is only a line
+ * in live view ... I want to see the whole band"). Paints the band itself, not just its inner edge, on the GUI layer
+ * the grid's own lines go on: four filled rectangles through the camera's GPI_DRAW_OSD_RECTANGLE port (0x610f74e6
+ * probed 2026-12-05, the same port the shipped frame line's draw uses: d0 = x, d1 = y, a0 = the layer's record for
+ * this frame, a1 = w, (4,sp) = h, (8,sp) = the palette index, (12,sp) = the GUI layer), the picture's place from
+ * bl_q as the frame's lines take it. Colour: index 13 (0x1fffffff) white for Border 1..5, index 7 (0x1f000000) black
+ * for -1..-5 (BLB in the value) - both the shooting grid's palette (probed at 0x62b77cbd: the most opaque entries
+ * there, alpha 31; the shipped frame line's index 125 is a 6 % grey), so the band reads as the camera's own overlays
+ * do, a wash rather than a solid block. Top and bottom first, then the two sides inside them (a solid fill, so
+ * overlapping would not change the picture either). B < BANDMAX as bl_tail checks; the sides need y1 - y0 > 2 B.
+ * Locals (frame 96: the call's saved d2, d3, a2, a3 sit at (80) .. (92), so the code uses (4) .. (76)): (4) h, (8)
+ * colour, (12) layer for the port calls, (16) B (in d0 at entry, given back in d0), (20) x0, (24) x1, (28) y0, (32)
+ * y1, (36) the record, (40) the side bands' h. The record comes from the camera's own table: u32[BANDTAB + 8 * layer
+ * + 4 * the front / back byte at GBUF] (probed: layer 1 is 0x62b77c74 / 0x62b77c84, alternating per frame, exactly
+ * the records the shipped frame line draws on). */
+.section .ext13,"ax"               /* ext12 is full (v0.32+): the band's code lives in the GX4-proven reserve, like the
+                                     * strips and the radius switches */
+bl_band:
+ mov d0,(16,sp)                         /* B kept: d0 is reused by the band maths, and bl_tail wants it back (the
+                                         * slot writes are the SECOND operand, as in sub d1,d2) */
+ mov bl_q,a3
+ movhu (0,a3),d1
+ mov d1,(20,sp)                         /* x0 */
+ movhu (2,a3),d1
+ mov d1,(24,sp)                         /* x1 */
+ movhu (4,a3),d1
+ mov d1,(28,sp)                         /* y0 */
+ movhu (6,a3),d1
+ mov d1,(32,sp)                         /* y1 */
+ movbu (GBUF),d2                        /* the GUI's front / back buffer (0 / 1), as the camera's own draw code reads it */
+ asl 2,d2
+ mov BANDTAB,d3
+ add 8,d3                             /* layer 1's row: the layer the shooting grid's lines go on */
+ mov d3,a0
+ mov (d2,a0),d1                         /* this frame's record for that row */
+ mov d1,(36,sp)
+ mov 1,d2
+ mov d2,(12,sp)                         /* the GUI layer argument */
+ mov 13,d2
+ mov (bl_v),d3
+ and BLB,d3
+ beq 5f                                 /* BLB set: Border -1..-5 -> black */
+ mov 7,d2
+5:
+ mov d2,(8,sp)                          /* the band's colour: 13 white, 7 black */
+ mov (16,sp),d3
+ mov d3,(4,sp)                          /* h = B: the top band */
+ mov (36,sp),a0                         /* the record (the port's own code is free to write a0) */
+ mov (24,sp),d2
+ mov (20,sp),d1
+ sub d1,d2                              /* d2 = x1 - x0 = w */
+ mov d2,a1
+ mov (20,sp),d0                         /* x = x0 */
+ mov (28,sp),d1                         /* y = y0 */
+ mov 13,d2
+ mov d2,(8,sp)
+ call bl_rect,[d2,d3,a2,a3],92
+ mov (36,sp),a0                         /* the bottom band: same x and w, y = y1 - B */
+ mov (16,sp),d3
+ mov d3,(4,sp)
+ mov (24,sp),d2
+ mov (20,sp),d1
+ sub d1,d2                              /* w again */
+ mov d2,a1
+ mov (16,sp),d2
+ mov (32,sp),d1
+ sub d2,d1                              /* y = y1 - B */
+ mov (20,sp),d0
+  mov 125,d2
+ mov d2,(8,sp)
+ call bl_rect,[d2,d3,a2,a3],92
+ mov (16,sp),d3
+ asl 1,d3                               /* 2 B: the side bands start at y0 + B and end at y1 - B */
+ mov (32,sp),d1
+ mov (28,sp),d2
+ sub d2,d1                              /* the picture's height */
+ sub d3,d1                              /* height - 2 B: the two side bands' h */
+ cmp 1,d1
+ blt 9f                                 /* the bands meet or cross: top and bottom already cover the picture */
+ mov d1,(40,sp)                         /* h kept for the side bands (the port call writes d1) */
+ mov d1,(4,sp)
+ mov (36,sp),a0                         /* the left band: w = B, x = x0, y = y0 + B */
+ mov (16,sp),d3
+ mov d3,a1
+ mov (28,sp),d2
+ add d3,d2
+ mov d2,d1                              /* y = y0 + B */
+ mov (20,sp),d0
+  mov 0,d2
+ mov d2,(8,sp)
+ call bl_rect,[d2,d3,a2,a3],92
+ mov (36,sp),a0                         /* the right band: same w, y and h, x = x1 - B */
+ mov (40,sp),d1
+ mov d1,(4,sp)
+ mov (16,sp),d3
+ mov d3,a1
+ mov (28,sp),d2
+ add d3,d2
+ mov d2,d1
+ mov (24,sp),d0
+ sub d3,d0                              /* x = x1 - B */
+  mov 32,d2
+ mov d2,(8,sp)
+ call bl_rect,[d2,d3,a2,a3],92
+9:
+ mov (16,sp),d0                         /* B back for bl_tail */
+ ret [d2,d3,a2,a3],96
 
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */

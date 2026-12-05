@@ -330,3 +330,30 @@ dumps the error-log entries the camera's live-view pipeline keeps logging (`0x1c
 bracket fights the running live-view engine and also wants exactly one engine interrupt per bracket. **Do not fight it
 from the harness: prove the band through our own firmware** - build, then read the composed pixels with `px:` the way
 the shipped border-line test does.
+
+## 2026-12-05, the call-frame algebra (measured on the emulator, `out-band5` / `out-band8`)
+
+The band's rects reached the rectangle port with the right x, y, w and record but painted nothing, which looked like a
+wrong colour or a wrong plane. It was the arguments' slots, and the fix is a subtraction, so it is written down.
+
+`call f,[regs],N`: the callee's `sp` is the caller's `sp` minus N (measured: `bl_band`'s hit `sp` `1648737868`, its
+four rectangle hits `sp` `1648737776` = that minus the call's 92). So the callee reads `(k,sp)` = the caller's
+`(k - N,sp)`: with the port's frame of 92, the port's `(4,8,12,sp)` are the caller's `(4,8,12,sp)` itself, NOT
+`(96,100,104,sp)` - which is the opposite of what I first assumed from the `WARGS` dumps (they print both placements
+of one shared stack, and the values at `(96,100,104,sp)` there were the caller's own locals).
+
+The port's own body settles which slots are the arguments: `0x610f74e6` reads `movhu (96,sp)`, `mov (100,sp)`,
+`movhu (104,sp)` (measured disasm today), i.e. the frame the call built sits BELOW the caller's sp and those three
+reads are the frame's first words: height, colour, layer, exactly where the shipped grid caller (`0x610f66da`)
+leaves them at ITS `(4,8,12,sp)`. `out-band8` writes them there again (frame 96; the frame-108 experiment, writing at
+`(96,100,104,sp)`, is kept in the branch history as a dead end: the port then saw the caller's leftovers as its args
+and drew nothing, the same symptom as before from the other direction).
+
+Next probe (today, `/tmp/opencode/probe/emu13.py` + the harness's new `eng:N` verb): the emulator's OSD engine debug
+window (`lab.engine.exec_log()` / `errors()`, om-emu `src/dev/engine.mjs`) says which commands the engine EXECUTED and
+which it refused - `GUARD`, `DMA_RANGE`, `COLOR_HIGH`, `DEPTH`, `SIZE_4096` - a refused command leaves nothing on screen
+and no camera error log, so this is the only way to tell "never queued" from "queued and refused". A fill is
+`word0 & 0xff = 0x10`: the colour byte is `w[1]` (refused above `0xff`: `COLOR_HIGH`), `w[2] & 7` must be 3 (`DEPTH`),
+the rect's size comes from `w[3]` and a stride, and the target must be inside the record's guarded area
+(`guarded(dst, stride, width, height)`, else `GUARD`) and inside the mapped span (`DMA_RANGE`). Compare the head
+build's fills (the shipped 2 px line: 2 x 548 and 749 x 2) with band8's (800 x 26, 800 x 26, 26 x 522, 26 x 522).
