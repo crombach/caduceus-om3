@@ -463,3 +463,84 @@ line paints, and read the record value it passes (then `mem:` that struct: its f
 `7d` should be found in it at the mapped x, y). The band must take its record the same way the line does - that table is
 what `BANDTAB` should point at, and if it is heap-built the band must read the pointer at run time rather than hardcode
 an address (a heap address is not stable across sessions).
+
+## 2026-12-05, run22 (out-band10, branch watch inside the rectangle port): stock passes the record STRUCT
+
+`/tmp/opencode/probe/emu22.py` watched the port's own branch pcs (`610f74e6, 610f74fc, 610f7502, 610f751b, 610f7528,
+610f752d, 610f7535, 610f753d, 610f7546, 610f754f, 610f7556, 610f7564, 610f7583`, `WARGS=1`) on `out-band10`,
+Border +3, shooting screen. Emulator only. 1206 hits, and every one of them belongs to **stock**'s drawing: the return
+address (`mdr`) is `610f66df` (the shipped frame-lines' grid helper) on 400 of them and inside the port (`610f86b3`,
+`610f7522`) on the rest - **none has an `mdr` at `bl_band`'s call sites, so in that run's state the band's code never
+ran** (the token sequence differs from run8's, which did see our four calls: run8 opened the profile submenu with
+`expect:p:82=03 menu`, this one did not). What the stock calls say:
+
+- `a0 = 62b77c74` at the port's entry, every time - **the record STRUCT**, exactly the value the layer table
+  `0x62b8f704` + `GBUF` gives us. So `dd2f83d`'s dereference (`mov (0,a0),d1`, pass the bank base `0xb7493000`) was
+  wrong, and the "draw through the struct address wrote outside the screen" note in it was a misreading: reverted,
+  `bl_band` passes the struct as stock does.
+- `a1 = 37e` (w = 894), slots `(36,sp) = 62b77c74`, `(40,sp) = 37e` - the port copies its own arguments down into the
+  `(36) / (40)` slots early (`610f74fc`), which is why re-arming `(8,sp)` per call was needed.
+- `(96,sp) (100,sp) (104,sp) = 1e3 / ff / 1` on one draw and `40 / 34 / 1` on another: h, colour, layer, at the frame
+  108 offsets we settled on; colour is `0xff` and `0x34` on these two, so the palette index the port accepts is not
+  limited to the greys we probed.
+- Branch counters, all 100 entries: `... 610f7535, 610f753d, 610f7546, 610f754d` then **`610f7556`** - the continue
+  path - and **`610f754f` zero**: the silent-drop site is never reached by a working stock draw, and `610f7564` (the
+  second-rect setup) only 6 times of 100.
+- `84:62b8f70c 88:0` in the args dump: the caller's `(84,sp)` holds `BANDTAB + 8`, i.e. the layer table's row for
+  layer 1 is read from the same table stock draws through, which is where the value comes from (analysis).
+
+So: right record, right geometry, right slots, and the stock path is the one we already take - still nothing painted
+by our four calls (run8 / run11). Next discriminator (`/tmp/opencode/probe/emu24.py`, `run25`, `out-band11`, run8's
+token sequence so the band definitely runs): the same branch watch filtered to hits whose `mdr` is one of our call
+sites - if our calls stop at `610f754f` (the drop) instead of `610f7556`, some check inside the port rejects them and
+the slot dump will say which value it is.
+
+## 2026-12-05, run25 + the port's own checks (out-band11): our calls are not rejected either
+
+`/tmp/opencode/probe/emu25.py` (out-band11, run8's token sequence: `... expect:p:82=03 menu wait wait ...`, `WARGS=1`
++ `HITS=1`, watch = the port's pcs + `bl_band`). Emulator only.
+
+- `bl_band` is entered 20 times with `d0 = 26` (Border +3, B = 26 px) - the band's code runs.
+- The rectangle port is entered 255 times: 175 from stock (`mdr 610f66df`) and **20 from each of our four call
+  sites** (`mdr 60fbd6ba / 6db / 707 / 724` - the return address is the call site + 7, which is why run22's filter,
+  matching the call site itself, saw nothing and led me to think the band had not run).
+- Counters: `610f751b` (the DMA-command helper call) 255, `610f7528` 255, `610f7556` 255, **`610f754f` 0**, `610f7564`
+  9. So **every call, ours and stock's, passes the port's checks** and pushes a command; the failure is downstream,
+  in which surface the command lands on (analysis).
+- What the checks are, from the port's disassembly read in ARM order (objdump prints `source, destination`, our
+  assembler takes `destination, source` - note this when re-reading): after the helper call `call 0x61292850,[a2,a3],8`
+  at `0x610f751b` and the read-back `call 0x610f868c,[],16` at `0x610f7528` (whose `a0`, `a1` are `sp+46` and `sp+44`),
+  the port requires `u64(46,sp) + x >= 0`, `+ w <= 1024`, `u64(44,sp) + y >= 0`, `+ h <= 768` or it drops the rect
+  (`clr d0` and zeroes both slots). So `(44) / (46)` are the **record's origin offsets** the port fetches itself - not
+  slots we fill.
+
+Next step (`/tmp/opencode/probe/emu26.py` `run27` = band vs stock, same state, same `px:` points, plus `mem:` rows of
+the six documented GUI banks; `/tmp/opencode/probe/emu27.py` `run28` = the record tables themselves): the emulator
+guards its engine from the camera's **registry** records - `lab/osd.mjs:203..205` reads `u32[0x62B26528 + 8 i]` for
+i < NRECORDS plus `KIND3_RECORD = 0x62B265C0`, and `lab/osd.mjs record()` unpacks each 16 B as base, kind, stride,
+height, x, y, then `engine.guarded()` needs a guard whose stride matches and whose range covers the destination
+(`dev/engine.mjs guarded()`). So the question is now whether the struct our band takes (the GUI layer table's
+`0x62b77c74` / `84`) is one of the registry's records and which base / stride / height it names: if it names a surface
+the live-view composition ignores, a correct fill is written and never shown - which is what all the probes so far say.
+
+## 2026-12-05, two probe bugs found, and the call frames proved identical (`emu26.py` `run29`)
+
+Emulator only, and two of my own harness bugs, which wasted the last three runs:
+
+- `emu6.boot()` returns `(save-card path, stdout+stderr)`. `emu27.py` / `emu29.py` unpacked that the wrong way round,
+  so every `mem:` / `px:` line was captured and then thrown away: run27's "REGISTRY [] / struct None" was my parser,
+  not the camera. `mem:` prints two lines (`MEM addr n hex` then `MEMW addr words`); parse with `split(" ", 3)`.
+- `eng:N` reads the emulator's engine debug window, which the harness clears after every frame (`lab/osd.mjs`
+  `engine.clear()` at the end of each frame), so `cmds 0` at an arbitrary token moment proves nothing. Drop that verb.
+
+`run29` (`/tmp/opencode/probe/emu28.py`, out-head vs out-band11, same state, six bank rows at y = 300 and `px:` points)
+also settles which call form stock uses, decoded straight from the image with `lab/hle.mjs`'s own table (lines 49..57):
+a long call is `0xdd` + imm32 (target = site + imm) + mask byte + extra byte, return = site + 7; a short call is
+`0xcd` + imm16 signed + mask byte + extra byte, return = site + 5. Stock's rectangle-port call is at **`0x610f66da`**
+(`cd 0c 0e f0 5c`): target `0x610f74e6`, mask `0xf0`, extra `0x5c` = **92**, return `0x610f66df` - which is the `mdr`
+run22 saw. Our band build's four sites (`0x60fbd6b3 / d4 / 700 / 71d`) compile to `dd .. 00 f0 5c`: the same mask
+`0xf0` and the same extra 92. **So the argument frame our band builds is byte-for-byte the shape stock's own frame-line
+draw uses** - the slots the port reads at `(96) (100) (104)` cannot be off by a frame offset, and the hunt is now purely
+about which surface the pushed command lands on. Next: `emu29.py` (three passes: dump the registry `0x62B26528` +
+`KIND3_RECORD 0x62B265C0`, then the struct behind every registry entry, then, in the shooting state with Border +3
+and the submenu closed, rows of every base those records name).

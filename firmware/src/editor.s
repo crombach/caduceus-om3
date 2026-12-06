@@ -23428,11 +23428,9 @@ bl_band:
  mov d3,a0
  mov (d2,a0),d1                         /* layer 1's record struct for this frame (measured 0x62b77c74 / 0x62b77c84) */
  mov d1,a0
- mov (0,a0),d1                          /* the struct's first word, the buffer to draw on (measured 0xb7493000 /
-                                         * 0xb767a800): the port wants the buffer, not the struct, as the camera's own
-                                         * draw code passes it - drawing through the struct address wrote outside the
-                                         * screen (emulator: the call ran, the engine refused nothing, nothing showed) */
- mov d1,(36,sp)
+ mov d1,(36,sp)                         /* the record STRUCT, as stock passes it (watched 2026-12-05: the shipped
+                                         * frame line's own port calls enter with a0 = 0x62b77c74, the struct, not the
+                                         * bank it points at) */
  mov 1,d2
  mov d2,(12,sp)                         /* the GUI layer argument */
  mov 13,d2
