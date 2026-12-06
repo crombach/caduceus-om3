@@ -10,4 +10,4 @@ description: How to put files on the owner's OM-3 SD card. Read before sending a
 - Firmware: `DCOLYMP/E1479999.BIN`, never card root. Card files: `OM3MOD/`. Flash: hold OK while powering on.
 - Send files with file-sending tool. Device bridge connected (`/Volumes/OM SYSTEM`): also write to card, verify sha256 on card.
 - Pair firmware package with `GUIDES.BIN` from same build.
-- Never copy `BUNDLES.BIN`, `LOOKS.BIN`, `EDITS.BIN` to owner's card.
+- Never copy `BUNDLES.BIN`, `LOOKS.BIN`, `EDITS.BIN` to owner's card: camera and owner keep their own saved settings there (the build's `BUNDLES.BIN` is neutral, for new users only).
