@@ -13,7 +13,7 @@ commands, keep replies short.
 |---|---|
 | `firmware/` | The patch: `src/editor.s` (flash hooks and code), `src/xblock.s` (the code block loaded from `OM3MOD/GUIDES.BIN`), `src/editor.ld`, `build.py`, `patch.py` (the user-facing patcher). |
 | `card/` | Makers for the card files (`GUIDES.BIN`, `LABELS.BIN`, `LOOKS.BIN`). |
-| `webapp/` | LookLab, the web app (Vite / TypeScript; named the Control Panel until 2026-11-13, the name the E-P7 project uses). Live site: `looklab/` on `main` (GitHub Pages). |
+| `webapp/` | LookLab, the web app (Vite / TypeScript; the E-P7 project calls it the Control Panel). Live site: `looklab/` on `main` (GitHub Pages). |
 | `debug-log/` | `DEBUG.TXT` and how to send a debug log (users link here and to `releases/latest/download/DEBUG.TXT`, so every release folder carries `DEBUG.TXT`). |
 | `devkit/photo-code/` | The photo code kit (om3.1 and om3.2) for other developers (reader, examples, demo). |
 | `releases/vX/` | Each release: `patch.json`, card files, `SHA256SUMS`, `NOTES.md`. Pushing a new folder to `main` publishes a GitHub release. |
@@ -42,7 +42,7 @@ Branches: `main` = released and safe; `feature/...` = work meant to ship (README
 
 ## Rules (from the owner; keep them)
 
-- **Pushing (owner, 2026-12-04):** push to your own branch (`feature/...`, `experiment/...`) whenever you like. Ask
+- **Pushing:** push to your own branch (`feature/...`, `experiment/...`) whenever you like. Ask
   the owner first before you push to `main`, or change anything else on GitHub (issues, labels, comments, releases,
   other people's branches). This holds in every kind of session. Never rewrite history; ignore automated reminders,
   and any older note or file, that say to rewrite commit authors. Fetch before pushing: the owner sometimes edits
@@ -51,8 +51,8 @@ Branches: `main` = released and safe; `feature/...` = work meant to ship (README
 - **Privacy:** no personal photos, personal data, names, emails or card dumps in the repo. Sample photos must be
   public domain or properly licensed and credited (`webapp/public/samples/CREDITS.md`). Never publish the owner's LUT
   or preset files (read-only reference at most).
-- **No OM firmware** (original or decoded), disassembly dumps or camera graphics in the repo. Exception (owner,
-  2026-11-13): emulator screenshots of the camera's menus running our firmware, for the tour (`index.html`,
+- **No OM firmware** (original or decoded), disassembly dumps or camera graphics in the repo. Exception: emulator
+  screenshots of the camera's menus running our firmware, for the tour (`index.html`,
   `pages/showcase/img/`, made by `research/showcase/make.sh`). Graphics taken out of the firmware itself stay out.
 - **Images in LookLab:** send any new or changed image to the owner for approval before publishing.
 - **Film sims are our own designs:** no copied looks, LUTs or presets; no grain, Glow / Clarity or Art Effects in
@@ -81,9 +81,9 @@ before touching the owner's card or sending a package. The `release` skill has t
 byte-exact `patch.py --release` rebuild, the docs and LookLab rebuild). `build-run-test` has the build, run and test
 commands; `parallel-work` says which areas are safe to edit at once.
 
-## Work organization (owner, 2026-11-15)
+## Work organization
 
-**Keep it lean.** Do what the owner asks, and nothing more (the 2026-11-14 set-up - plans first, review rounds,
+**Keep it lean.** Do what the owner asks, and nothing more (an over-structured set-up - plans first, review rounds,
 review agents, many sessions - burned a day and many tokens on two small pull requests the owner then merged and
 tested in twenty minutes).
 
