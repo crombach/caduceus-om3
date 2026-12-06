@@ -9819,3 +9819,31 @@ Full numbers in `research/border/PLAN-127.md` (its "mechanism hunt" section). Ke
 - Not settled: which GUI layer's table owns `c74` / `c84` (so which plane, so which colour constants), and whether a
   solid fill composes over the live image - the driver's new `fill:` verb still throws "outside a drawing() bracket".
 - Driver verbs added on `feature/border-127` for this hunt, probe only: `mem:ADDR:LEN` and `fill:X,Y,W,H,C,PLANE,BUF`.
+
+## The border preview hunt, close-out (2026-12-05; issue #127; emulator only)
+Full record in `research/border/PLAN-127.md`. **Status: not implemented.** No run ever painted a pixel, so the band
+code is PARKED in `bl_tail` and the branch builds and boots; the shipped v0.40 Border behaviour is untouched and nothing
+went on the owner's card. The notes branch's lasting value is the mechanism facts and the ruled-out shapes below.
+
+- **Why every record argument behaved the same:** the LINE port `0x610f73db` reads the record from **its own** frame
+  slot `(36)` (`mov a0,(36,sp)`, objdump prints dest,src), copying its incoming arguments down first, so the `a0` we
+  passed was never the argument that matters. Five shapes tried that way (runs 8 / 11 / 25 / 48 / 51): none paints, and
+  each costs an emulator run. Analysis of the code, never confirmed on a camera.
+- **Heap rule:** the record STRUCTs `0x62b77c34 .. 0x62b77c9c` are identical on every build made here, but the layer
+  TABLE `0x62b8f704` is not - reading it is what broke the boot (`fault=3`). No hardcoded heap address may stay in code
+  meant to ship; take the record from the call site's own frame (`0x610f6640`, return `0x610f6645`).
+- **Palette trap (contradicts the 2026-12-04 section above, deliberately):** plane 1 (`0x62b784bd`) white is index **6**
+  in both dumps, but its **black** disagrees - **33** in the 12-04 dump, **127** in the 12-05 probe. Re-dump that palette
+  before choosing a colour. Its index 125 = `0x11262626` is the shipped line's semi-transparent grey; index 13 =
+  `0x1f15346c` is a blue, and the white 0 / 13 and black 7 in the other section are **plane 2** (`0x62b77cbd`) entries.
+- **Open, and it decides the method:** whether stock's own border line and a band of ours resolve to the same draw
+  destination at the port's writer `0x60070b3e`. The emulator refused ours with `fault=3`; "our arguments are wrong" and
+  "om-emu cannot show this feature at all" both still stand, so do not treat "the emulator shows nothing" as "the camera
+  would show nothing".
+- **Not measured, and it is the issue's real thrust:** whether any of the four grid builders (our `bl_gv` hooks) runs
+  on the COLOR 1-4 / FILM 1-20 editor pages at all.
+- **Leads for whoever resumes** (all analysis only): hook stock's own LINE call `0x610f6640`; look for a stock white /
+  black style in the frame-lines style table `0x60377760` (a colour change with no new drawing code); the live-view
+  histogram's single-colour semi-transparent background, which paints fine in live view, as a filled-draw path.
+- **Space:** `.ext13` is at 81408 of 81920 (512 B free) with the dead `bl_band` (about 700 B) still assembled; delete it
+  before new code goes in. `~/om3-work/out-127` is still the non-booting band build; rebuild from the branch tip.
