@@ -23394,21 +23394,29 @@ bl_v:                             /* the value */
 
 /* bl_band <- `call bl_band,[d2,d3,a2,a3],96` from bl_tail's frame branch (#127, owner: "the border is only a line
  * in live view ... I want to see the whole band"). Paints the band itself, not just its inner edge, on the GUI layer
- * the grid's own lines go on: four filled rectangles through the camera's GPI_DRAW_OSD_RECTANGLE port (0x610f74e6
- * probed 2026-12-05, the same port the shipped frame line's draw uses: d0 = x, d1 = y, a0 = the layer's record for
- * this frame, a1 = w, (4,sp) = h, (8,sp) = the palette index, (12,sp) = the GUI layer), the picture's place from
- * bl_q as the frame's lines take it. Colour: index 13 (0x1fffffff) white for Border 1..5, index 7 (0x1f000000) black
- * for -1..-5 (BLB in the value) - both the shooting grid's palette (probed at 0x62b77cbd: the most opaque entries
- * there, alpha 31; the shipped frame line's index 125 is a 6 % grey), so the band reads as the camera's own overlays
- * do, a wash rather than a solid block. Top and bottom first, then the two sides inside them (a solid fill, so
- * overlapping would not change the picture either). B < BANDMAX as bl_tail checks; the sides need y1 - y0 > 2 B.
- * Locals (frame 96: the call's saved d2, d3, a2, a3 sit at (80) .. (92), so the code uses (4) .. (76)): (4) h, (8)
- * colour, (12) layer for the port calls, (16) B (in d0 at entry, given back in d0), (20) x0, (24) x1, (28) y0, (32)
- * y1, (36) the record, (40) the side bands' h. The record comes from the camera's own table: u32[BANDTAB + 8 * layer
- * + 4 * the front / back byte at GBUF] (probed: layer 1 is 0x62b77c74 / 0x62b77c84, alternating per frame, exactly
- * the records the shipped frame line draws on). */
+ * the grid's own lines go on: eight filled rectangles, four per GUI buffer, through the camera's GPI_DRAW_OSD_LINE
+ * port (0x610f73db; the call the shipped frame line's own draw makes, from the grid helper 0x610f658a: `call
+ * 0x610f73db,[d2,d3,a2,a3],84` measured 2026-12-05 at 0x610f6640 - all 63 entries a boot makes come from there, and
+ * those lines ARE visible: 2 px at composed x 75, 76, 1 px at x 50 and x 850 with Border +3). Args exactly as the
+ * emulator's lab.line: d0 = x, d1 = y, a0 = the layer's record struct for this frame, a1 = w, plus (4,sp) = h,
+ * (8,sp) = the palette index, (12,sp) = the GUI layer. The RECT port (0x610f74e6) was tried first and paints
+ * nothing on this screen: watched 2026-12-05 (runs 22, 25, 29, 35, 37) our four calls reach it, the call frame is
+ * byte-identical to stock's (mask f0, extra 92), its bounds check is never taken (continue site 0x610f7556 hit,
+ * drop site 0x610f754f never) and still not one canvas byte of the six GUI banks changes - emulator only, the
+ * camera was not flashed. Colour: index 13 (0x1fffffff) white for Border 1..5, index 7 (0x1f000000) black for
+ * -1..-5 (BLB in the value) - the two most opaque entries of the shooting grid's palette (probed at 0x62b77cbd,
+ * alpha 31; the shipped frame line's index 125 is a 6 % grey), so the band reads as the camera's own overlays do,
+ * a wash rather than a solid block. Top and bottom first, then the two sides inside them. B < BANDMAX as bl_tail
+ * checks; the sides need y1 - y0 > 2 B. Locals (frame 96: the call's saved d2, d3, a2, a3 sit at (80) .. (92),
+ * so the code uses (4) .. (76)): (4) h, (8) colour, (12) layer for the port calls, (16) B (in d0 at entry, given
+ * back in d0), (20) x0, (24) x1, (28) y0, (32) y1, (36) the layer table cell this pass reads, (40) the side bands'
+ * h, (44) the colour (re-armed before each call: the port's code writes (8,sp)), (48) the pass counter, (52) the
+ * record. Each pass takes the record from the camera's own layer table: u32[BANDTAB + 8 * layer + 4 * pass] (probed:
+ * layer 1 is 0x62b77c74 / 0x62b77c84) and draws the four bands into BOTH of them, as the shipped grid lines do -
+ * watched 2026-12-05 (run34): its port calls alternate between the two records inside one frame, and a fill into
+ * only the one GBUF names (0x6036faac, the front / back byte) shows nowhere at all (run37: zero canvas change). */
 .section .ext13,"ax"               /* ext12 is full (v0.32+): the band's code lives in the GX4-proven reserve, like the
-                                     * strips and the radius switches */
+                                    * strips and the radius switches */
 bl_band:
  mov d0,(16,sp)                         /* B kept: d0 is reused by the band maths, and bl_tail wants it back (the
                                          * slot writes are the SECOND operand, as in sub d1,d2) */
@@ -23421,16 +23429,11 @@ bl_band:
  mov d1,(28,sp)                         /* y0 */
  movhu (6,a3),d1
  mov d1,(32,sp)                         /* y1 */
- movbu (GBUF),d2                        /* the GUI's front / back buffer (0 / 1), as the camera's own draw code reads it */
- asl 2,d2
  mov BANDTAB,d3
- add 8,d3                             /* layer 1's row: the layer the shooting grid's lines go on */
- mov d3,a0
- mov (d2,a0),d1                         /* layer 1's record struct for this frame (measured 0x62b77c74 / 0x62b77c84) */
- mov d1,a0
- mov d1,(36,sp)                         /* the record STRUCT, as stock passes it (watched 2026-12-05: the shipped
-                                         * frame line's own port calls enter with a0 = 0x62b77c74, the struct, not the
-                                         * bank it points at) */
+ add 8,d3                             /* layer 1's row: the layer the shooting grid's lines go on (its two records at
+ mov d3,(36,sp)                       * +0 and +4: the band walks both, see the pass counter below) */
+ clr d1                                 /* the pass counter: 0 then 1 (a bare immediate cannot be written straight to a */
+ mov d1,(48,sp)                         /* (n,sp) slot: checked against this toolchain's gas, mov 0,(48,sp) is refused) */
  mov 1,d2
  mov d2,(12,sp)                         /* the GUI layer argument */
  mov 13,d2
@@ -23441,9 +23444,16 @@ bl_band:
 5:
  mov d2,(8,sp)                          /* the band's colour: 13 white, 7 black */
  mov d2,(44,sp)                         /* kept: the port's own code may write (8,sp), and each band re-arms it from here */
+6:
+ mov (36,sp),a1                         /* this pass's cell in the camera's layer table (a load can only be indexed by */
+ mov (a1),d1                            /*  a0..a3, never by a d-register: gas refuses mov (d1),a0, so the cell address */
+ mov d1,a0                              /*  goes through a1 first) ... the record STRUCT it names (0x62b77c74, then */
+ mov a0,(52,sp)                         /* the record STRUCT, as stock passes it (watched 2026-12-05: the shipped
+                                         * frame line's own port calls enter with a0 = 0x62b77c74, the struct, not the
+                                         * bank it points at); kept here because the port's code is free to write a0 */
  mov (16,sp),d3
  mov d3,(4,sp)                          /* h = B: the top band */
- mov (36,sp),a0                         /* the record (the port's own code is free to write a0) */
+ mov (52,sp),a0
  mov (24,sp),d2
  mov (20,sp),d1
  sub d1,d2                              /* d2 = x1 - x0 = w */
@@ -23452,8 +23462,8 @@ bl_band:
  mov (28,sp),d1                         /* y = y0 */
  mov (44,sp),d2
  mov d2,(8,sp)
- call bl_rect,[d2,d3,a2,a3],92
- mov (36,sp),a0                         /* the bottom band: same x and w, y = y1 - B */
+ call bl_line,[d2,d3,a2,a3],84
+ mov (52,sp),a0                         /* the bottom band: same x and w, y = y1 - B */
  mov (16,sp),d3
  mov d3,(4,sp)
  mov (24,sp),d2
@@ -23466,7 +23476,7 @@ bl_band:
  mov (20,sp),d0
   mov (44,sp),d2
  mov d2,(8,sp)
- call bl_rect,[d2,d3,a2,a3],92
+ call bl_line,[d2,d3,a2,a3],84
  mov (16,sp),d3
  asl 1,d3                               /* 2 B: the side bands start at y0 + B and end at y1 - B */
  mov (32,sp),d1
@@ -23474,10 +23484,10 @@ bl_band:
  sub d2,d1                              /* the picture's height */
  sub d3,d1                              /* height - 2 B: the two side bands' h */
  cmp 1,d1
- blt 9f                                 /* the bands meet or cross: top and bottom already cover the picture */
+ blt 8f                                 /* the bands meet or cross: top and bottom already cover the picture */
  mov d1,(40,sp)                         /* h kept for the side bands (the port call writes d1) */
  mov d1,(4,sp)
- mov (36,sp),a0                         /* the left band: w = B, x = x0, y = y0 + B */
+ mov (52,sp),a0                         /* the left band: w = B, x = x0, y = y0 + B */
  mov (16,sp),d3
  mov d3,a1
  mov (28,sp),d2
@@ -23486,8 +23496,8 @@ bl_band:
  mov (20,sp),d0
   mov (44,sp),d2
  mov d2,(8,sp)
- call bl_rect,[d2,d3,a2,a3],92
- mov (36,sp),a0                         /* the right band: same w, y and h, x = x1 - B */
+ call bl_line,[d2,d3,a2,a3],84
+ mov (52,sp),a0                         /* the right band: same w, y and h, x = x1 - B */
  mov (40,sp),d1
  mov d1,(4,sp)
  mov (16,sp),d3
@@ -23499,8 +23509,16 @@ bl_band:
  sub d3,d0                              /* x = x1 - B */
   mov (44,sp),d2
  mov d2,(8,sp)
- call bl_rect,[d2,d3,a2,a3],92
-9:
+ call bl_line,[d2,d3,a2,a3],84
+ mov (36,sp),d1                         /* the next pass: the layer table row's other record (0x62b77c74 -> +4 ->
+ add 4,d1                                * 0x62b77c84) */
+ mov d1,(36,sp)
+ mov (48,sp),d1
+ add 1,d1                                /* the pass counter: 1 after the first pass, 2 after the second */
+ mov d1,(48,sp)
+ cmp 1,d1
+ beq 6f                                 /* pass 0: do the four bands again, into the other buffer */
+8:
  mov (16,sp),d0                         /* B back for bl_tail */
  ret [d2,d3,a2,a3],96
 

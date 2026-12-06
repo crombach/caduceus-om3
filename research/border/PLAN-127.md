@@ -544,3 +544,41 @@ draw uses** - the slots the port reads at `(96) (100) (104)` cannot be off by a 
 about which surface the pushed command lands on. Next: `emu29.py` (three passes: dump the registry `0x62B26528` +
 `KIND3_RECORD 0x62B265C0`, then the struct behind every registry entry, then, in the shooting state with Border +3
 and the submenu closed, rows of every base those records name).
+
+## 2026-12-05 (emulator only): the LINE port, the colour, and why the band build does not boot
+
+Runs 43-50 (`/tmp/opencode/probe/emu43.py` .. `emu50.py`, `~/om3-work/out-head` as control). Status of every line:
+emulator only, nothing camera-tested.
+
+- run43 (`WARGS=1` watch on `bl_line = 0x610f73db`, 366 entries on out-head): the shipped border line enters the LINE
+  port with `d0 = x` (50 or 850), `d1 = y`, `a1 = w = 0`, `a0` = the record STRUCT (`0x62b77c74` / `0x62b77c84`),
+  `mdr 0x610f6645`; the caller's frame slots read at callee `(88) (92) (96)` = h, **colour index 125**, **plane 1**.
+  Every entry's `mdr` is `0x610f6645`: all of them come from the grid helper `0x610f658a`'s own call at `0x610f6640`.
+- run43/44 ground truth: the stock line's byte `0x7d` sits at bank x 50 / 75 / 76 on row 300 in **both** kind-2 banks
+  `0xB7493000` and `0xB767A800`, so painting into those records is visible; the record addresses are the right target.
+- run44/47 kill the colour guess: plane-1 palette `0x62b784bd` has index 125 = `0x11262626` (the semi-transparent dark
+  grey of the shipped line) and index 13 = `0x1f15346c`, a blue, so the band's 13 / 7 were made up, not read. Plane 1's
+  own candidates: white `0`, `6`; black `127` (plane 2, `0x62b77cbd`: white `0`, `13`, black `7` - hence the mistake).
+- run45: the harness cannot paint for us - `lab.drawing_enter()` throws `outside a drawing() bracket: error log
+  0x1c005002 from 0x60062531` while live view is alive, and a bare port call from the harness writes nothing (run44).
+  Only the engine's own persistent exec ring shows what ran: `cmds:` (added to `session_ed1.mjs`, `DBG_EXEC_LOG 0x1000`,
+  256 x 64 B rows: seq, source, n, result, command words; plus the error ring `0x100` / 64 rows). `eng:`'s window is
+  cleared per frame, so `eng:` was useless; `cmds:` is the tool for "which surface did this command land on".
+- run49 is the important one: **the current band build does not boot.** `UI_IN group 1: stopped at 0x60fbd691 (disasm
+  0x50f9c671) fault=3` - `0x60fbd691` is `bl_band`'s `mov (a1),d1`, the cell read of the hardcoded `BANDTAB 0x62b8f704`
+  row. Both that table and the STRUCTs run43 read (`0x62b77c74` / `84`) are heap: they hold what run43 saw on out-head,
+  not on out-127. So a hardcoded heap address is not just fragile, it faults, and on a camera that is a crash. **No
+  hardcoded heap address may stay in the patch.**
+- run50 (both builds, `recs:` + `cmds:`) is the re-measure that tells us out-127's record addresses and what commands it
+  did push, if any.
+- Reading the grid helper's own head (`research/tools/dis.sh 0x610f658a 0x610f6660`): it takes the record list from
+  **its own frame slot 16** (`mov (16,sp),a0`) and walks it with `mov (12,a0),a0`, testing `movhu (a0),d1 == -1` as the
+  end; further down it builds a record address as `asl 3,d0` + a table base (`add 0x62f7...`-style immediate). That
+  is where the valid record pointer lives - in the helper's frame, never in ours.
+- **Conclusion / next step**: stop synthesising the band from `bl_tail`'s frame (no record context there: the RECT
+  port's records and this heap read are both wrong by construction). The only proven paint path is stock's own call
+  site: hook `0x610f6640` (`call 0x610f73db,[d2,d3,a2,a3],84`, return `0x610f6645` = the `mdr` every entry shows), do
+  the stock call once, then - while `a0` still names a live record and plane 1 / colour slots are set - issue the band
+  from there, with plane-1 white `0` / black `127` as the colour (probed, not yet confirmed to composite as solid).
+  The band build's `bl_band` stays out of `bl_tail` until that site works.
+

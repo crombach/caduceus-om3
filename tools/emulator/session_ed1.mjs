@@ -12,6 +12,7 @@ const { Player } = await import(EMU + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
 const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
+const OSD_LINE = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_LINE;        // linef: verb (the #127 hunt)
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
@@ -258,6 +259,52 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     stk.writeUInt32LE(ht >>> 0, 0); stk.writeUInt32LE(col >>> 0, 4); stk.writeUInt32LE(plane >>> 0, 8);
     try { const r = lab.call(OSD_RECT, { d0: x, d1: y, a0: rec, a1: wd }, stk); console.error('RECTF', t, 'd0', (r.d0 >>> 0).toString(16)); }
     catch (e) { console.error('RECTF', t, 'threw', e.message); }
+  }
+  else if (t.startsWith('linef:')) {
+    // linef:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-05; probe only, no firmware code): one stroke through the camera's
+    // own GPI_DRAW_OSD_LINE inside a drawing() bracket, as om-emu's lab.line does. The bracket matters: a bare
+    // lab.call(GPI_DRAW_OSD_LINE) of the same arguments (run44) returns 0 and writes NO canvas byte - outside a bracket
+    // the port's request never reaches the command list (its engine log stays empty), so the same call inside the
+    // firmware's own drawing sequence and outside it behave completely differently.
+    const [x, y, wd, ht, col, plane, buf] = t.slice(6).split(',').map(Number);
+    let st = null;
+    try { st = lab.drawing_enter(); lab.line(x, y, wd, ht, col, plane, buf); lab.drawing_exit(st); }
+    catch (e) { if (st) try { lab.drawing_exit(st, e); } catch (e2) {} console.error('LINEF', t, 'bracket threw', e.message.slice(0, 80)); }
+    const stk = Buffer.alloc(12);
+    stk.writeUInt32LE(ht >>> 0, 0); stk.writeUInt32LE(col >>> 0, 4); stk.writeUInt32LE(plane >>> 0, 8);
+    try { const r = lab.call(OSD_LINE, { d0: x, d1: y, a0: buf >>> 0, a1: wd }, stk); console.error('LINEF', t, 'bare d0', (r.d0 >>> 0).toString(16)); }
+    catch (e) { console.error('LINEF', t, 'bare threw', e.message); }
+  }
+  else if (t.startsWith('cmds:')) {
+    // cmds:N (the #127 hunt, 2026-12-05; probe only, reads only): the OSD engine's own PERSISTENT execution ring - om-emu
+    // dev/engine.mjs recordExec writes 64 B per executed command (seq, the command's source address, word count, result,
+    // then the command words) at DBG_EXEC_LOG 0x1000 and EXEC_TOTAL counts them since boot, so this survives the per-frame
+    // clear that made run25's / run44's eng: window nearly useless. Every draw the camera really issues appears here: a
+    // fill is word0 & 0xff == 10 with its palette index in w1, and the destination, stride and size come out of w0 / w2 /
+    // w3 (decoded in the probe script); result != 0 names the check that refused it, repeated by the error ring below.
+    const n = t.length > 5 ? Math.min(parseInt(t.slice(5), 10), 96) : 24;
+    let rows = [], tot = 0, etot = 0, errs = [];
+    try { tot = lab.engine.exec_total(); rows = lab.engine.exec_log(); } catch (e) { console.error('CMDS exec_log threw', e.message); }
+    try { etot = lab.engine.error_total(); errs = lab.engine.errors(); } catch (e) { console.error('CMDS errors threw', e.message); }
+    console.error('CMDS', 'total', tot, 'errors', etot);
+    for (const r of rows.slice(-n)) console.error('CMD', r[0], 'src', (r[1] >>> 0).toString(16), 'n', r[2], 'res', r[3],
+      'kind', r[4] & 0xff, r.slice(4, 4 + r[2]).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+    for (const e of errs.slice(-10)) console.error('ERR', e.name, 'pc', (e.pc >>> 0).toString(16), 'arg', (e.arg >>> 0).toString(16),
+      'val', (e.value >>> 0).toString(16), (e.words || []).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+  }
+  else if (t.startsWith('recs:')) {
+    // recs: (the #127 hunt, 2026-12-05; probe only): indexes the emulator's own OSD record table (om-emu lab/osd.mjs
+    // REGISTRY 0x62b26528, 8 B per entry: record address + kind), which is what `fill:` / `linef:` take as BUF. Maps
+    // them to the addresses the GUI layer table names (0x62b77c34 .. 0x62b77c9c) so the right slot is picked.
+    console.error('RECS', lab.records.map((r, i) => `${i}:${(r >>> 0).toString(16)}`).join(' '));
+  }
+  else if (t.startsWith('stats:')) {
+    // #127 (2026-12-05, probe only): the emulator's own work counters (om-emu machine.mjs stats): insns = CPU
+    // instructions, engineMs / composeMs = the OSD engine's and the VSC's host time. Used around N `wait`s to get the
+    // per-frame cost of our band versus stock (the emulator's timing is its own, not the camera's: it ranks the work, it
+    // does not measure a frame budget).
+    const st = lab.sim.m.stats;
+    console.error('STATS', t, JSON.stringify({ insns: st.insns, guestMs: st.guestMs, engineMs: st.engineMs, composeMs: st.composeMs, steps: st.steps }));
   }
   else if (t.startsWith('fill:')) {
     // fill:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-04; probe only, no firmware code): paints one solid rect through
