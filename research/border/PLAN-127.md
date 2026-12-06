@@ -597,3 +597,38 @@ emulator only, nothing camera-tested.
   `bl_band` does the stock `call bl_line,[d2,d3,a2,a3],84` first, then the band with the helper's live record and plane
   (copy site slots `(88) (92) (96)` into our `(4) (8) (12)`; the record is site `(16)` = our `(100)` - no heap address).
   This is a new hook: `static:hook-list` will complain, so the PR body must name the site and the camera-harm read.
+
+## 2026-12-05 (same day, session ended early): the `0x610f6640` hook was NOT built or measured
+
+The owner's order of attempts changed during this round (a colour-only fallback, plus the COLOR 1-4 / FILM 1-20 editor
+screens, replaced the band), and the session stopped before the build. **This round measured nothing: no build, no
+emulator run, no `px:` sample, no screenshot, no test run.** `firmware/build.py`, `firmware/src/editor.ld` and
+`firmware/src/editor.s` are unchanged from `d0f6c20`, so **the hook at `0x610f6640` is NOT wired anywhere**; the band
+is still PARKED in `bl_tail` and the dead `bl_band` is still assembled in `.ext13` (the branch builds and boots as in
+run51's re-check, unmodified). `~/om3-work/out-127` is still the run49 / run50 band build that does not boot; `~/om3-work
+/out-head` is still the control, and no `px:` sample was taken against it today. The MMIO question stays OPEN: stock's
+own entry and a band entry were never compared at the port's writer `0x60070b3e`, so "our arguments made a garbage
+pointer" versus "om-emu does not map that surface" is still undecided - no `px:` sample changed, because none was taken.
+
+What reading the emulator's own code settles (analysis only, no run, not a camera result):
+
+- `call f,[regs],N` (`src/core/cpu.mjs` 239..256): the return address is written at the CALLER's `(0)` and the mask's
+  registers just below it, only then `sp -= N`; so a callee's `(j)` is the caller's `(j - N)`. At an extra-84 entry
+  `(88) (92) (96)` = the site's `(4) (8) (12)` (as run43 read), and inside such an entry `(84)` is the return address,
+  `(68) (72) (76) (80)` hold the saved `a3 a2 d3 d2` that `ret [d2,d3,a2,a3],84` reads back (`cpu.mjs` 260..266), leaving
+  `(0) .. (67)` as the only slots of our own.
+- A hook that calls out with extra **0** (`call bl_band,[d2,d3,a2,a3],0` - still 7 bytes, `dd imm f0 00`, and `mx_photo`
+  already uses extra 0 in shipped code) leaves `sp` exactly where stock's own call left it, so a `call bl_line,...,84`
+  made from it hands the LINE port the same scratch slots `(36) (40) (44) (46) (60) (62) (64) (66)` stock's own call does.
+  Every band shape tried so far nested inside our own extra-84 / extra-96 frame, which slides those slots 84 / 96 B into
+  the live frames of the callers still on the stack: the likeliest cause of run51's damaged frame. In that shape our locals
+  must be globals, not frame slots (the grid helper owns `(0) .. (N-1)`).
+- The LINE port takes its record from ITS OWN slot `(36)`, not from the caller's `a0` register (`0x610f73dc`:
+  `mov a0,(36,sp)` in objdump's dest,src order): so the record passed in `a0` was never the argument that matters, which
+  fits runs 8 / 11 / 25 / 48 / 51 all behaving the same whatever `a0` held.
+- `lab/osd.mjs` calls `GPI_DRAW_OSD_RECTANGLE` and `GPI_DRAW_OSD_LINE` identically (`d0 = x, d1 = y, a0 = record,
+  a1 = w` plus the stack `h, colour, layer`), so whether the LINE port fills `w x h` at all is still unmeasured - worth
+  one `linef:` probe before any new band code.
+
+Next lead (2026-12-06): the live-view histogram's single-colour, semi-transparent background paints fine in live view -
+trace how that background is drawn and consider using the same path for the border preview. Analysis only, unverified.
