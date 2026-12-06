@@ -23095,6 +23095,7 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  .set BL_C, 0x200                 /* crop modes (crop.s cr_gm): the lines fit the crop's strip */
  .set BLB, 0x400                  /* #127: the Border is -1..-5, so the band is black (the sign of slot +50's value) */
  .set GBUF, 0x6036faac            /* the GUI's front / back buffer word (0 / 1), read by the camera's own draw code */
+ .set BANDREC, 0x62b77c74
  .set BANDTAB, 0x62b8f704         /* the GUI layer's two buffer records, 8 B per layer (probed: layer 1's 0x62b77c74 / 84) */
 /* RECT (0x610f74e6, GPI_DRAW_OSD_RECTANGLE's port that stock 0x610f659b calls) is set in the linker
    script, not a .set here: `call` immediates are PC-relative, so a stock address only works as a link
@@ -23312,8 +23313,12 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  cmp BANDMAX,d0
  bge 65f                          /* #127: 40 px or more: no band (it would cross the preview's short edge), the
                                      frame line alone as shipped */
- call bl_band,[d2,d3,a2,a3],96    /* #127: the band itself (see bl_band below): d0 = B, a3 -> bl_q; gives back d0 = B
-                                     and leaves a3 as it was (the port call's mask keeps a2, a3, d2, d3) */
+                                     /* #127 PARKED (run51): the band's port calls reach the port, but with a0 = the record
+                                     * STRUCT the port's own writer (0x60070b3e) lands in MMIO and om-emu refuses it, and
+                                     * the frame is then damaged (stopped at 0x00008940, fault=3). Port-call shapes tried
+                                     * in runs 8, 11, 25, 48, 51: none paints. The band needs stock's own draw context
+                                     * (hook 0x610f6640, the grid helper's LINE call, whose frame slot 16 holds the live
+                     *  record) - a hook-table change, not another argument guess. */
 65:
  movhu (6,a3),d1                  /* yb = y1 - B (kept where the bottom line's y1 goes) */
  sub d0,d1
@@ -23429,25 +23434,26 @@ bl_band:
  mov d1,(28,sp)                         /* y0 */
  movhu (6,a3),d1
  mov d1,(32,sp)                         /* y1 */
- mov BANDTAB,d3
- add 8,d3                             /* layer 1's row: the layer the shooting grid's lines go on (its two records at
- mov d3,(36,sp)                       * +0 and +4: the band walks both, see the pass counter below) */
+                                     /* #127: the layer table is NOT read here: it is heap, and reading it was what
+                                     * faulted (run49). run50's recs: gives the record STRUCTS the emulator uses on BOTH
+                                     * builds: 0x62b77c74 (pass 0) and +0x10 (pass 1) - hardcoded below, PROBE ONLY. */
  clr d1                                 /* the pass counter: 0 then 1 (a bare immediate cannot be written straight to a */
  mov d1,(48,sp)                         /* (n,sp) slot: checked against this toolchain's gas, mov 0,(48,sp) is refused) */
  mov 1,d2
  mov d2,(12,sp)                         /* the GUI layer argument */
- mov 13,d2
+ mov 0,d2
  mov (bl_v),d3
  and BLB,d3
  beq 5f                                 /* BLB set: Border -1..-5 -> black */
- mov 7,d2
+ mov 127,d2
 5:
  mov d2,(8,sp)                          /* the band's colour: 13 white, 7 black */
  mov d2,(44,sp)                         /* kept: the port's own code may write (8,sp), and each band re-arms it from here */
 6:
- mov (36,sp),a1                         /* this pass's cell in the camera's layer table (a load can only be indexed by */
- mov (a1),d1                            /*  a0..a3, never by a d-register: gas refuses mov (d1),a0, so the cell address */
- mov d1,a0                              /*  goes through a1 first) ... the record STRUCT it names (0x62b77c74, then */
+ mov BANDREC,a0                        /* this pass's record STRUCT (probe only: run50 recs:, emulator heap) */
+ mov d1,(48,sp)                         /* the pass counter: 0 -> 62b77c74, 1 -> +0x10 -> 62b77c84 */
+ asl 4,d1
+ add d1,a0                              /*  STRUCT it names (0x62b77c74, then */
  mov a0,(52,sp)                         /* the record STRUCT, as stock passes it (watched 2026-12-05: the shipped
                                          * frame line's own port calls enter with a0 = 0x62b77c74, the struct, not the
                                          * bank it points at); kept here because the port's code is free to write a0 */
@@ -23510,9 +23516,6 @@ bl_band:
   mov (44,sp),d2
  mov d2,(8,sp)
  call bl_line,[d2,d3,a2,a3],84
- mov (36,sp),d1                         /* the next pass: the layer table row's other record (0x62b77c74 -> +4 ->
- add 4,d1                                * 0x62b77c84) */
- mov d1,(36,sp)
  mov (48,sp),d1
  add 1,d1                                /* the pass counter: 1 after the first pass, 2 after the second */
  mov d1,(48,sp)

@@ -582,3 +582,18 @@ emulator only, nothing camera-tested.
   from there, with plane-1 white `0` / black `127` as the colour (probed, not yet confirmed to composite as solid).
   The band build's `bl_band` stays out of `bl_tail` until that site works.
 
+
+## 2026-12-05 (emulator only): run50 / run51 - the record addresses are stable, the port call still refuses
+
+- `recs:` on BOTH out-head and out-127: records `62b77c34 44 54 64 74 84 9c` - so the record STRUCTs `0x62b77c74` and
+  `0x62b77c84` are the same in both builds; the layer TABLE `0x62b8f704` was not (run49's fault was reading it).
+- run51: band with `a0 = 0x62b77c74` / `+0x10` and plane-1 white 0 / black 127 - the port's own writer (`0x60070b3e`)
+  lands in MMIO, om-emu refuses, and the frame is then damaged (`stopped at 0x00008940 fault=3`). Five port-call shapes
+  tried (runs 8, 11, 25, 48, 51): none paints, and each costs the emulator run. **Band PARKED in `bl_tail`; the dead
+  `bl_band` (about 700 B) should be deleted - `.ext13` is at 81408 of 81920, only 512 B free.**
+- Next, the only untried shape: hook stock's own LINE call `0x610f6640` (mask `0xf0`, extra 84, return `0x610f6645` =
+  the `mdr` every stock entry shows) the way `bl_gv` hooks the four grid reads: `HOOKS` entry `.hook_blc` with stock's
+  7 bytes in `build.py`, `.hook_blc 0x610f6640` in `editor.ld`, one `call bl_band,[d2,d3,a2,a3],84` in the section, and
+  `bl_band` does the stock `call bl_line,[d2,d3,a2,a3],84` first, then the band with the helper's live record and plane
+  (copy site slots `(88) (92) (96)` into our `(4) (8) (12)`; the record is site `(16)` = our `(100)` - no heap address).
+  This is a new hook: `static:hook-list` will complain, so the PR body must name the site and the camera-harm read.

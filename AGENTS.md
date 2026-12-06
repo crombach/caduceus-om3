@@ -74,18 +74,12 @@ Branches: `main` = released and safe; `feature/...` = work meant to ship (README
 - **Test order:** build → emulator where it can show something → the owner's camera test → done. **Nothing counts as
   done until it passes the owner's in-camera test.** The owner flashes; we only prepare files.
 
-## Card and release delivery
+## Skills carry the how-to
 
 The `camera-card` skill has the card rules (paths, flashing, what never to copy, the pre-card harm check); load it
-before touching the owner's card or sending a package. The `build-run-test` and `release` skills cover building,
-testing and releasing the same way.
-
-## Releasing
-
-`tools/mkpatch.py` makes `releases/vX/patch.json` from a build; `firmware/patch.py --release vX` must rebuild the
-camera-tested package byte for byte (`SHA256SUMS`). Update `CHANGELOG.md` (its section and a row in the "At a glance"
-table), `releases/README.md`, `README.md` (the "Latest" line) and the docs; rebuild LookLab into `looklab/` when
-`webapp/` changes (`VITE_DEFAULT_CAMERA=om3 npx vite build`, copy `dist/` to `looklab/`, remove the old asset JS).
+before touching the owner's card or sending a package. The `release` skill has the release rules (`mkpatch.py`, the
+byte-exact `patch.py --release` rebuild, the docs and LookLab rebuild). `build-run-test` has the build, run and test
+commands; `parallel-work` says which areas are safe to edit at once.
 
 ## Work organization (owner, 2026-11-15)
 
@@ -95,7 +89,7 @@ tested in twenty minutes).
 
 - **The main chat** ("Caduceus OM3", **cad**) does the owner's requests itself when they are small: merging pull
   requests, fixing conflicts, test builds, copying to the card, releases. Bigger projects get one session each, with a
-  short brief; cad picks its model (never Fable: only cad runs on Fable).
+  short brief; cad picks its model (see CLAUDE.md for which models a session may use).
 - **No plan documents, research rounds or review agents** unless the owner asks for them. No review round goes back to
   a session for wording or notes.
 - **cad's check before a build goes on the card:** one read of what changed, for what could harm a camera (hooks and
@@ -112,8 +106,7 @@ tested in twenty minutes).
   and put its pass / known / FAIL lines in the PR body. Open the PR only when it exits 0; a `FAIL` blocks it. Never
   add a test to `KNOWN_FAILURES` to get past one. Never run `static_check.py --write-hooks` to get past
   `static:hook-list` or `static:changed-bytes`: review the new hook or patch site for camera harm first, and name it
-  in the PR body. The hook in `.claude/settings.json` (`tools/test/pr_gate.py`) refuses `gh pr create` until the suite
-  has passed on HEAD with a build of this checkout.
+  in the PR body.
 - **Every bug fix and every new feature adds a test** in `tools/test/emu_test.py` in the same branch. One behavior
   per test, checked through the debug log, deterministic.
   - Bug fix: show the test fails on a build without the fix (`emu_test.py BUILD --without OLD_BUILD --only TEST`
