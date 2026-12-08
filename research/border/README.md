@@ -6,22 +6,27 @@ The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its i
 - on the COLOR 1-4 / FILM 1-20 editor pages
 - as a black / white swatch at the Border slider's two ends
 
-**Status: emulator only.** The owner's camera test is pending. `model.py` and `emu_check.py` here check the photo
+**Status:** first camera test 2026-12-08: the band, swatches and editor-page band work. The fixes for its four
+reports below are emulator only, camera re-test pending. `model.py` and `emu_check.py` here check the photo
 border itself (`bd_run`), not this preview.
 
 ## How it works
 
 | Where | Mechanism | Code (`firmware/src/editor.s`) |
 |---|---|---|
-| Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the grid helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
-| Black band | `bz_ring` adds a 2 px gray line on both band edges, so the band shows on black bars and dark scenes. | `bz_ring`, `bz_rr` |
-| Editor pages | The slider dot site `0x611d10fb` (`.hook_dot`) runs at page open and on every value step. `bz_dot` calls `bz_page` for the Border row, which erases the last band and draws the new one with CPU byte fills into both layer-0 buffers. | `bz_dot`, `bz_page`, `bz_cpu` |
-| Swatches | `bz_dot` gives the Border row Shading's icon layout (page+150 = 2, parts +21..+26). `bz_ic`, called from `ic_get`, swaps Shading's end pictures (2975, 16249, 3494, 16250) for ours while the Border row is open. | `bz_dot`, `bz_ic`, `firmware/mkicons.py band_swatch` |
+| Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the rect helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
+| Black band | `bz_ring` adds a 2 px gray line on both band edges, so the band shows on black bars and dark scenes. `bl_band` sets the color back to black after it: no rebuild runs between two cycles on the camera, which made the band blink. | `bz_ring`, `bz_rr` |
+| Editor pages, Border slider | The slider dot site `0x611d10fb` (`.hook_dot`) runs when a slider opens and on every value step. `bz_dot` calls `bz_page` with the slider's value. | `bz_dot`, `bz_page` |
+| Editor pages, any row | `bz_prof` reads the profile's Border (slot +50) and calls `bz_page`. It runs from `bz_dot` on every other slider, from `gr_end` (end of the Picture Mode update, once per row move), and from `bz_tr` at page open. | `bz_prof`, `gr_end`, `bz_tr` |
+| Page open | Stock's last draw at page open is a full-width clear of layer 0 through the rect helper `0x610f6649`. The clear is queued and runs later, so a CPU fill after it is lost. On GUI state `0x0418` (Picture Mode), `bl_band` puts `bz_tr` in the helper's return word. `bz_tr` draws the band through the RECT port, queued after the clear, then returns to the helper's caller. | `bl_band`, `bz_tr` |
+| `bz_page` | Draws with CPU fills into both layer-0 buffers and changes only what differs: the new band first, then a clear of the strip the old one covered. Nothing happens when the band is unchanged, such as at a press past ±5. A pixel of the last band, checked in both buffers, tells whether stock cleared layer 0. | `bz_page`, `bz_both`, `bz_cpu` |
+| Swatches | `bz_dot` gives the Border row Shading's icon layout (page+150 = 2, parts +21..+26). `bz_ic`, called from `ic_get`, swaps Shading's end pictures (2975, 16249, 3494, 16250) for ours while the Border row is open. The hill uses opaque index 12: index 58 is semi-transparent and let the band show through. | `bz_dot`, `bz_ic`, `firmware/mkicons.py band_swatch` |
 
 - Band width: B = max(1, S·983·L >> 16), S the picture's short side. At B >= `BANDMAX` (48) nothing draws. Border 5 on 4:3 is 43 px.
 - GUI layer 0: records `load32[0x62b8f704 + 0 / 4]` (front / back), buffer at +0, stride (u16) at +8.
 - Layer 0 palette `0x62b784bd` (pid 62, 4 B per entry, alpha in the 4th byte): white 6, black 33, gray 4, clear 127.
-- Code space: live-view band in `.ext13` (192 B left), everything later in `.ext15`.
+- Code space: live-view band in `.ext13` (128 B left), everything later in `.ext15`.
+- GUI state: two bytes at the pointer `0x603713a4`, `{4, 0x18}` on the Picture Mode screen (as `fl_pm`).
 
 ## Facts worth keeping
 
@@ -30,8 +35,8 @@ border itself (`bd_run`), not this preview.
   bars and below the live-view text, grid and line.
 - **The shipped line is semi-transparent** (layer-1 index 125, `0x11262626`). Over the image it reads Y 26, over the
   white band 136. Checked against a build of `main`: it draws at the same pixels at every Border value.
-- **The RECT port does nothing on the editor pages** in om-emu. It logs the rects, but layer-0 memory never changes.
-  CPU byte fills work.
+- **The RECT port is queued.** On the editor pages its commands run only around a page open, after the routine that
+  issued them. Elsewhere on those pages it does nothing in om-emu: CPU byte fills work.
 - **GPI ports**: `GPI_DRAW_OSD_RECTANGLE` `0x610f74e6`, `GPI_DRAW_OSD_LINE` `0x610f73db`. Each has exactly 3 direct
   call sites (`research/tools/find_callers.py`). The other GPI entries are reached through the id-space registry.
 - **The LINE port cannot draw a thick line**: no width field, and a bigger size byte gives `SIZE_4096` and garbage
@@ -58,6 +63,7 @@ border itself (`bd_run`), not this preview.
 | `bl_tail` entry mask `0xfffffc00` | white works, black missing | the mask dropped the black bit: any new `bl_v` bit must clear the mask |
 | Band in GUI layer 1 | covers the info bar and overlay glyphs | layer 1 draws after the info bar: use layer 0 |
 | Band on the editor page through the RECT port | nothing drawn | the port's commands never run there: CPU fills |
+| Band at page open from `gr_end`, or from `ic_get` | wiped | stock's queued layer-0 clear runs after both |
 | Passing a record in `a0` to the LINE port | nothing drawn | the port reads the record from its own `(36,sp)` |
 
 ## Gaps
@@ -65,7 +71,8 @@ border itself (`bd_run`), not this preview.
 - An editor page opened before any live-view band at the current aspect shows no band until a half-press.
 - The viewfinder's editor page is untested.
 - `bz_row` stays set after the page closes. No other screen is known to use the four pictures.
-- Camera only: the timing cost, focus points and the histogram over the band.
+- Camera only: the timing cost, focus points and the histogram over the band. om-emu cannot show the live-view blink
+  or the flash at ±5 (`research/TESTING.md`, Past regressions).
 
 ## Testing
 

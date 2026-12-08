@@ -434,14 +434,14 @@ def bwg_pictures():
 
 # #127 step 8: the Border row's two ends in the Shading row's layout (56 x 76: the sign at the top, the picture below),
 # the Border row's own icon (border_icon) with a black frame at '-' and a white frame at '+'; the sign in 43 (gray) at
-# that end of the scale, as the camera grays its own.
+# that end of the scale, as the camera grays its own. Every index here is opaque, so the band never shows through.
 def band_swatch(plus, at_end):
     px = np.zeros((76, 56), dtype=np.uint8)
     fg = 43 if at_end else 10
     px[14:18, 18:38] = fg
     if plus:
         px[6:26, 26:30] = fg
-    px[29:75, 5:51] = border_icon() if plus else border_icon(frame=7, line=43)
+    px[29:75, 5:51] = border_icon(hill=12) if plus else border_icon(frame=7, line=43, hill=12)
     return px
 
 
@@ -554,11 +554,12 @@ def bal_icon():
     return px
 
 
-def border_icon(frame=10, line=7):
+def border_icon(frame=10, line=7, hill=None):
     """Border (46 x 46, borders b1c; owner: the camera's own Frame picture is too big for this slot): a small photo
     with a white border, the same width all round: white frame 4 px, a grey picture inside (light sky, a darker hill),
     a 1 px dark line between them and a 2 px dark edge round the outside, as the other icons.
-    `frame` and `line` are palette indices for the frame and for the line and outer ring (white and dark by default)."""
+    `frame` and `line` are palette indices for the frame and for the line and outer ring (white and dark by default).
+    `hill` replaces the hill's gray (58, only 60% opaque in the slider pictures' palette) with an opaque index."""
     px = np.zeros((46, 46), dtype=np.uint8)
     x0, x1, y0, y1 = 6, 40, 10, 36                 # the print: 34 x 26
     px[y0:y1, x0:x1] = frame
@@ -567,7 +568,7 @@ def border_icon(frame=10, line=7):
     px[iy0:iy1, ix0:ix1] = _grey(147)              # sky
     for x in range(ix0, ix1):                      # a hill: rises from the left, falls to the right
         top = iy0 + 7 + abs(x - (ix0 + 16)) // 3
-        px[top:iy1, x] = _grey(77)
+        px[top:iy1, x] = _grey(77) if hill is None else hill
     ring = ndimage.binary_dilation(px > 0, structure=np.ones((3, 3)), iterations=2) & (px == 0)
     px[ring] = line
     return px

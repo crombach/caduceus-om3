@@ -5115,6 +5115,15 @@ gr_end:
 3:
  mov d0,(gr_due)
 1:
+ mov d1,(bq_d1)                   /* #127: the band from the profile's Border, at page open and on each row move */
+ mov a1,(bp_a1)
+ mov mdr,d0
+ mov d0,(bq_mdr)
+ call bz_prof,[d2,d3,a2,a3],16
+ mov (bq_mdr),d0
+ mov d0,mdr
+ mov (bq_d1),d1
+ mov (bp_a1),a1
  add 4,sp
  mov (12,sp),d0
  cmp 0,d0
@@ -23461,6 +23470,32 @@ bl_binit:
  * kept and put back. */
 .set BANDEXTRA, 16
 bl_band:
+ mov (24,sp),d0
+ cmp BLC_CLR,d0
+ bne 20f
+ mov (28,sp),d0
+ cmp 0,d0
+ bne 20f                          /* stock's layer-0 clear */
+ cmp 1024,a1
+ bne 20f                          /* of the whole width */
+ mov a0,(bb_a0)
+ mov (0x603713a4),a0
+ cmp 0,a0
+ beq 21f
+ movbu (a0),d0
+ cmp 4,d0
+ bne 21f
+ movbu (1,a0),d0
+ cmp 0x18,d0
+ bne 21f                          /* on the Picture Mode screen (GUI state 0x0418, as fl_pm) */
+ mov (68,sp),d0                   /* the helper's return word: S + 52, S = our sp + 16 */
+ mov d0,(bt_ret)
+ mov bz_tr,d0
+ mov d0,(68,sp)                   /* bz_tr draws the band again once the clear has run */
+21:
+ mov (bb_a0),a0
+ jmp 9f
+20:
  mov (bb_on),d0
  cmp 0,d0
  beq 9f
@@ -23512,6 +23547,8 @@ bl_band:
  cmp BLC_B,d0
  bne 8f
  calls bz_ring                    /* #127 step 1: the gray outline around a black band (a white one stays 4 calls) */
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
  8:
  add 4,sp
  mov (bb_a0),a0
@@ -23624,6 +23661,21 @@ bz_dot:
  mov a1,(bp_a1)
  mov 0,a1
  mov a1,(bz_row)
+ mov d0,(bq_d0)                   /* any other row: the band from the profile's own Border, then sl_dot as it was */
+ mov d1,(bq_d1)
+ mov a0,(bq_a0)
+ mov mdr,d0
+ mov d0,(bq_mdr)
+ mov (0,sp),d0
+ mov d0,(bp_s0)
+ call bz_prof,[d2,d3,a2,a3],16
+ mov (bp_s0),d0
+ mov d0,(0,sp)
+ mov (bq_mdr),d0
+ mov d0,mdr
+ mov (bq_d0),d0
+ mov (bq_d1),d1
+ mov (bq_a0),a0
  mov (bp_a1),a1
  jmp sl_dot
 1:
@@ -23710,31 +23762,63 @@ bz_ic:
 9:
  jmp ic_get1
 
-/* bz_page <- call from bz_dot, a2 = the Border -5..5. Erases the band this page drew last, then draws the new one
- * into both layer-0 records (the page may swap them). The rect is the last live-view picture rect (bl_binit), used
- * only while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this
- * aspect. bb_c is the live-view band's colour: kept and put back. */
+/* bz_prof <- call from bz_dot on any row but Border, gr_end and bz_tr: the open profile's Border (slot +50, as sl_val
+ * reads it) -> bz_page. */
+/* bz_tr <- ret of the rect helper 0x610f6649 (bl_band put it in the helper's return word): stock's full layer-0 clear on
+ * the Picture Mode screen is that screen's last draw at page open, and it is queued, so the profile's band goes back
+ * on here through the same port, after it. Then as
+ * the helper's own `clr d0; ret` would: d0 = 0, to its caller. */
+bz_tr:
+ add -4,sp
+ clr d0
+ mov d0,(bp_b)                    /* the clear runs after this: draw the whole band again */
+ inc d0
+ mov d0,(bt_on)
+ call bz_prof,[d2,d3,a2,a3],16
+ clr d0
+ mov d0,(bt_on)
+ add 4,sp
+ clr d0
+ mov (bt_ret),a0
+ jmp (a0)
+
+bz_prof:
+ add -4,sp                        /* our (0,sp) is the saved a3: call writes its return word at (0,sp) */
+ mov FR_IT,d0
+ call sl_slot,[d2,d3,a2],16       /* a0 = the profile's slot, or 0 */
+ mov 0,a2
+ cmp 0,a0
+ beq 1f
+ movbu (50,a0),d0
+ extb d0
+ mov d0,a2
+1:
+ call bz_page,[d2,d3,a2,a3],16
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+/* bz_page <- call, a2 = the Border -5..5. Draws the band into both layer-0 records (the page may swap them), and
+ * changes only what differs from the band it drew last: the new band first, then a clear of the strip it no longer
+ * covers, so no frame shows the page without a band. Stock's own layer-0 clear (navigation) is seen by a pixel of
+ * the last band no longer holding its colour. The rect is the last live-view picture rect (bl_binit), used only
+ * while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this aspect.
+ * bb_c is the live-view band's colour: kept and put back. */
 bz_page:
  add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
  mov (bb_c),d0
  mov d0,(bp_sc)
- mov bz_cpu,d0
- mov d0,(bb_fn)                   /* the RECT port's commands from here never run (research/border/README.md): CPU fills */
+ mov bz_cpu,d0                    /* the RECT port's commands from here never run (research/border/README.md): CPU fills, */
+ mov (bt_on),d1                   /* except after stock's queued clear (bz_tr), which they must follow */
+ cmp 0,d1
+ beq 1f
+ mov bz_fill,d0
+1:
+ mov d0,(bb_fn)
  mov bp_bw,d0
  mov d0,(bb_rbp)
- mov (bp_b),d0
+ mov a2,d0                        /* the new band: B in bp_nb (0 none), colour in bp_nc */
  cmp 0,d0
- beq 1f
- mov d0,(bp_bw)
- mov BLC_CLR,d0
- mov d0,(bb_c)
- calls bz_both                    /* the last page band, cleared */
- clr d0
- mov d0,(bp_b)
-1:
- mov a2,d0
- cmp 0,d0
- beq 8f
+ beq 7f
  bgt 2f
  not d0
  inc d0
@@ -23743,14 +23827,14 @@ bz_page:
 2:
  mov BLC_W,d1
 3:
- mov d1,(bb_c)
+ mov d1,(bp_nc)
  mov (bb_w),d1
  cmp 0,d1
- beq 8f                           /* no live-view rect yet */
+ beq 7f                           /* no live-view rect yet */
  movbu (CR_A1),d2
  mov (bp_asp),d3
  cmp d2,d3
- bne 8f                           /* the rect is another aspect's */
+ bne 7f                           /* the rect is another aspect's */
  mov (bb_h),d2
  cmp d1,d2
  bcc 4f
@@ -23765,10 +23849,97 @@ bz_page:
  mov 1,d0
 5:
  cmp BANDMAX,d0
- bge 8f
- mov d0,(bp_b)
+ blt 6f
+7:
+ clr d0
+6:
+ mov d0,(bp_nb)
+ mov (bp_b),d0                    /* the last band still there? its left edge, half way down, in both records */
+ cmp 0,d0
+ beq 10f
+ mov (bp_lc),d3
+ cmp BLC_B,d3
+ bne 11f
+ mov BLC_G,d3                     /* a black band's edge is its gray line */
+11:
+ mov BANDTAB,a1
+13:
+ mov (a1),a0
+ movhu (8,a0),d1
+ mov (a0),a0
+ mov (bb_h),d2
+ asr 1,d2
+ mov (bb_y0),d0
+ add d0,d2
+ mul d1,d2
+ add d2,a0
+ mov (bb_x0),d2
+ add d2,a0
+ movbu (a0),d1
+ cmp d3,d1
+ bne 14f
+ add 4,a1
+ cmp BANDTAB + 8,a1
+ bne 13b
+ bra 10f
+14:
+ clr d0
+ mov d0,(bp_b)                    /* stock cleared layer 0: nothing of ours is left */
+10:
+ mov (bp_nb),d0
+ mov (bp_b),d1
+ cmp d0,d1
+ bne 12f
+ cmp 0,d0
+ beq 8f                           /* no band, none drawn */
+ mov (bp_nc),d2
+ mov (bp_lc),d3
+ cmp d2,d3
+ beq 8f                           /* the same band: nothing to do (a step past -5 or +5) */
+12:
+ mov (bb_x0),d1
+ mov d1,(bq_x)
+ mov (bb_y0),d1
+ mov d1,(bq_y)
+ mov (bb_w),d1
+ mov d1,(bq_w)
+ mov (bb_h),d1
+ mov d1,(bq_h)
+ mov (bp_nb),d0
+ cmp 0,d0
+ beq 13f
  mov d0,(bp_bw)
+ mov (bp_nc),d1
+ mov d1,(bb_c)
+ calls bz_both                    /* the new band over the old */
+13:
+ mov (bp_nb),d0
+ mov (bp_b),d1
+ cmp d1,d0
+ bge 14f                          /* the new band covers the old one */
+ sub d0,d1
+ mov d1,(bp_bw)                   /* the strip between the new B and the old B */
+ mov (bq_x),d1
+ add d0,d1
+ mov d1,(bq_x)
+ mov (bq_y),d1
+ add d0,d1
+ mov d1,(bq_y)
+ add d0,d0
+ mov (bq_w),d1
+ sub d0,d1
+ mov d1,(bq_w)
+ mov (bq_h),d1
+ sub d0,d1
+ mov d1,(bq_h)
+ mov BLC_CLR,d0
+ mov d0,(bb_c)
  calls bz_both
+14:
+ mov (bp_nb),d0
+ mov d0,(bp_b)
+ mov (bp_nc),d0
+ mov d0,(bp_lc)
 8:
  mov (bp_sc),d0
  mov d0,(bb_c)
@@ -23806,45 +23977,46 @@ bz_both:
  add 4,sp
  rets
 
-/* bz_four <- calls: the band's four rects, B = bp_bw, inside bb_x0 / bb_y0 / bb_w / bb_h. */
+/* bz_four <- calls: the band's four rects, B = bp_bw, inside bq_x / bq_y / bq_w / bq_h. */
 bz_four:
  add -4,sp
- mov (bb_x0),d0
- mov (bb_y0),d1
+ mov (bq_x),d0
+ mov (bq_y),d1
  mov (bp_bw),a1
- mov (bb_h),d2
+ mov (bq_h),d2
  mov (bb_fn),a0
  calls (a0)                       /* left */
- mov (bb_x0),d0
- mov (bb_w),d1
+ mov (bq_x),d0
+ mov (bq_w),d1
  add d1,d0
  mov (bp_bw),d1
  sub d1,d0
- mov (bb_y0),d1
+ mov (bq_y),d1
  mov (bp_bw),a1
- mov (bb_h),d2
+ mov (bq_h),d2
  mov (bb_fn),a0
  calls (a0)                       /* right */
- mov (bb_x0),d0
- mov (bb_y0),d1
- mov (bb_w),a1
+ mov (bq_x),d0
+ mov (bq_y),d1
+ mov (bq_w),a1
  mov (bp_bw),d2
  mov (bb_fn),a0
  calls (a0)                       /* top */
- mov (bb_x0),d0
- mov (bb_y0),d1
- mov (bb_h),d2
+ mov (bq_x),d0
+ mov (bq_y),d1
+ mov (bq_h),d2
  add d2,d1
  mov (bp_bw),d2
  sub d2,d1
- mov (bb_w),a1
+ mov (bq_w),a1
  mov (bb_fn),a0
  calls (a0)                       /* bottom */
  add 4,sp
  rets
 
 /* bz_cpu <- calls, as bz_fill (d0 x, d1 y, a1 w, d2 h; bb_c index, bb_rec record), written by the CPU into the
- * record's buffer: base at +0, row stride (u16) at +8. Keeps d3 and a2. */
+ * record's buffer: base at +0, row stride (u16) at +8. Four bytes a store where aligned, so a band lands in about a
+ * quarter of the time. Keeps d3 and a2. */
 bz_cpu:
  cmp 0,a1
  ble 9f
@@ -23852,6 +24024,7 @@ bz_cpu:
  ble 9f
  mov d3,(bc_d3)
  mov a2,(bc_a2)
+ mov d2,(bc_n)
  mov (bb_rec),a0
  movhu (8,a0),d3
  mov (a0),a0
@@ -23859,16 +24032,45 @@ bz_cpu:
  add d1,a0
  add d0,a0                        /* the rect's first byte */
  mov (bb_c),d0
+ and 255,d0
+ mov d0,d1
+ asl 8,d1
+ or d1,d0
+ mov d0,d1
+ asl 16,d1
+ or d1,d0                         /* the index in all four bytes */
 1:
  mov a1,d1
  mov a0,a2
 2:
- movbu d0,(a2)
+ cmp 0,d1
+ beq 6f
+ mov a2,d2
+ and 3,d2
+ beq 3f
+ movbu d0,(a2)                    /* bytes up to a word boundary */
  inc a2
  add -1,d1
- bne 2b
+ bra 2b
+3:
+ cmp 4,d1
+ bcs 5f
+ mov d0,(a2)                      /* words */
+ add 4,a2
+ add -4,d1
+ bra 3b
+5:
+ cmp 0,d1
+ beq 6f
+ movbu d0,(a2)                    /* the last bytes */
+ inc a2
+ add -1,d1
+ bra 5b
+6:
  add d3,a0
+ mov (bc_n),d2
  add -1,d2
+ mov d2,(bc_n)
  bne 1b
  mov (bc_d3),d3
  mov (bc_a2),a2
@@ -23892,6 +24094,30 @@ bc_d3:
  .space 4
 bc_a2:
  .space 4
+bc_n:                             /* bz_cpu's rows left */
+ .space 4
+bq_x:                             /* bz_four's rect */
+ .space 4
+bq_y:
+ .space 4
+bq_w:
+ .space 4
+bq_h:
+ .space 4
+bp_nb:                            /* bz_page: the new band's B (0 none) and colour */
+ .space 4
+bp_nc:
+ .space 4
+bp_lc:                            /* the colour of the band this page drew last */
+ .space 4
+bq_d0:                            /* bz_dot's and gr_end's registers around bz_prof */
+ .space 4
+bq_d1:
+ .space 4
+bq_a0:
+ .space 4
+bq_mdr:
+ .space 4
 bp_asp:                           /* Image Aspect when bl_binit took the rect */
  .space 4
 bp_b:                             /* B of the band this page drew last, 0 none */
@@ -23913,6 +24139,10 @@ bz_row:                           /* 1 while the open slider is the Border row (
 bz_itp:                           /* -> that slider's item id */
  .space 4
 bzi_d0:
+ .space 4
+bt_ret:                           /* the clear helper's own return word, while bz_tr stands in for it */
+ .space 4
+bt_on:                            /* 1 while bz_tr draws: through the RECT port, after the clear in its queue */
  .space 4
  .include "bzs.inc"
 .section .ext13,"ax"

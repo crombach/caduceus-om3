@@ -573,6 +573,7 @@ BAND_GLYPHS = 'px:522,579,145,576 expect:pxy:522,579,200,230 expect:pxy:145,576,
 # On the page the right band is in view: Border 3 covers x 824..849, 4 x 816..849 (y 300).
 PAGE_BAND_3 = 'expect:pxy:835,300,200,255'
 PAGE_BAND_4 = 'expect:pxy:820,300,200,255'
+PAGE_BAND_TOP = 'expect:pxy:835,60,200,255'
 PAGE_NOT_4 = 'expect:pxsame:820,300,300,300'
 PAGE_BLACK_3 = 'expect:pxy:835,300,0,5 expect:pxy:848,300,100,160 expect:pxy:825,300,100,160'
 PAGE_OFF = 'expect:pxsame:835,300,300,300'
@@ -1072,12 +1073,19 @@ TESTS = {
     # #127 swatches: the Border row's slider ends in Shading's layout, a black box under '-' and a white one under '+';
     # Shading keeps its own pictures after the Border row was open.
     'border-swatch-minus-black': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_MINUS} poweroff')],
+    'border-swatch-solid-over-the-band': [Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait wait expect:pxy:76,576,80,90 poweroff')],
     'border-swatch-plus-white': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_PLUS} poweroff')],
     'no-swatch-on-other-rows': [
         Boot(f's1 wait wait {OPEN_BORDER} wait wait menu wait wait s1 wait wait {OPEN_SHADING} wait wait {NO_SWATCH} poweroff'),
     ],
     # #127 band on the COLOR / FILM page (the Border row open over live view): drawn at page open, redrawn per step.
     'border-band-on-editor-page': [Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_BAND_3} poweroff')],
+    'border-band-on-profile-open': [
+        Boot(f's1 wait wait {BORDER_TO_3} ok wait ok wait wait {PAGE_BAND_TOP} down wait down wait {PAGE_BAND_TOP} poweroff')],
+    'border-band-not-on-the-menu': [
+        Boot(f's1 wait wait {BORDER_TO_3} ok wait ok wait wait {PAGE_BAND_3} menu wait wait expect:pxy:60,560,0,120 poweroff')],
+    'border-band-wider-step-clears-nothing': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait count:{{bz_both}}:* right wait {PAGE_BAND_4} expect:count:{{bz_both}}=1 poweroff')],
     'border-band-redraws-on-step': [
         Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_NOT_4} right wait {PAGE_BAND_4} poweroff'),
     ],

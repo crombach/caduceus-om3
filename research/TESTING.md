@@ -404,6 +404,8 @@ emulator test as proposed here would have failed. "Maybe" means it depends on a 
 
 | Where | Symptom | Catchable | Test that would catch it |
 |---|---|---|---|
+| #127 band, live view (`bl_band`) | a black band blinks between black and gray (camera, 2026-12-08): `bz_ring` left the band color gray until the next frame-line rebuild | No | om-emu rebuilds the frame lines every frame, so the color is reset before the next draw |
+| #127 band, editor page (`bz_page`) | a left press at -5 (or right at +5) makes the band flash off and back (camera, 2026-12-08): the unchanged band was erased and drawn again | No | om-emu does not rebuild the slider on a press past the end of the range, so no redraw runs |
 | v0.29.5, #53 | Video live view freezes at the first half-press after a photo session | Yes, the code path | `video-boot-after-photo-boot` |
 | v0.29.5, #54 | A live dial turn between M and a custom mode gives COLOR profiles "*" | Yes, with the in-between state poked in | `live-dial-turn-waits-for-the-mode-code` |
 | DS1, #54 | After a live turn to C1 and back, M shows COLOR 1 instead of its own picture mode | No | None, the camera's own picture-mode write at a turn |
