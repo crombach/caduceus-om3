@@ -562,6 +562,25 @@ SI_EV_ON = 'expect:pxdiff:623,566,300,450'
 BORDER_TO_0 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=00 menu wait wait s1 wait wait'
 BORDER_TO_M3 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=fd menu wait wait s1 wait wait'   # black -3
 BORDER_FROM_M3 = f'{OPEN_BORDER}' + ' right wait' * 3 + ' expect:p:82=00 menu wait wait s1 wait wait'
+# #127 band on om-emu's flat Y 11 live view (rear screen, 4:3: the picture x 50..850, the band inside it).
+BAND_WHITE = 'expect:pxy:60,300,200,255'
+BAND_BLACK = 'expect:pxy:60,300,0,5'
+BAND_OUTLINE = 'expect:pxy:51,300,100,160 expect:pxy:60,300,0,5'
+BAND_INNER = 'expect:pxy:74,300,100,160 expect:pxy:300,24,100,160'     # just inside the shipped line (x 76, y 26)
+BAND_OFF = 'expect:pxsame:60,300,300,300'
+BAND_OFF_VIDEO = 'expect:pxsame:10,250,40,250'
+BAND_GLYPHS = 'px:522,579,145,576 expect:pxy:522,579,200,230 expect:pxy:145,576,0,5'
+# On the page the right band is in view: Border 3 covers x 824..849, 4 x 816..849 (y 300).
+PAGE_BAND_3 = 'expect:pxy:835,300,200,255'
+PAGE_BAND_4 = 'expect:pxy:820,300,200,255'
+PAGE_NOT_4 = 'expect:pxsame:820,300,300,300'
+PAGE_BLACK_3 = 'expect:pxy:835,300,0,5 expect:pxy:848,300,100,160 expect:pxy:825,300,100,160'
+PAGE_OFF = 'expect:pxsame:835,300,300,300'
+# The slider's end pictures (y 554..583) are the Border icon: a black frame in a gray ring at '-' (x 58), a white
+# frame at '+' (x 810), gray sky inside. Shading's own '-' box has a white center and its '+' box a gray one.
+SWATCH_MINUS = 'expect:pxy:58,568,0,5 expect:pxy:56,568,100,130 expect:pxy:70,564,140,155'
+SWATCH_PLUS = 'expect:pxy:810,568,240,255 expect:pxy:820,564,140,155'
+NO_SWATCH = 'expect:pxy:75,570,240,255 expect:pxy:825,570,150,190'
 # gentler Shading: Picture Mode's Shading row (the camera's own, item 5399), the 13th (pm_list); setting 912 = COLOR 1's
 OPEN_SHADING = 'ok wait ok wait' + ' down wait' * 12
 SHADING_TO_M3 = f'{OPEN_SHADING}' + ' left wait' * 3 + ' expect:val:912=-3 menu wait wait s1 wait wait'
@@ -1034,6 +1053,43 @@ TESTS = {
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL)],
     'tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_1_MEDIUM])],
+    # #127 band: Border +3 paints the picture's outer 26 px white on the shooting screen, -3 black with a gray outer edge.
+    'border-band-white-at-plus': [Boot(f's1 wait wait {BAND_OFF} {BORDER_TO_3} {BAND_WHITE} poweroff')],
+    'border-band-black-at-minus': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} poweroff')],
+    'border-band-black-outline': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_OUTLINE} poweroff')],
+    'border-band-black-inner-line': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_INNER} poweroff')],
+    'border-band-off-at-0': [Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {BORDER_TO_0} {BAND_OFF} poweroff')],
+    'border-band-waits-for-the-first-half-press': [
+        Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
+        Boot(f'wait wait {BAND_OFF} s1 wait wait {BAND_WHITE} poweroff'),
+    ],
+    'border-band-not-in-video': [
+        Boot(f's1 wait wait {BORDER_TO_3} poweroff'),
+        Boot(f'wait wait s1 wait wait {BAND_OFF_VIDEO} poweroff', photo_switch=PHOTO_SWITCH_VIDEO),
+    ],
+    # the bottom info bar's glyphs stay on top of the band: a bright and a black glyph pixel keep their luma at +3.
+    'border-band-under-the-overlay': [Boot(f's1 wait wait {BAND_GLYPHS} {BORDER_TO_3} {BAND_GLYPHS} poweroff')],
+    # #127 swatches: the Border row's slider ends in Shading's layout, a black box under '-' and a white one under '+';
+    # Shading keeps its own pictures after the Border row was open.
+    'border-swatch-minus-black': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_MINUS} poweroff')],
+    'border-swatch-plus-white': [Boot(f's1 wait wait {OPEN_BORDER} wait wait {SWATCH_PLUS} poweroff')],
+    'no-swatch-on-other-rows': [
+        Boot(f's1 wait wait {OPEN_BORDER} wait wait menu wait wait s1 wait wait {OPEN_SHADING} wait wait {NO_SWATCH} poweroff'),
+    ],
+    # #127 band on the COLOR / FILM page (the Border row open over live view): drawn at page open, redrawn per step.
+    'border-band-on-editor-page': [Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_BAND_3} poweroff')],
+    'border-band-redraws-on-step': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_NOT_4} right wait {PAGE_BAND_4} poweroff'),
+    ],
+    'border-band-editor-black-at-minus': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait' + ' left wait' * 6 + f' {PAGE_BLACK_3} poweroff'),
+    ],
+    'border-band-editor-off-at-0': [
+        Boot(f's1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait' + ' left wait' * 3 + f' {PAGE_OFF} poweroff'),
+    ],
+    'border-band-film-page': [
+        Boot(f's1 wait wait {PICK_FILM_1} s1 wait wait {BORDER_TO_3} {OPEN_BORDER} wait {PAGE_BAND_3} poweroff'),
+    ],
     # border preview: the frame line is there at Border 3 and gone at Border 0 (and not there before the Border).
     'border-preview-on-at-3-off-at-0': [
         Boot(f's1 wait wait {BORDER_LINE_OFF} {BORDER_TO_3} {BORDER_LINE_ON} {BORDER_TO_0} {BORDER_LINE_OFF} poweroff'),

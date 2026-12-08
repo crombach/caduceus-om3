@@ -46,7 +46,7 @@
  jmp sl_rng                       /* v0.23 stock 0x611d1041: call facade; mov 7,d0; bra (the Sharpness slider's -2..+2) */
  .byte 0xcb,0xcb,0xcb,0xcb,0xcb,0xcb
 .section .hook_dot,"ax"
- jmp sl_dot                       /* v0.23 stock 0x611d10fb: mov (8,sp),a0; mov a2,d1; mul 155,d1 */
+ jmp bz_dot                       /* v0.23 stock 0x611d10fb: mov (8,sp),a0; mov a2,d1; mul 155,d1 (#127: bz_dot, then sl_dot) */
  .byte 0xcb,0xcb,0xcb
 .section .hook_bar,"ax"
  jmp rw_bar                       /* v0.23 stock 0x611d1035 (bar setup): cmp 59,d0; beq; cmp 5399,d0; beq; bra 0x611d1092 */
@@ -4472,6 +4472,8 @@ ic_get:
  mov 0,a0
  retf [],0
 1:
+ jmp bz_ic                        /* #127 step 8: the Border row's ends */
+ic_get1:
  cmp IC_FM0,d1
  bcs 11f
  cmp IC_FL0 + NF,d1
@@ -23093,6 +23095,21 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
  * misses and bl_tail draws it. Frame: (0) call slot, (4) id, then the picture mode, (8) -> the value. */
  .set BL_V, 0x100
  .set BL_C, 0x200                 /* crop modes (crop.s cr_gm): the lines fit the crop's strip */
+ .set BLB, 0x400                  /* #127: the Border is -1..-5, so the band is black (the sign of slot +50's value) */
+ .set GBUF, 0x6036faac            /* the GUI's front / back buffer word (0 / 1), read by the camera's own draw code */
+ .set BANDREC, 0x62b77c74
+ .set BANDTAB, 0x62b8f704         /* the GUI layer's two buffer records, 8 B per layer (probed: layer 1's 0x62b77c74 / 84) */
+/* RECT (0x610f74e6, GPI_DRAW_OSD_RECTANGLE's port that stock 0x610f659b calls) is set in the linker
+   script, not a .set here: `call` immediates are PC-relative, so a stock address only works as a link
+   delta when it is a script symbol (as crop.s's `jmp cr_za1_back` is). Its args: d0 x, d1 y, a0 record,
+   a1 w, (4,sp) h, (8,sp) the palette index, (12,sp) the GUI layer. */
+ .set BANDMAX, 48                 /* no band at 48 px or more: Border 5 on 4:3 is 43 px, so every Border shows (#127 step 3) */
+ .set BLC_W, 6                    /* #127: the band's colours, indices in the frame line's own plane palette
+                                     * (0x62b784bd, read 2026-12-07): 6 = 1fffffff opaque white ... */
+ .set BLC_B, 33                   /* ... and 33 = 1f000000 opaque black (both <= 255, the engine's own colour limit) */
+ .set BLC_G, 4                    /* #127 step 1: and 4 = 1f828282 mid gray, the black band's outline (the palette at
+                                      * mem:62b784bd read 2026-12-07: its own gray, composes to Y 130, clear of the
+                                      * view's Y 11 and the black band's Y 0) */
 .section .ext12,"ax"
 bl_gv:
  mov d0,(4,sp)
@@ -23155,9 +23172,11 @@ bl_gv:
  add d1,a2                        /* COLOR k's slot */
  movbu (50,a2),d0                 /* the Border -5..-1 / 1..5 (as xb_gs; 2026-11-18: either colour, the same frame) */
  extb d0
+ clr d2                           /* d2: BLB for -1..-5 (the sign is lost by the abs below; bl_band reads it back) */
  cmp 0,d0
  beq 9f
  bgt 4f
+ or BLB,d2
  not d0
  inc d0
 4:
@@ -23170,6 +23189,7 @@ bl_gv:
  asl 4,d0
  or d1,d0
  or BL_V,d0
+ or d2,d0                         /* #127: BLB for a black Border (bl_tail's mask keeps bit 10, crop.s cr_gm too) */
  mov d0,(a0)
 9:
  mov (8,sp),a0                    /* crop modes: a crop's grid lines go inside the strip (crop.s cr_gm, BL_C) */
@@ -23183,8 +23203,10 @@ bl_gv:
  * rects, (24,sp) -> its 3 "H" rects ({x0, y0, x1, y1} u16; each draws a line from (x0, y0) to (x1, y1), 2 px wide,
  * om-emu). The loop goes on as stock; at its end a value of ours (BL_V | L << 4 | v) gets: v's lines when v is thirds
  * (1) or golden (6), then the frame B inside the picture (the thirds record's V[0] y0..y1 and H[0] x0..x1),
- * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots. No calls (the frame has no free word);
- * returns through the stack (mul uses mdr). */
+ * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots, and (#127) jmp bl_binit: the band's rects,
+ * colour and bb_on, so bl_band can fill the band through the grid helper's RECT call (not here); the lines stay, so
+ * the band's inner edge keeps the thin line the owner asked for on 2026-11-17.
+ * Returns through the stack (mul uses mdr). */
 bl_tail:
  inc d3
  add 68,a1
@@ -23192,11 +23214,14 @@ bl_tail:
  bcc 1f
  jmp gl_loop                      /* 0x611c78cc: the next record */
 1:
+ mov 0,d2
+ mov d2,(bb_on)                   /* #127: the band off until a rebuild below says otherwise */
  mov d0,d2
- and 0xfffffc00,d2                /* ours: only bits 8 (BL_V, a Border) and 9 (BL_C, a crop: crop.s cr_gm) above v, L */
+ and 0xfffff800,d2                /* ours: only bits 8 (BL_V, a Border), 9 (BL_C, a crop: crop.s cr_gm) and 10 (BLB,
+                                     * a black Border: #127) above v, L */
  bne 0f
  mov d0,d2
- and 0x300,d2
+ and 0x700,d2
  bne 2f
 0:
  jmp gl_ret                       /* 0x611c7927: retf (a miss writes nothing, as stock) */
@@ -23296,6 +23321,10 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  bne 64f
  mov 1,d0                         /* B */
 64:
+ mov d0,(bb_b)                    /* #127: B for bl_binit */
+ jmp bl_binit                     /* #127: the band's rects and colour, while bl_q still holds x0 x1 y0 y1; it
+                                    * keeps a1 / a2 / a3 and jmps back with d0 = B (no calls: the frame has no free word) */
+bl_bret:
  movhu (6,a3),d1                  /* yb = y1 - B (kept where the bottom line's y1 goes) */
  sub d0,d1
  movhu d1,(30,a3)
@@ -23365,6 +23394,7 @@ bl_cgb:                           /* (back from cr_gx: the strip in bl_q) */
  cmp 24,d0
  bcs 82b
  ret [d2,d3,a2,a3],16
+ .set BLC_CLR, 127                /* #127 step 5: the clear index stock's own layer-0 clear uses */
  .balign 4
 bl_r:                             /* the grid's lines: 5 "V" then 3 "H" rects */
  .space 64
@@ -23372,6 +23402,548 @@ bl_q:                             /* the picture's x0 x1 y0 y1, then the frame's
  .space 32
 bl_v:                             /* the value */
  .long 0
+
+.section .ext13,"ax"              /* #127: the live-view band (build.py prints .ext13's free bytes as SIZE) */
+/* bl_binit <- jmp from bl_tail at its B (bl_q still holds the picture's x0 x1 y0 y1, B in bb_b). The #127 band:
+ * Border +1..+5 previews a white band, -1..-5 a black one. Here we only keep the four rects (left, right, top,
+ * bottom; corners counted once) and the colour; bl_band draws them. bl_tail has no free frame word and its retf
+ * needs MDR, so this is jmp in and jmp back (bl_bret) with d0 = B, a1 / a2 / a3 untouched. */
+bl_binit:
+ mov (bb_b),d0                    /* B (bl_tail kept it: the queue math clobbers d0 before the jmp here) */
+ cmp BANDMAX,d0
+ bge 1f
+ mov 1,d1
+ mov d1,(bb_on)                   /* #127: the band is on for this frame (bl_band draws it on the next RECT pass) */
+ movbu (CR_A1),d1
+ mov d1,(bp_asp)                  /* #127 step 5: the aspect this rect belongs to (bz_page) */
+ mov d0,(bb_b)                    /* the band's thickness (the side bands' width) */
+ mov bl_q,a0
+ movhu (0,a0),d1                  /* x0 */
+ mov d1,(bb_x0)
+ movhu (4,a0),d1                  /* y0 */
+ mov d1,(bb_y0)
+ movhu (2,a0),d1
+ sub d0,d1                        /* x1 - B: the right band's x (B stays in d0 all through) */
+ mov d1,(bb_x1m)
+ movhu (6,a0),d1
+ sub d0,d1                        /* y1 - B: the bottom band's y */
+ mov d1,(bb_y1m)
+ movhu (0,a0),d1
+ movhu (2,a0),d2
+ sub d1,d2
+ mov d2,(bb_w)                    /* w = x1 - x0: the top and bottom bands' width */
+ movhu (4,a0),d1
+ movhu (6,a0),d2
+ sub d1,d2
+ mov d2,(bb_h)                    /* h = y1 - y0: the side bands' height */
+ mov (bl_v),d1
+ and BLB,d1
+ mov BLC_W,d2
+ mov BLC_B,d3
+ cmp 0,d1
+ beq 0f
+ mov d3,d2                        /* a black Border (-1..-5): black, else white */
+0:
+ mov d2,(bb_c)
+1:
+ mov (bb_b),d0                    /* B again for bl_tail's line math */
+ jmp bl_bret                      /* back into bl_tail: it was a jmp, so never rets (that popped the grid builder's
+                                    * return word and skipped bl_tail's ret: the run34 fault) */
+
+/* bl_band <- `call .hook_band,[d2,d3,a2,a3],16` at 0x610f66d3: the grid helper's RECT branch, just before its own
+ * `call 0x610f74e6,[d2,d3,a2,a3],92`. The 7 stock bytes it replaced are replayed at 9:, so that call runs as
+ * stock. The site's sp is S; ours is S - 16, so the stock-written port args h / palette index / GUI layer at
+ * S + 4 / 8 / 12 are our (20)/(24)/(28,sp), read only. The band draws once per frame cycle: on the shipped line's
+ * own full-height left entry (index 125, h >= bb_h / 2, x left of the centre), so dirty-refresh pieces of the
+ * line and the thirds grid pass through. It goes into GUI layer 0 (record load32[BANDTAB + d2], d2 = 4 * the
+ * front/back byte as stock set it at 0x610f66c3): live view draws nothing else there, so the band sits above
+ * the image and bars and below every GUI draw (research/border/README.md). a0 / a1 are the stock call's record and w:
+ * kept and put back. */
+.set BANDEXTRA, 16
+bl_band:
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 9f
+ mov (24,sp),d0
+ cmp 125,d0
+ bne 9f                           /* only the shipped line's own entries */
+ mov (bb_h),d1
+ asr 1,d1
+ mov (20,sp),d0
+ cmp d1,d0
+ blt 9f                           /* the full-height side line only, not a dirty-refresh piece or the top line */
+ mov (bb_w),d1
+ asr 1,d1
+ mov (bb_x0),d0
+ add d0,d1
+ mov a2,d0
+ exth d0
+ cmp d1,d0
+ bge 9f                           /* the left side line only: once per cycle */
+ mov a0,(bb_a0)                   /* the stock call's record */
+ mov a1,(bb_a1)                   /* the stock call's w */
+ mov BANDTAB,a0
+ mov (d2,a0),a0                   /* layer 0's live record: d2 = 4 * front/back (stock 0x610f66c3) */
+ mov a0,(bb_rec)
+ clr d0
+ mov d0,(bb_l)                    /* GUI layer 0: above the image and bars, below every GUI draw */
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x1m),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y1m),d1
+ calls bz_fill
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 8f
+ calls bz_ring                    /* #127 step 1: the gray outline around a black band (a white one stays 4 calls) */
+ 8:
+ add 4,sp
+ mov (bb_a0),a0
+ mov (bb_a1),a1
+9:
+ movhu (32,sp),d1
+ mov a2,d0
+ exth d0
+ exth d1
+ ret [d2,d3,a2,a3],BANDEXTRA
+
+/* bz_fill <- calls, with d0 x, d1 y, a1 w, d2 h; bb_c palette index, bb_l GUI layer, bb_rec record. The RECT
+ * port reads h / index / layer at its caller's (4)/(8)/(12,sp) (mn10300-isa-spec 4.10), so they go into our own
+ * 16 bytes below the caller's return word. */
+bz_fill:
+ add -16,sp
+ mov d2,(4,sp)
+ mov (bb_c),d2
+ mov d2,(8,sp)
+ mov (bb_l),d2
+ mov d2,(12,sp)
+ mov (bb_rec),a0
+ call bl_rect,[d2,d3,a2,a3],92
+ add 16,sp
+ rets
+
+/* bz_ring <- calls from bl_band and bz_both when bb_c is BLC_B (#127 step 1, the owner 2026-12-07: "a black band
+ * disappears against the black bars and dark scenes"): 2 px gray lines on the band's outer edge and on its inner edge,
+ * eight thin fills through bb_fn with bb_c set to BLC_G. The inner one runs just inside the shipped line, which is
+ * too dark to see on black. All of it sits inside the picture rect, never on the letterbox bars (the owner's stacking
+ * rule). A black band costs 12 RECT calls, a white one 4. Entered by calls at bl_band's (0,sp) below its saved a3:
+ * bz_ring guards those 4 bytes the way bl_band does, so bz_fill's return word lands below its own. */
+.section .ext15,"ax"
+bz_ring:
+ add -4,sp                        /* our (0,sp) holds the return of the calls we make */
+ mov BLC_G,d0
+ mov d0,(bb_c)                    /* gray for the outline (bl_binit gives bb_c back on every rebuild) */
+ mov (bb_x0),d0
+ mov d0,(br_x)
+ mov (bb_y0),d0
+ mov d0,(br_y)
+ mov (bb_w),d0
+ mov d0,(br_w)
+ mov (bb_h),d0
+ mov d0,(br_h)
+ calls bz_rr                      /* the outer edge */
+ mov (bb_rbp),a0
+ mov (a0),d1
+ add -2,d1                        /* B - 2: the inner line's offset from the outer edge */
+ mov (bb_x0),d0
+ add d1,d0
+ mov d0,(br_x)
+ mov (bb_y0),d0
+ add d1,d0
+ mov d0,(br_y)
+ add d1,d1
+ mov (bb_w),d0
+ sub d1,d0
+ mov d0,(br_w)
+ mov (bb_h),d0
+ sub d1,d0
+ mov d0,(br_h)
+ calls bz_rr                      /* the inner edge */
+ add 4,sp
+ rets
+
+/* bz_rr <- calls: a 2 px frame on the rect br_x, br_y, br_w, br_h, through bb_fn. */
+bz_rr:
+ add -4,sp
+ mov (br_x),d0
+ mov (br_y),d1
+ mov 2,a1
+ mov (br_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* left */
+ mov (br_x),d0
+ mov (br_w),d1
+ add d1,d0
+ add -2,d0
+ mov (br_y),d1
+ mov 2,a1
+ mov (br_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* right */
+ mov (br_x),d0
+ mov (br_y),d1
+ mov (br_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* top */
+ mov (br_x),d0
+ mov (br_y),d1
+ mov (br_h),d2
+ add d2,d1
+ add -2,d1
+ mov (br_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* bottom */
+ add 4,sp
+ rets
+
+/* bz_dot <- jmp from 0x611d10fb (the slider dot, sl_dot's site; the stock frame, d0 = the row's item, a2 = its value).
+ * The COLOR / FILM pages run no live-view draw site, and their navigation clears layer 0, but this site runs once at
+ * page open and once per value step. On the Border row it calls bz_page, then goes on to sl_dot with every register
+ * it reads as it was. call writes its return word at the stock frame's (0,sp): that word is put back. */
+bz_dot:
+ cmp FR_IT,d0
+ beq 1f
+ mov a1,(bp_a1)
+ mov 0,a1
+ mov a1,(bz_row)
+ mov (bp_a1),a1
+ jmp sl_dot
+1:
+ mov (0,sp),d0
+ mov d0,(bp_s0)
+ call bz_page,[d2,d3,a2,a3],16
+ mov (bp_s0),d0
+ mov d0,(0,sp)
+/* #127 step 8: the rest of the slider builder for the Border row, as its Shading path writes it (0x611d10c3 ..
+ * 0x611d1181 with item 5399): the dot at the centre (d2) + value x 62, the ends as the icon parts +21 / +24 (2 and
+ * greyed at that end of the scale), their pressed byte +23 / +26 on key 280 / 281, the page's bar style 2
+ * (page + 150 = the block - 4554, 0x611d0fe3); then the builder's tail. bz_ic swaps the ends' pictures for ours. */
+ mov 1,d0
+ mov d0,(bz_row)
+ mov (16,sp),a0
+ mov a0,(bz_itp)
+ mov (8,sp),a0
+ mov a2,d0
+ mov 62,d1
+ mul d1,d0
+ add d2,d0
+ movhu d0,(6,a0)
+ mov 1,d0
+ clr d1
+ cmp a2,a3
+ bne 2f
+ mov 2,d0
+ mov 4,d1
+2:
+ movbu d0,(21,a0)
+ movbu d1,(22,a0)
+ movhu (20,sp),d3
+ cmp 280,d3
+ bne 3f
+ mov 1,d0
+ movbu d0,(23,a0)
+3:
+ mov 1,d0
+ clr d1
+ mov (4,sp),d2
+ cmp a2,d2
+ bne 4f
+ mov 2,d0
+ mov 4,d1
+4:
+ movbu d0,(24,a0)
+ movbu d1,(25,a0)
+ cmp 281,d3
+ bne 5f
+ mov 1,d0
+ movbu d0,(26,a0)
+5:
+ mov 2,d0
+ movbu d0,(-4554,a0)
+ jmp bar_tail
+
+/* bz_ic <- jmp from ic_get (d1 = the picture id, d0 as ic_get was given it): while the open slider is the Border
+ * row, Shading's end pictures 2975 / 16249 ('-', greyed) and 3494 / 16250 ('+', greyed) -> ours (bzs_ent). */
+bz_ic:
+ mov (bz_row),a0
+ cmp 0,a0
+ beq 9f
+ mov d0,(bzi_d0)
+ mov (bz_itp),a0
+ movhu (a0),d0
+ cmp FR_IT,d0
+ bne 8f
+ mov bzs_ent,a0
+ cmp 2975,d1
+ beq 7f
+ add 4,a0
+ cmp 16249,d1
+ beq 7f
+ add 4,a0
+ cmp 3494,d1
+ beq 7f
+ add 4,a0
+ cmp 16250,d1
+ bne 8f
+7:
+ retf [],0
+8:
+ mov (bzi_d0),d0
+9:
+ jmp ic_get1
+
+/* bz_page <- call from bz_dot, a2 = the Border -5..5. Erases the band this page drew last, then draws the new one
+ * into both layer-0 records (the page may swap them). The rect is the last live-view picture rect (bl_binit), used
+ * only while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this
+ * aspect. bb_c is the live-view band's colour: kept and put back. */
+bz_page:
+ add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
+ mov (bb_c),d0
+ mov d0,(bp_sc)
+ mov bz_cpu,d0
+ mov d0,(bb_fn)                   /* the RECT port's commands from here never run (research/border/README.md): CPU fills */
+ mov bp_bw,d0
+ mov d0,(bb_rbp)
+ mov (bp_b),d0
+ cmp 0,d0
+ beq 1f
+ mov d0,(bp_bw)
+ mov BLC_CLR,d0
+ mov d0,(bb_c)
+ calls bz_both                    /* the last page band, cleared */
+ clr d0
+ mov d0,(bp_b)
+1:
+ mov a2,d0
+ cmp 0,d0
+ beq 8f
+ bgt 2f
+ not d0
+ inc d0
+ mov BLC_B,d1
+ bra 3f
+2:
+ mov BLC_W,d1
+3:
+ mov d1,(bb_c)
+ mov (bb_w),d1
+ cmp 0,d1
+ beq 8f                           /* no live-view rect yet */
+ movbu (CR_A1),d2
+ mov (bp_asp),d3
+ cmp d2,d3
+ bne 8f                           /* the rect is another aspect's */
+ mov (bb_h),d2
+ cmp d1,d2
+ bcc 4f
+ mov d2,d1                        /* S, the short side */
+4:
+ mov 983,d2                       /* B = max(1, S 983 L >> 16): keep in sync with bl_tail */
+ mul d2,d0
+ mul d1,d0
+ lsr 16,d0
+ cmp 0,d0
+ bne 5f
+ mov 1,d0
+5:
+ cmp BANDMAX,d0
+ bge 8f
+ mov d0,(bp_b)
+ mov d0,(bp_bw)
+ calls bz_both
+8:
+ mov (bp_sc),d0
+ mov d0,(bb_c)
+ mov bz_fill,d0
+ mov d0,(bb_fn)
+ mov bb_b,d0
+ mov d0,(bb_rbp)
+ add 4,sp
+ ret [d2,d3,a2,a3],16
+
+/* bz_both <- calls: the band (B in bp_bw, colour in bb_c, the outline too for black) into both layer-0 records.
+ * bz_fill keeps d3. */
+bz_both:
+ add -4,sp
+ clr d3
+1:
+ mov BANDTAB,a0
+ mov (d3,a0),a0
+ mov a0,(bb_rec)
+ clr d0
+ mov d0,(bb_l)
+ mov (bb_c),d0
+ mov d0,(bp_cc)
+ calls bz_four
+ mov (bp_cc),d0
+ cmp BLC_B,d0
+ bne 2f
+ calls bz_ring
+ mov (bp_cc),d0
+ mov d0,(bb_c)                    /* bz_ring left it gray */
+2:
+ add 4,d3
+ cmp 8,d3
+ bcs 1b
+ add 4,sp
+ rets
+
+/* bz_four <- calls: the band's four rects, B = bp_bw, inside bb_x0 / bb_y0 / bb_w / bb_h. */
+bz_four:
+ add -4,sp
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bp_bw),a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* left */
+ mov (bb_x0),d0
+ mov (bb_w),d1
+ add d1,d0
+ mov (bp_bw),d1
+ sub d1,d0
+ mov (bb_y0),d1
+ mov (bp_bw),a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* right */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_w),a1
+ mov (bp_bw),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* top */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
+ add d2,d1
+ mov (bp_bw),d2
+ sub d2,d1
+ mov (bb_w),a1
+ mov (bb_fn),a0
+ calls (a0)                       /* bottom */
+ add 4,sp
+ rets
+
+/* bz_cpu <- calls, as bz_fill (d0 x, d1 y, a1 w, d2 h; bb_c index, bb_rec record), written by the CPU into the
+ * record's buffer: base at +0, row stride (u16) at +8. Keeps d3 and a2. */
+bz_cpu:
+ cmp 0,a1
+ ble 9f
+ cmp 0,d2
+ ble 9f
+ mov d3,(bc_d3)
+ mov a2,(bc_a2)
+ mov (bb_rec),a0
+ movhu (8,a0),d3
+ mov (a0),a0
+ mul d3,d1
+ add d1,a0
+ add d0,a0                        /* the rect's first byte */
+ mov (bb_c),d0
+1:
+ mov a1,d1
+ mov a0,a2
+2:
+ movbu d0,(a2)
+ inc a2
+ add -1,d1
+ bne 2b
+ add d3,a0
+ add -1,d2
+ bne 1b
+ mov (bc_d3),d3
+ mov (bc_a2),a2
+9:
+ rets
+
+.balign 4
+bb_fn:                            /* the fill bz_ring and bz_four call: bz_fill, or bz_cpu while bz_page draws */
+ .long bz_fill
+bb_rbp:                           /* -> B for bz_ring: bb_b, or bp_bw while bz_page draws */
+ .long bb_b
+br_x:                             /* bz_rr's rect */
+ .space 4
+br_y:
+ .space 4
+br_w:
+ .space 4
+br_h:
+ .space 4
+bc_d3:
+ .space 4
+bc_a2:
+ .space 4
+bp_asp:                           /* Image Aspect when bl_binit took the rect */
+ .space 4
+bp_b:                             /* B of the band this page drew last, 0 none */
+ .space 4
+bp_bw:                            /* B for bz_four */
+ .space 4
+bp_sc:
+ .space 4
+bp_cc:
+ .space 4
+bp_d0:
+ .space 4
+bp_a1:
+ .space 4
+bp_s0:
+ .space 4
+bz_row:                           /* 1 while the open slider is the Border row (bz_dot) */
+ .space 4
+bz_itp:                           /* -> that slider's item id */
+ .space 4
+bzi_d0:
+ .space 4
+ .include "bzs.inc"
+.section .ext13,"ax"
+
+.balign 4
+bb_on:                            /* #127: the band may draw (bl_binit sets it, bl_tail clears it on every rebuild) */
+ .space 4
+bb_x0:                            /* #127: the band's rects: x0, y0, x1 - B, y1 - B, w, h, B, palette index */
+ .space 4
+bb_y0:
+ .space 4
+bb_x1m:
+ .space 4
+bb_y1m:
+ .space 4
+bb_w:
+ .space 4
+bb_h:
+ .space 4
+bb_b:
+ .space 4
+bb_c:
+ .space 4
+bb_rec:                           /* #127: bz_fill's record and GUI layer */
+ .space 4
+bb_a1:                            /* #127: the stock RECT call's w and record, kept while the band draws */
+ .space 4
+bb_a0:
+ .space 4
+bb_l:
+ .space 4
 
 .section .hook_bga,"ax"
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x6123825e: call 0x610fd8ef,[d2,d3,a2,a3],28 (grid builder 0x612380bf) */
@@ -23383,6 +23955,9 @@ bl_v:                             /* the value */
  call bl_gv,[d2,d3,a2,a3],28      /* stock 0x611eae1e: the same read (grid builder 0x611eab68) */
 .section .hook_blk,"ax"
  jmp bl_tail                      /* stock 0x611c7922: inc d3; add 68,a1; cmp d1,d3; lcs */
+.section .hook_band,"ax"
+ call bl_band,[d2,d3,a2,a3],16    /* #127: stock 0x610f66d3: movhu (16,sp),d1; mov a2,d0; exth d0; exth d1 (the grid
+                                    * helper's RECT branch, right before its own RECT call) -> the band's four fills */
 
  .include "crop.s"                /* custom crop modes (feature/crop-modes) */
 

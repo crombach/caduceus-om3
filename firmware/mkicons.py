@@ -9,11 +9,12 @@ are copied.
 Output: OSD type-11 streams, patched into the firmware by build.py (in PICTURES order; ids 0x7f80 + index).
 usage: mkicons.py [--preview PNG]"""
 import argparse
+import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf'
+FONT = os.environ.get('OM3_FONT', '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf')
 W, H = 46, 46                      # slider-row icon
 CW, CH = 100, 76                   # choice-row cell picture
 # (lines, width, height): one line = (text, cap height px, baseline row)
@@ -431,6 +432,24 @@ def bwg_pictures():
             (picture([('Blk/Wht', 20, 32)], 86, 44, 0.92, (0.20, 0.40, 0.60)), 86, 44)]
 
 
+# #127 step 8: the Border row's two ends in the Shading row's layout (56 x 76: the sign at the top, the picture below),
+# the Border row's own icon (border_icon) with a black frame at '-' and a white frame at '+'; the sign in 43 (gray) at
+# that end of the scale, as the camera grays its own.
+def band_swatch(plus, at_end):
+    px = np.zeros((76, 56), dtype=np.uint8)
+    fg = 43 if at_end else 10
+    px[14:18, 18:38] = fg
+    if plus:
+        px[6:26, 26:30] = fg
+    px[29:75, 5:51] = border_icon() if plus else border_icon(frame=7, line=43)
+    return px
+
+
+def band_swatches():
+    """[(pixels, w, h)] in bz_ic order: '-' , '-' at the end, '+', '+' at the end."""
+    return [(band_swatch(p, e), 56, 76) for p, e in ((False, False), (False, True), (True, False), (True, True))]
+
+
 def encode11(px, w, h):
     """OSD type-11 stream; as the stock pictures, no run crosses a row's end."""
     toks, i = [], 0
@@ -535,21 +554,22 @@ def bal_icon():
     return px
 
 
-def border_icon():
+def border_icon(frame=10, line=7):
     """Border (46 x 46, borders b1c; owner: the camera's own Frame picture is too big for this slot): a small photo
     with a white border, the same width all round: white frame 4 px, a grey picture inside (light sky, a darker hill),
-    a 1 px dark line between them and a 2 px dark edge round the outside, as the other icons"""
+    a 1 px dark line between them and a 2 px dark edge round the outside, as the other icons.
+    `frame` and `line` are palette indices for the frame and for the line and outer ring (white and dark by default)."""
     px = np.zeros((46, 46), dtype=np.uint8)
     x0, x1, y0, y1 = 6, 40, 10, 36                 # the print: 34 x 26
-    px[y0:y1, x0:x1] = 10
+    px[y0:y1, x0:x1] = frame
     ix0, ix1, iy0, iy1 = x0 + 4, x1 - 4, y0 + 4, y1 - 4
-    px[iy0 - 1:iy1 + 1, ix0 - 1:ix1 + 1] = 7       # the line round the picture
+    px[iy0 - 1:iy1 + 1, ix0 - 1:ix1 + 1] = line    # the line round the picture
     px[iy0:iy1, ix0:ix1] = _grey(147)              # sky
     for x in range(ix0, ix1):                      # a hill: rises from the left, falls to the right
         top = iy0 + 7 + abs(x - (ix0 + 16)) // 3
         px[top:iy1, x] = _grey(77)
     ring = ndimage.binary_dilation(px > 0, structure=np.ones((3, 3)), iterations=2) & (px == 0)
-    px[ring] = 7
+    px[ring] = line
     return px
 
 
@@ -875,7 +895,7 @@ def arrows4_stream():
 # - value pictures as the camera's "AF Stop" (118 x 40): letters filled 13, a 1 px outline 7, a 1 px rim 8 / 9, cap
 #   ~31 px (rows 3..34 filled).
 DIAL_WORDS = ('CRT', 'ART', 'COLOR', 'MONO')
-BOLD = '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf'
+BOLD = os.environ.get('OM3_FONT_BOLD', '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf')
 
 
 def dial_label(txt, cap=28, maxw=74):

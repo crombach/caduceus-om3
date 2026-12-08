@@ -67,6 +67,7 @@ SECTIONS {
   .hook_bgc     0x611e44d7 : { *(.hook_bgc) }
   .hook_bgd     0x611eae1e : { *(.hook_bgd) }
   .hook_blk     0x611c7922 : { *(.hook_blk) }   /* border preview: the line lookup's loop end -> bl_tail */
+  .hook_band    0x610f66d3 : { *(.hook_band) }  /* #127: the grid helper's RECT call, before it -> bl_band */
   .hook_fv      0x6120b698 : { *(.hook_fv) }    /* fwver: the Firmware Version page's build, its end -> fv_add */
   .ext2         0x607187a8 : { *(.ext2) }
   .ext7         0x6164afd0 : { *(.ext7) }
@@ -138,6 +139,7 @@ f2c_none      = 0x611c2d42;
 bar_59        = 0x611d1057;
 bar_5399      = 0x611d1074;
 bar_none      = 0x611d1092;
+bar_tail      = 0x611d118e;   /* #127 step 8: the slider builder's tail, after its parts (bz_dot) */
 rda_none      = 0x611d16ee;
 rda_11        = 0x611d16e6;
 rdb_none      = 0x611d175f;
@@ -296,3 +298,5 @@ cr_za1_back   = 0x60c15488;         /* #97: getZoomArea after its getAspectRatio
 cr_za2_back   = 0x60c13f9c;         /* #97: adjustZoomFrameLimitPos after the same call */
 cr_szt        = 0x61577278;         /* #97: the Image Aspect screen's size records (5 x 266 B: 4:3, 16:9, 3:2, 1:1, 3:4) */
 cr_szb        = 0x611f9660;         /* #97: its record loop after `add cr_szt,a1` (movhu (a1),d0: the record's ratio) */
+bl_rect     = 0x610f74e6;         /* border preview #127: GPI_DRAW_OSD_RECTANGLE's port (research/border/README.md) */
+bl_line     = 0x610f73db;         /* #127: GPI_DRAW_OSD_LINE's port, the path the shipped border line actually paints through (grid helper 0x610f6640 calls it, extra 84): watched 2026-12-05 all 63 entries per boot come from there */

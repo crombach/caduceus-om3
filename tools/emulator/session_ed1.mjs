@@ -11,6 +11,8 @@ const { loadBlock } = await import(EMU + '/bin/run.mjs');
 const { Player } = await import(EMU + '/src/lab/player.mjs');
 const { PLAYER_PARSER } = await import(EMU + '/scenarios/session_replay.mjs');
 const { cardFromImage, cardImage } = await import(EMU + '/src/lab/sdcard.mjs');
+const OSD_RECT = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_RECTANGLE;   // rectf: verb (the #127 hunt)
+const OSD_LINE = (await import(EMU + '/src/lab/osd.mjs')).GPI_DRAW_OSD_LINE;        // linef: verb (the #127 hunt)
 const STATE = 0x62b4dd16, POOL = 0xa2852000, HMAX = 0xae81;
 // OM_WORKER_ENTRY=HEX: a task of ours (#85: the debug log's writer, lg_wk) the firmware makes and starts; the lab refuses
 // to start a task entry it does not model, so it joins the application's allowed entries (decoded address), as in
@@ -73,10 +75,23 @@ if (WRANGE) { wdbg = Debugger.attach(lab.sim, { lab }); }
 function armWatch(L) {
   const { rd, u16, u32 } = readers(L);
   const dbg = Debugger.attach(L.sim, { lab: L });
-  dbg.traceExec((r) => { const g = dbg.regs(); if (process.env.WIDS && !((g.d0 >>> 0) >= 928 && (g.d0 >>> 0) <= 975) && !(((g.d0 >>> 0) >> 4) >= 928 && ((g.d0 >>> 0) >> 4) <= 975 && (g.d0 >>> 0) < 0x10000)) return; if (process.env.WFROM && !globalThis.__armed) return; if (hits.length < 200000) { const h = { step: curStep, pc: r.pc.toString(16), mdr: (g.mdr >>> 0).toString(16), sp: (g.sp >>> 0), d0: g.d0 | 0, d1: g.d1 | 0, d2: g.d2 | 0, d3: g.d3 | 0, a0: (g.a0 >>> 0).toString(16) }; if (r.pc === 0x6051861a) { const out = u32((g.a2 >>> 0) + 12); h.rec = []; for (let i = 0; i < 12; i++) { const b = rd(out + 836 + 24 * i + 18, 6); const sh = (o) => ((b[o] | b[o + 1] << 8) << 16) >> 16; h.rec.push([sh(0), sh(2), sh(4)]); } } if (process.env.WSTR) { try { const b = L.sim.read(g.a0 >>> 0, 64), z = b.indexOf(0); h.s = Buffer.from(b.subarray(0, z < 0 ? 64 : z)).toString('latin1'); } catch (e) { h.s = null; } } if (process.env.WTID) { const cpu = u32(0x8050), t1 = u32((0x97f00004 + 4 * cpu) >>> 0), t2 = u32((t1 + 96) >>> 0), t3 = u32(t2); h.tid = u16((t3 + 16) >>> 0); h.hls = u16(0x62b4dd14); } if (process.env.WSTACK) { h.stk = []; for (let k = 0; k < 160; k++) { const v = u32(((g.sp >>> 0) + 4 * k) >>> 0); if (v >= 0x60021020 && v < 0x62020fe0) h.stk.push(k * 4 + ':' + v.toString(16)); } } hits.push(h); if (process.env.WLIVE) console.log('HIT ' + JSON.stringify(h)); } }, { pcs: [...WATCH] });   // WLIVE=1: each hit printed at once (a run that crashes writes no OUT)
+  dbg.traceExec((r) => { const g = dbg.regs(); if (process.env.WIDS && !((g.d0 >>> 0) >= 928 && (g.d0 >>> 0) <= 975) && !(((g.d0 >>> 0) >> 4) >= 928 && ((g.d0 >>> 0) >> 4) <= 975 && (g.d0 >>> 0) < 0x10000)) return; if (process.env.WFROM && !globalThis.__armed) return; if (hits.length < 200000) { const h = { step: curStep, pc: r.pc.toString(16), mdr: (g.mdr >>> 0).toString(16), sp: (g.sp >>> 0), d0: g.d0 | 0, d1: g.d1 | 0, d2: g.d2 | 0, d3: g.d3 | 0, a0: (g.a0 >>> 0).toString(16), a1: (g.a1 >>> 0).toString(16) }; if (r.pc === 0x6051861a) { const out = u32((g.a2 >>> 0) + 12); h.rec = []; for (let i = 0; i < 12; i++) { const b = rd(out + 836 + 24 * i + 18, 6); const sh = (o) => ((b[o] | b[o + 1] << 8) << 16) >> 16; h.rec.push([sh(0), sh(2), sh(4)]); } } if (process.env.WSTR) { try { const b = L.sim.read(g.a0 >>> 0, 64), z = b.indexOf(0); h.s = Buffer.from(b.subarray(0, z < 0 ? 64 : z)).toString('latin1'); } catch (e) { h.s = null; } } if (process.env.WTID) { const cpu = u32(0x8050), t1 = u32((0x97f00004 + 4 * cpu) >>> 0), t2 = u32((t1 + 96) >>> 0), t3 = u32(t2); h.tid = u16((t3 + 16) >>> 0); h.hls = u16(0x62b4dd14); } if (process.env.WSTACK) { h.stk = []; for (let k = 0; k < 160; k++) { const v = u32(((g.sp >>> 0) + 4 * k) >>> 0); if (v >= 0x60021020 && v < 0x62020fe0) h.stk.push(k * 4 + ':' + v.toString(16)); } }
+    // WARGS=1 (the #127 hunt, 2026-12-05): the hit also gets the frame's first words - a GPI draw port's args, since a
+    // callee shares its caller's frame: for GPI_DRAW_OSD_RECTANGLE / _LINE that is (4) h, (8) the color index,
+    // (12) the plane, with d0 = x, d1 = y, a0 = the buffer's record, a1 = w (om-emu's lab.rectangle / lab.line).
+    // WARGS=1 reads the words at both possible arg placements (the frame the call made sits below the caller's sp, so
+    // the caller's (4,sp) shows as (92,sp) two calls deep, research/border/README.md "Frame rules").
+    if (process.env.WARGS) h.args = [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 84, 88, 92, 96, 100, 104, 108].map((k) => k + ':' + u32(((g.sp >>> 0) + k) >>> 0).toString(16)); hits.push(h); if (process.env.WLIVE) console.log('HIT ' + JSON.stringify(h)); } }, { pcs: [...WATCH] });   // WLIVE=1: each hit printed at once (a run that crashes writes no OUT)
 }
 if (WATCH.size && !bootLab) armWatch(lab);
+// drain() (the #127 hunt, 2026-12-06): outside_brackets() throws on anything the SESSION left behind (an engine error
+// ring row or a firmware error-log entry from the play session itself), which is what blocked a drawing() bracket in
+// the middle of a live session (2026-12-04's fill: run). Draining is what outside_brackets itself does before it throws.
+const drain = () => { lab.engine.clear(); lab.errlog_seen = lab.kernel.errors.length; };
 lab.sim.write(0xa32de590, new Uint8Array([0xff, 0x03, 0, 0])); lab.sim.write(0x60369308, new Uint8Array([0x00, 0xf0, 0, 0]));
+// shot:FILE.png writes the composed screen's RAW bytes as an RGB PNG; those bytes are Y, Cb, Cr, not R, G, B (om-emu's
+// compose), so the picture's colors are only right after research/showcase/ycc2rgb.py (what research/showcase/shoot.sh
+// does for every shot: NAME.png -> NAME.rgb.png -> NAME.png), and tools/emulator/shoot.py does the conversion too.
 const shot = (file, tick = true) => {
     if (tick) s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true); const w = comp.header.width, h = comp.header.height, px = comp.raw; const bpp = px.length / (w * h); console.log('shot', w, h, bpp, comp.status, comp.errors.length);
     const raw = Buffer.alloc((w * 3 + 1) * h);
@@ -98,6 +113,8 @@ if (process.env.MMIO) Debugger.attach(lab.sim, { lab }).traceMmio((r) => fs.appe
 let shotArm = false, shotN = 0; let kept = 0;   // keep: checks passed
 const lasts = new Map(); let lastsN = 0;    // last: / expect:last: (PC -> d1 -> the last d0), lastsN its hits
 const counts = new Map();   // count: / expect:count: (PC -> { any, d0, n })
+let countPcs = [];          // the pcs the one shared count trace watches (traceExec replaces the exec trace, so all
+// counted pcs must ride a single attach: separate attaches clobber each other and only the last pc counts).
 let hits_n = 0;                                 // hit: matches
 if (process.env.SHOTAT) Debugger.attach(lab.sim, { lab }).traceExec((r) => { if (shotArm) shot('at_' + r.pc.toString(16) + '_' + shotN++ + '.png', false); },
   { pcs: process.env.SHOTAT.split(',').map((x) => parseInt(x, 16) >>> 0) });
@@ -188,6 +205,19 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const got = Buffer.from(rd(at >>> 0, hex.length / 2)).toString('hex');
     if (got !== hex.toLowerCase()) { console.error(`expect:mem ${where}: ${got}, not ${hex}`); process.exit(1); }
   }
+  else if (t.startsWith('px:')) {
+    // px:X,Y,X,Y,... prints the composed rear-screen pixels at those points as the eye sees them: the raw Y / Cb / Cr
+    // bytes converted with research/showcase/ycc2rgb.py's inverse BT.601 (the shot: PNGs hold those raw bytes).
+    s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true);
+    const w = comp.header.width, px = comp.raw, bpp = px.length / (w * comp.header.height);
+    const cs = [], co = (v) => Math.max(0, Math.min(255, v)), nn = t.slice(3).split(',').map(Number);
+    for (let k = 0; k + 1 < nn.length; k += 2) { const X = nn[k], Y = nn[k + 1], o = (Y * w + X) * bpp;
+      const yy = px[o], cb = px[o + 1] - 128, cr = px[o + 2] - 128;
+      cs.push(`${X},${Y}=rgb(${co(yy + ((91881 * cr + 32768) >> 16))},${co(yy + ((-22554 * cb - 46802 * cr + 32768) >> 16))},` +
+        `${co(yy + ((116130 * cb + 32768) >> 16))}) ycc(${px[o]},${px[o + 1]},${px[o + 2]})`);
+    }
+    console.error('PX', curStep, cs.join(' ')); continue;
+  }
   else if (t.startsWith('expect:pxsame:') || t.startsWith('expect:pxdiff:')) {
     // expect:pxsame:X,Y,X2,Y2 / expect:pxdiff:X,Y,X2,Y2 (border preview, 2026-11-17): the rear screen drawn as shot:
     // draws it; ends the run with exit 1 unless the pixels at (X, Y) and (X2, Y2) are the same / differ.
@@ -196,6 +226,175 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const w = comp.header.width, px = comp.raw, bpp = px.length / (w * comp.header.height);
     const at = (X, Y) => Buffer.from(px.slice((Y * w + X) * bpp, (Y * w + X) * bpp + 3)).toString('hex');
     if ((at(x, y) === at(x2, y2)) !== same) { console.error(`${t}: ${at(x, y)} / ${at(x2, y2)}`); process.exit(1); }
+  }
+  else if (t.startsWith('expect:pxy:')) {
+    // expect:pxy:X,Y,LO,HI (#127 band): ends the run with exit 1 unless the rear screen's luma at (X, Y) is in LO..HI.
+    const [x, y, lo, hi] = t.slice(11).split(',').map(Number);
+    s.scene_frame(); s.a15_apply(DEV); const comp = lab.compose(DEV, true, true);
+    const w = comp.header.width, bpp = comp.raw.length / (w * comp.header.height), got = comp.raw[(y * w + x) * bpp];
+    if (got < lo || got > hi) { console.error(`${t}: Y ${got}`); process.exit(1); }
+  }
+  else if (t.startsWith('mem:')) {
+    // mem:ADDR:LEN (the #127 hunt, 2026-12-04; probe only, reads nothing but the camera's own tables): prints LEN bytes
+    // at ADDR as hex, then the LEN/4 little-endian words. Both hex. Used for the GUI layer tables (GUI_BUFFER_TABLES
+    // 0x62b8f704 / 0c / 14 per GUI layer, the front/back byte at 0x6036faac),
+    // an OSD record (16 B: base, kind, stride, height)
+    // and a plane's palette array (4 B per color).
+    const [at, n] = t.slice(4).split(':').map((x) => parseInt(x, 16));
+    const bb = Buffer.from(rd(at >>> 0, n));
+    console.error('MEM', at.toString(16), n.toString(16), bb.toString('hex'));
+    console.error('MEMW', at.toString(16), Array.from({ length: n / 4 }, (_, i) => bb.readUInt32LE(4 * i).toString(16)).join(' '));
+  }
+  else if (t.startsWith('eng:')) {
+    // eng:N (the #127 hunt, 2026-12-05; probe only, reads the emulator's own OSD engine debug window): what the engine
+    // actually EXECUTED recently - one row per command (seq, the source address, word count, result, then the command
+    // words, where word0 & 0xff is 10 fill / 20 copy / 30 bitmap / 40 lut) - and every error it recorded (the engine
+    // silently drops a command it refuses: GUARD, DMA_RANGE, COLOR_HIGH, DEPTH, SIZE_4096). Shows whether a draw of ours
+    // reached the command list at all, and if it was refused and why. See src/dev/engine.mjs cmdFill.
+    const n = t.length > 4 ? parseInt(t.slice(4), 10) : 12;
+    let rows = [], errs = [];
+    try { rows = lab.engine.exec_log(); } catch (e) { console.error('ENG rows threw', e.message); }
+    try { errs = lab.engine.errors(); } catch (e) { console.error('ENG errs threw', e.message); }
+    console.error('ENG', 'cmds', lab.engine.exec_total(), 'errs', lab.engine.error_total());
+    for (const r of rows.slice(-n)) console.error('CMD', r[1].toString(16), 'n', r[2], 'res', r[3],
+      r.slice(4).map((x) => x.toString(16).padStart(8, '0')).join(' '));
+    for (const e of errs.slice(-14)) console.error('ERR', e.name, 'pc', e.pc.toString(16), 'arg', (e.arg >>> 0).toString(16),
+      'val', (e.value >>> 0).toString(16), (e.words || []).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+  }
+  else if (t.startsWith('rectf:')) {
+    // rectf:X,Y,W,H,C,PLANE,REC (the #127 hunt, 2026-12-05; probe only, no firmware code): the camera's own
+    // GPI_DRAW_OSD_RECTANGLE call direct through the harness's call(), no drawing() bracket - a bracket cannot run
+    // while the live-view engine is alive (its own error log trips outside_brackets). REC is the record's address
+    // (from the GUI layer's buffer table, read with mem:), C the palette index of plane PLANE. Then px: reads the
+    // composed pixels: what a fill of ours on the shooting screen would look like.
+    const [x, y, wd, ht, col, plane, rec] = t.slice(6).split(',').map((v, i) => i === 6 ? parseInt(v, 16) >>> 0 : Number(v));
+    const stk = Buffer.alloc(12);
+    stk.writeUInt32LE(ht >>> 0, 0); stk.writeUInt32LE(col >>> 0, 4); stk.writeUInt32LE(plane >>> 0, 8);
+    try { const r = lab.call(OSD_RECT, { d0: x, d1: y, a0: rec, a1: wd }, stk); console.error('RECTF', t, 'd0', (r.d0 >>> 0).toString(16)); }
+    catch (e) { console.error('RECTF', t, 'threw', e.message); }
+  }
+  else if (t.startsWith('linef:')) {
+    // linef:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-05; probe only, no firmware code): one stroke through the camera's
+    // own GPI_DRAW_OSD_LINE inside a drawing() bracket, as om-emu's lab.line does. The bracket matters: a bare
+    // lab.call(GPI_DRAW_OSD_LINE) of the same arguments (run44) returns 0 and writes NO canvas byte - outside a bracket
+    // the port's request never reaches the command list (its engine log stays empty), so the same call inside the
+    // firmware's own drawing sequence and outside it behave completely differently.
+    const [x, y, wd, ht, col, plane, buf] = t.slice(6).split(',').map(Number);
+    drain();
+    let st = null;
+    try { st = lab.drawing_enter(); lab.line(x, y, wd, ht, col, plane, buf); lab.drawing_exit(st); }
+    catch (e) { if (st) try { lab.drawing_exit(st, e); } catch (e2) {} console.error('LINEF', t, 'bracket threw', e.message.slice(0, 80)); }
+    const stk = Buffer.alloc(12);
+    stk.writeUInt32LE(ht >>> 0, 0); stk.writeUInt32LE(col >>> 0, 4); stk.writeUInt32LE(plane >>> 0, 8);
+    try { const r = lab.call(OSD_LINE, { d0: x, d1: y, a0: buf >>> 0, a1: wd }, stk); console.error('LINEF', t, 'bare d0', (r.d0 >>> 0).toString(16)); }
+    catch (e) { console.error('LINEF', t, 'bare threw', e.message); }
+  }
+  else if (t.startsWith('cmds:')) {
+    // cmds:N (the #127 hunt, 2026-12-05; probe only, reads only): the OSD engine's own PERSISTENT execution ring - om-emu
+    // dev/engine.mjs recordExec writes 64 B per executed command (seq, the command's source address, word count, result,
+    // then the command words) at DBG_EXEC_LOG 0x1000 and EXEC_TOTAL counts them since boot, so this survives the per-frame
+    // clear that made run25's / run44's eng: window nearly useless. Every draw the camera really issues appears here: a
+    // fill is word0 & 0xff == 10 with its palette index in w1, and the destination, stride and size come out of w0 / w2 /
+    // w3 (decoded in the probe script); result != 0 names the check that refused it, repeated by the error ring below.
+    const n = t.length > 5 ? Math.min(parseInt(t.slice(5), 10), 96) : 24;
+    let rows = [], tot = 0, etot = 0, errs = [];
+    try { tot = lab.engine.exec_total(); rows = lab.engine.exec_log(); } catch (e) { console.error('CMDS exec_log threw', e.message); }
+    try { etot = lab.engine.error_total(); errs = lab.engine.errors(); } catch (e) { console.error('CMDS errors threw', e.message); }
+    console.error('CMDS', 'total', tot, 'errors', etot);
+    for (const r of rows.slice(-n)) console.error('CMD', r[0], 'src', (r[1] >>> 0).toString(16), 'n', r[2], 'res', r[3],
+      'kind', r[4] & 0xff, r.slice(4, 4 + r[2]).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+    for (const e of errs.slice(-10)) console.error('ERR', e.name, 'pc', (e.pc >>> 0).toString(16), 'arg', (e.arg >>> 0).toString(16),
+      'val', (e.value >>> 0).toString(16), (e.words || []).map((x) => (x >>> 0).toString(16).padStart(8, '0')).join(' '));
+  }
+  else if (t.startsWith('draw:')) {
+    // draw:N (the #127 hunt, 2026-12-06; probe only, reads only): the emulator's own GPI call log - om-emu lab/menu.mjs
+    // `draw_log` / `menu_draws()`: EVERY drawing call the firmware itself makes, in the order it made it, with the
+    // record, color index, GUI layer and geometry (`op: rect` a filled rect, `op: text` the string and its box, `op
+    // copy` a blit, `op: bitmap` an image). The OSD engine's command ring (`cmds:`) stays nearly empty in a live-view
+    // session (2026-12-06 run28: `CMDS total 1` at a shooting screen with the border on), so THIS log, not the ring,
+    // is where the camera's real per-frame drawing sequence - and the COLOR page's swatches - can be read.
+    const n = t.length > 5 ? Math.min(parseInt(t.slice(5), 10) || 40, 400) : 40;
+    const dl = lab.draw_log || [];
+    const ops = dl.reduce((a, d) => (a[d.op] = (a[d.op] || 0) + 1, a), {});
+    console.error('DRAWS', 'total', dl.length, 'since page open', dl.length - (lab.menu_draw_first || 0), 'ops',
+      JSON.stringify(ops));
+    // only the drawing ops: `message` / `exec_start` / `exec_end` / `gpiUpdateDisplay` / the palette notes are events,
+    // they flood the window and say nothing about geometry.
+    const DROPS = new Set(['message', 'exec_start', 'exec_end', 'gpiUpdateDisplay', 'palette pending', 'palette kind']);
+    const drawn = dl.filter((d) => !DROPS.has(d.op));
+    console.error('DRAWS', 'drawing rows', drawn.length, 'shown', Math.min(n, drawn.length));
+    for (const d of drawn.slice(-n)) console.error('DRAW', JSON.stringify(d).slice(0, 240));
+  }
+  else if (t.startsWith('recs:')) {
+    // recs: (the #127 hunt, 2026-12-05; probe only): indexes the emulator's own OSD record table (om-emu lab/osd.mjs
+    // REGISTRY 0x62b26528, 8 B per entry: record address + kind), which is what `fill:` / `linef:` take as BUF. Maps
+    // them to the addresses the GUI layer table names (0x62b77c34 .. 0x62b77c9c) so the right slot is picked.
+    console.error('RECS', lab.records.map((r, i) => `${i}:${(r >>> 0).toString(16)}`).join(' '));
+  }
+  else if (t.startsWith('stats:')) {
+    // #127 (2026-12-05, probe only): the emulator's own work counters (om-emu machine.mjs stats): insns = CPU
+    // instructions, engineMs / composeMs = the OSD engine's and the VSC's host time. Used around N `wait`s to get the
+    // per-frame cost of our band versus stock (the emulator's timing is its own, not the camera's: it ranks the work, it
+    // does not measure a frame budget).
+    const st = lab.sim.m.stats;
+    console.error('STATS', t, JSON.stringify({ insns: st.insns, guestMs: st.guestMs, engineMs: st.engineMs, composeMs: st.composeMs, steps: st.steps }));
+  }
+  else if (t.startsWith('fill:')) {
+    // fill:X,Y,W,H,C,PLANE,BUF (the #127 hunt, 2026-12-04; probe only, no firmware code): paints one solid rect through
+    // the camera's own GPI_DRAW_OSD_RECTANGLE (0x610f74e6) inside a drawing() bracket, exactly as om-emu's display
+    // demo_gui does: C is the palette index of plane PLANE (GUI layer L draws on plane (L + 1) % 3), BUF the record's
+    // slot in lab.records. Shows what that draw would do on the shooting screen before any of our code is written.
+    // 2026-12-06: the bracket's throw was outside_brackets() tripping on the SESSION'S OWN leftover error log (a
+    // firmware error entry from the play session, not from our draw): draining it first (what outside_brackets itself
+    // does before it throws) is what lets the bracket open mid-session, so the fill result is readable now.
+    const [x, y, wd, ht, col, plane, buf] = t.slice(5).split(',').map(Number);
+    drain();
+    let st = null;
+    try { st = lab.drawing_enter(); lab.rectangle(x, y, wd, ht, col, plane, buf); lab.drawing_exit(st); }
+    catch (e) { if (st) try { lab.drawing_exit(st, e); } catch (e2) {} console.error('FILL', t, 'threw', e.message.slice(0, 400)); }
+  }
+  else if (t.startsWith('outl:')) {
+    // outl:X,Y,W,H,LINE,C,PLANE,BUF (the #127 hunt, 2026-12-06; probe only, no firmware code): the OSD engine's own
+    // rectangle request, built by om-emu's lab.outline: pack('<IBxHHHHHBB', record, plane, x, y, w, h, line, color, 0)
+    // -> EXEC_RECT (0x51012b5d mapped). Unlike the two GPI ports this call carries its record itself, so no frame slot
+    // is involved: LINE is the request's line byte (the field the grid's 68 B line lookup 0x611c78c7 fills), so a
+    // thicker value is exactly the band idea, and cmds: afterwards shows the row the engine executed and where it landed.
+    const [x, y, wd, ht, ln, col, plane, buf] = t.slice(5).split(',').map(Number);
+    drain();
+    let st = null;
+    try { st = lab.drawing_enter(); lab.outline(x, y, wd, ht, ln, col, plane, buf); lab.drawing_exit(st); }
+    catch (e) { if (st) try { lab.drawing_exit(st, e); } catch (e2) {} console.error('OUTL', t, 'threw', e.message.slice(0, 400)); }
+  }
+  else if (t.startsWith('surf:')) {
+    // surf: (the #127 hunt, 2026-12-06; probe only, reads only): the lab's OSD record table as slot:base/kind/size, so
+    // bank: and outl: can name the buffer the camera's own grid line paints into (kind 2's two records).
+    console.error('SURF', lab.surfaces.map((x, i) => `${i}:${(x.base >>> 0).toString(16)}/k${x.kind}/${x.stride}x${x.height}`).join(' '));
+  }
+  else if (t.startsWith('pal:')) {
+    // pal:N,COUNT (the #127 hunt, 2026-12-06; probe only, reads only): the GUI palette color arrays as the camera
+    // leaves them in RAM after GPI_SET_PALETTE (osd.mjs PALETTE_ARRAYS: plane 0 = 0x62b275e1, 1 = 0x62b26de1,
+    // 2 = 0x62b265e1; the display lab pairs them with palettes 62/63/61 for GUI layers 0/1/2). One u32 per index,
+    // 0xAARRGGBB: the top byte is the blend alpha (the firmware's own getter does `and 0xff000000; lsr 24; mul 80`
+    // into a blend table), so an alpha below ff is exactly the semi-transparent entry the translucent band wants -
+    // this also settles which index is white and which is black on a running camera instead of from the ROM table
+    // (whose palette entries are all zero: the camera builds them at run time).
+    const [pi, cnt] = t.slice(4).split(',').map((x) => parseInt(x, 10));
+    const ARR = [0x62b275e1, 0x62b26de1, 0x62b265e1][pi];
+    const w = [];
+    for (let i = 0; i < cnt; i++) w.push(u32(ARR + 4 * i));
+    const trans = w.map((c, i) => [i, c]).filter(([, c]) => (c >>> 24) !== 0).map(([i, c]) => `${i}:${(c >>> 24).toString(16)}${(c & 0xffffff).toString(16).padStart(6, '0')}`);
+    console.error('PAL', pi, 'opaque/other', w.map((c, i) => `${i}:${c.toString(16).padStart(8, '0')}`).join(' '));
+    console.error('PALA', pi, 'nonzero alpha', trans.join(' '));
+  }
+  // No guipal: verb (the #127 hunt, 2026-12-06): the display lab builds its GUI palettes with osdfmt's gui_palette
+  // (image, pid) from the ROM table 0x603708EC, whose entries are zero for pids 62 / 63, so that route cannot show a
+  // running session's colors; read the plane arrays (0x62b78cbd / 0x62b784bd / 0x62b77cbd, 4 B per color) with mem:.
+  else if (t.startsWith('bank:')) {
+    // bank:BUF,X,Y,LEN (the #127 hunt, 2026-12-06; probe only, reads only): LEN raw canvas bytes at surfaces[BUF].base +
+    // Y * stride + X, so a draw of ours and stock's grid line can be compared in the same bank, byte for byte.
+    const [buf, x, y, len] = t.slice(5).split(',').map(Number);
+    const sfc = lab.surfaces[buf >>> 0];
+    console.error('BANK', t, Buffer.from(lab.sim.read((sfc.base + y * sfc.stride + x) >>> 0, len)).toString('hex'));
   }
   else if (t.startsWith('expect:gui:')) {
     // expect:gui:NAME ends the run with exit 1 unless the GUI state's name ends with NAME.
@@ -329,8 +528,28 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     // expect:count:PC=N ends the run with exit 1 unless that count is N (decimal). count: again starts it over.
     const [pc, d0] = t.slice(6).split(':'), PC = parseInt(pc, 16) >>> 0;
     let c = counts.get(PC);
-    if (!c) { c = { n: 0 }; counts.set(PC, c); Debugger.attach(lab.sim, { lab }).traceExec((r) => { if (c.any || (r.d0 >>> 0) === c.d0) c.n++; }, { pcs: [PC] }); }
+    if (!c) { c = { n: 0 }; counts.set(PC, c); }
     c.any = d0 === '*'; c.d0 = c.any ? 0 : parseInt(d0, 16) >>> 0; c.n = 0;
+    const pcs = [...counts.keys()];                     // every counted pc rides one attach (see the note above)
+    if (pcs.join(',') !== countPcs.join(',')) {
+      countPcs = pcs;
+      Debugger.attach(lab.sim, { lab }).traceExec((r) => {
+        const x = counts.get(r.pc >>> 0); if (!x) return;
+        x.last = r;                                            // the registers of the most recent arrival (tally: prints)
+        if (x.any || (r.d0 >>> 0) === x.d0) x.n++;
+      }, { pcs });
+    }
+  }
+  else if (t.startsWith('tally:')) {
+    // tally:PC[,PC...] (the #127 hunt, 2026-12-06; probe only, reads nothing but the counters): prints how often the
+    // code reached each PC since its last count: reset. Which of the grid helper's call sites (its LINE call 0x610f6640,
+    // its RECT call 0x610f66da, its front/back read 0x610f66bd) run per frame is what decides where the band's code
+    // can live, and counting costs no firmware change at all.
+    for (const pc of t.slice(6).split(',')) {
+      const P = parseInt(pc, 16) >>> 0, c = counts.get(P);
+      console.error('TALLY', P.toString(16), c ? String(c.n) : 'not counted',
+        c && c.last ? Object.entries(c.last).filter(([k2]) => k2 !== 'insns').map(([k2, v]) => `${k2}=${(v >>> 0).toString(16)}`).join(' ') : '');
+    }
   }
   else if (t.startsWith('expect:count:')) {
     const [pc, want] = t.slice(13).split('='), c = counts.get(parseInt(pc, 16) >>> 0), got = c ? String(c.n) : 'not counted';
@@ -500,7 +719,11 @@ for (const t of SCRIPT.split(/\s+/).filter(Boolean)) {
     const [x, y] = t.slice(4).split(':').map(Number); s.touch('down', x, y); s.idle_slice(lab.lab_time() + 150e6); s.touch('up', x, y);
   }
   else if (t.startsWith('hold:')) { const k = t.slice(5); s.key(k, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 2000e6); s.key(k, 'up'); s.camapp.pump(); }
-  else if (t !== 'wait') { s.key(t, 'down'); s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(t, 'up'); s.camapp.pump(); }
+  else if (t !== 'wait') {           // a key name; an unrecognised token is a probe typo, not a key (2026-12-06: a
+  // token list joined character by character pressed p, x, :, digits... for a whole run, so say what the token was
+  // instead of letting PlaySession.key's KeyError bury it)
+    try { s.key(t, 'down'); } catch (e) { console.error('TOKEN', JSON.stringify(t), '- not a verb or a key;', e.message.slice(0, 300)); process.exit(1); }
+    s.camapp.pump(); s.idle_slice(lab.lab_time() + 150e6); s.key(t, 'up'); s.camapp.pump(); }
   curStep = t; if (t === 'wait' || !SETTLE) s.idle_slice(lab.lab_time() + POST_NS); else settle(t); snap(t);
   if (wdbg) { if (t === 'down') wdbg.watch(WRANGE.split(',').map((r, i) => { const [lo, n] = r.split(':'); return { id: i, lo: parseInt(lo, 16), len: parseInt(n, 16), kind: process.env.WKIND || 'r', action: 'log' }; })); for (const r of wdbg.watchLog()) wlog.push({ step: t, id: r.id, pc: r.pc.toString(16), addr: (r.addr >>> 0).toString(16) }); }
 }

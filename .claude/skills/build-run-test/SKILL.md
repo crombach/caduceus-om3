@@ -27,6 +27,15 @@ description: How to build, run and test this repo. Read before any build, run or
 - `run`: Vite dev server http://localhost:5173.
 - `looklab`: rebuild published `looklab/` from `webapp/dist`, removes old `index-*.js` / `index-*.css`. Same source gives same hashes.
 
+## Screenshots
+
+- `python3 tools/emulator/shoot.py BUILD_DIR OUT_DIR 'TOKENS' ['TOKENS' ...]`: one boot per TOKENS argument, settings carried to the next, on the card `emu_test.py` makes.
+- `shot:NAME.png` saves `OUT_DIR/NAME.png`, already RGB. Raw om-emu shots are Y / Cb / Cr bytes: `research/showcase/ycc2rgb.py` converts any other.
+- `{NAME}` expands `emu_test.py` token constants: `{OPEN_BORDER}`, `{BORDER_TO_3}`, `{OPEN_SHADING}`. Token verbs: `tools/emulator/session_ed1.mjs` header, `research/TESTING.md`.
+- Needs `. ~/om3-work/env.sh` and `OM3_FONT` / `OM3_FONT_BOLD` (`~/om3-work/fonts/DejaVuSansCondensed*.ttf`), else `no font` (`emu_test.py` imports `card/mklabels.py`).
+- Never add a throwaway test to `emu_test.py` for shots.
+- Showcase tour shots: `research/showcase/make.sh` (`shoot.sh`), not this.
+
 ## Gotchas
 
 - Node 22 recommended (Dockerfile `node:22-alpine`), 20.19+ works. No `.nvmrc`.

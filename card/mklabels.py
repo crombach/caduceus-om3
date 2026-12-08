@@ -7,13 +7,14 @@ bits, MSB first, 1 = letter fill). The camera draws the label from its bitmap (f
 dark edge 7 (8 neighbours), then grey 8 out to 2 px, and encodes it as an OSD type-11 stream (render() below is the
 same rule, for the preview and the tests).
 usage: mklabels.py OUT.BIN [--preview PNG]"""
-import argparse, struct, zlib
+import argparse, os, struct, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
 W, H, BASE, CAP = 70, 30, 26, 24
-FONTS = ['/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf']
+FONTS = ([p] if (p := os.environ.get('OM3_FONT')) else []) + [
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed.ttf', '/Library/Fonts/Arial Narrow.ttf']
 LABELS = ['NR', 'NR Std', 'NR Low', 'NR Off', 'NR High',          # slice 1: 0 camera, 1 Standard, 2 Low, 3 Off, 4 High (v0.23)
           'Glow', 'Clarity', 'Glo/Cla',                         # slice 2: negative, positive, zero
           'B', 'A', 'A/B',                                      # slice 3 (A-B): blue, amber, zero

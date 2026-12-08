@@ -1184,7 +1184,8 @@ cr_gm:
  mov a0,a2
  mov (a2),d0
  mov d0,d1
- and 0xffffff00,d1
+ and 0xfffff900,d1                /* #127: drop the low byte (v, L), BL_C (bit 9, ours here anyway) and BLB
+                                     * (bit 10, black Border) so the test below sees only BL_V */
  cmp BL_V,d1
  beq 2f                           /* a Border's value: its frame goes in the strip too */
  cmp 0,d1

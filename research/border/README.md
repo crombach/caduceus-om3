@@ -1,0 +1,76 @@
+# Border band preview (#127)
+
+The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its inner-edge line:
+
+- in live view
+- on the COLOR 1-4 / FILM 1-20 editor pages
+- as a black / white swatch at the Border slider's two ends
+
+**Status: emulator only.** The owner's camera test is pending. `model.py` and `emu_check.py` here check the photo
+border itself (`bd_run`), not this preview.
+
+## How it works
+
+| Where | Mechanism | Code (`firmware/src/editor.s`) |
+|---|---|---|
+| Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the grid helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
+| Black band | `bz_ring` adds a 2 px gray line on both band edges, so the band shows on black bars and dark scenes. | `bz_ring`, `bz_rr` |
+| Editor pages | The slider dot site `0x611d10fb` (`.hook_dot`) runs at page open and on every value step. `bz_dot` calls `bz_page` for the Border row, which erases the last band and draws the new one with CPU byte fills into both layer-0 buffers. | `bz_dot`, `bz_page`, `bz_cpu` |
+| Swatches | `bz_dot` gives the Border row Shading's icon layout (page+150 = 2, parts +21..+26). `bz_ic`, called from `ic_get`, swaps Shading's end pictures (2975, 16249, 3494, 16250) for ours while the Border row is open. | `bz_dot`, `bz_ic`, `firmware/mkicons.py band_swatch` |
+
+- Band width: B = max(1, S·983·L >> 16), S the picture's short side. At B >= `BANDMAX` (48) nothing draws. Border 5 on 4:3 is 43 px.
+- GUI layer 0: records `load32[0x62b8f704 + 0 / 4]` (front / back), buffer at +0, stride (u16) at +8.
+- Layer 0 palette `0x62b784bd` (pid 62, 4 B per entry, alpha in the 4th byte): white 6, black 33, gray 4, clear 127.
+- Code space: live-view band in `.ext13` (192 B left), everything later in `.ext15`.
+
+## Facts worth keeping
+
+- **Plane order**, bottom to top: `IMG1 IMG2 IMG3 OSD1 OSD2 OSD3`. GUI layer 0 is OSD1 (palette pid 62), layer 1 is
+  OSD2 (pid 63, the shipped line), layer 2 is OSD3 (pid 61). The band in layer 0 sits above the image and letterbox
+  bars and below the live-view text, grid and line.
+- **The shipped line is semi-transparent** (layer-1 index 125, `0x11262626`). Over the image it reads Y 26, over the
+  white band 136. Checked against a build of `main`: it draws at the same pixels at every Border value.
+- **The RECT port does nothing on the editor pages** in om-emu. It logs the rects, but layer-0 memory never changes.
+  CPU byte fills work.
+- **GPI ports**: `GPI_DRAW_OSD_RECTANGLE` `0x610f74e6`, `GPI_DRAW_OSD_LINE` `0x610f73db`. Each has exactly 3 direct
+  call sites (`research/tools/find_callers.py`). The other GPI entries are reached through the id-space registry.
+- **The LINE port cannot draw a thick line**: no width field, and a bigger size byte gives `SIZE_4096` and garbage
+  rows. A band has to be filled rects.
+- **The layer table `0x62b8f704` is valid only after boot.** `bl_band` reads it once live view runs. A read at boot gave
+  `fault=3`.
+
+## Frame rules for hooks
+
+- `call f,[regs],N` and `calls` write the return word at the **caller's** `(0,sp)`, save the regs below it (D2, D3,
+  A2, A3), then `sp -= N`. So callee `(j+N,sp)` is caller `(j,sp)`. The RECT port reads h / color / layer at its
+  caller's `(4)/(8)/(12,sp)`.
+- A routine entered by `call ...,[d2,d3,a2,a3],16` has its saved `a3` at `(0,sp)`: do `add -4,sp` before any call.
+- `a0` / `a1` are not in the mask and the port clobbers them. Keep them by hand when a stock caller still needs them.
+- A routine reached by `jmp` returns by `jmp`, never `rets`.
+- A 7-byte site holds one long `call` with mask and extra. Replay the bytes it overwrote, as `bl_band` does at `9:`.
+
+## Shapes that failed
+
+| Change | Result | Why |
+|---|---|---|
+| Arguments into the hook's own `(20)/(24,sp)` | `fault=3` | the port reads its caller's `(4)/(8)/(12)`, and our calls overwrote the saved `a3` |
+| `bl_binit` returning by `rets` after a `jmp` in | `fault=3` | a `jmp` entry must leave by `jmp` |
+| `bl_tail` entry mask `0xfffffc00` | white works, black missing | the mask dropped the black bit: any new `bl_v` bit must clear the mask |
+| Band in GUI layer 1 | covers the info bar and overlay glyphs | layer 1 draws after the info bar: use layer 0 |
+| Band on the editor page through the RECT port | nothing drawn | the port's commands never run there: CPU fills |
+| Passing a record in `a0` to the LINE port | nothing drawn | the port reads the record from its own `(36,sp)` |
+
+## Gaps
+
+- An editor page opened before any live-view band at the current aspect shows no band until a half-press.
+- The viewfinder's editor page is untested.
+- `bz_row` stays set after the page closes. No other screen is known to use the four pictures.
+- Camera only: the timing cost, focus points and the histogram over the band.
+
+## Testing
+
+- Tests: `border-band-*` (live view and editor page) and `border-swatch-*` / `no-swatch-on-other-rows` in
+  `tools/test/emu_test.py`.
+- Screenshots: `tools/emulator/shoot.py`, see the build-run-test skill. Keep camera screenshots out of the repo.
+- Probe verbs in `tools/emulator/session_ed1.mjs`: `px:`, `expect:pxy:`, `bank:`, `draw:`, `count:` / `tally:`,
+  `mem:`, `poke:`.
