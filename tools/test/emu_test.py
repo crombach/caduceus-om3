@@ -1109,6 +1109,12 @@ TESTS = {
     'border-preview-on-at-3-off-at-0': [
         Boot(f's1 wait wait {BORDER_LINE_OFF} {BORDER_TO_3} {BORDER_LINE_ON} {BORDER_TO_0} {BORDER_LINE_OFF} poweroff'),
     ],
+    # #127: after a power-off and the first half-press the band stays on: it once sat in one of layer 0's two
+    # alternating buffers and blinked (camera 2026-12-08).
+    'border-band-steady-after-power-on': [
+        Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} s1 wait wait poweroff'),
+        Boot(f'wait wait s1 wait wait' + f' wait expect:pxy:200,12,250,255 {BAND_WHITE}' * 8 + ' poweroff'),
+    ],
     # border preview: after a power-off the line waits for the first half-press (the start-up rule), then shows.
     'border-preview-waits-for-the-first-half-press': [
         Boot(f's1 wait wait {BORDER_TO_3} {BORDER_LINE_ON} s1 wait wait poweroff'),

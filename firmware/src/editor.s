@@ -23515,39 +23515,18 @@ bl_band:
  bge 9f                           /* the left side line only: once per cycle */
  mov a0,(bb_a0)                   /* the stock call's record */
  mov a1,(bb_a1)                   /* the stock call's w */
- mov BANDTAB,a0
- mov (d2,a0),a0                   /* layer 0's live record: d2 = 4 * front/back (stock 0x610f66c3) */
- mov a0,(bb_rec)
  clr d0
  mov d0,(bb_l)                    /* GUI layer 0: above the image and bars, below every GUI draw */
  add -4,sp                        /* our (0,sp) is the saved a3: calls writes its return word at (0,sp) */
- mov (bb_h),d2
- mov (bb_b),a1
- mov (bb_x0),d0
- mov (bb_y0),d1
- calls bz_fill
- mov (bb_h),d2
- mov (bb_b),a1
- mov (bb_x1m),d0
- mov (bb_y0),d1
- calls bz_fill
- mov (bb_b),d2
- mov (bb_w),a1
- mov (bb_x0),d0
- mov (bb_y0),d1
- calls bz_fill
- mov (bb_b),d2
- mov (bb_w),a1
- mov (bb_x0),d0
- mov (bb_y1m),d1
- calls bz_fill
- mov (bb_c),d0
- cmp BLC_B,d0
- bne 8f
- calls bz_ring                    /* the gray outer line of a black band, against black bars and dark scenes */
- mov BLC_B,d0
- mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
- 8:
+ mov BANDTAB,a0
+ mov (a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4
+ mov BANDTAB,a0
+ mov (4,a0),a0
+ mov a0,(bb_rec)
+ calls bz_lv4                     /* both layer-0 buffers: after a power-on this may run once, and the screen
+                                     * alternates the two (the band blinked on, off, on) */
  add 4,sp
  mov (bb_a0),a0
  mov (bb_a1),a1
@@ -23621,6 +23600,39 @@ bz_nol:
  jmp bl_brep
 
 .section .ext15,"ax"
+/* bz_lv4 <- calls from bl_band: the band's 4 rects into bb_rec, and a black band's gray outer line. */
+bz_lv4:
+ add -4,sp
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_h),d2
+ mov (bb_b),a1
+ mov (bb_x1m),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ calls bz_fill
+ mov (bb_b),d2
+ mov (bb_w),a1
+ mov (bb_x0),d0
+ mov (bb_y1m),d1
+ calls bz_fill
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 8f
+ calls bz_ring                    /* the gray outer line of a black band, against black bars and dark scenes */
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
+8:
+ add 4,sp
+ rets
+
 /* bz_ring <- calls from bl_band and bz_both for a black band: a 2 px gray line on its outer edge, the picture
  * rect, through bb_fn with bb_c set to BLC_G. Entered by calls at a caller's (0,sp) below its saved a3: it keeps
  * those 4 bytes, so its fills' return words land below. */
