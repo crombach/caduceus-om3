@@ -8,7 +8,7 @@ The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its i
 
 **Status:** camera-tested 2026-12-08 (second round): band at profile open and on row moves, no border on the menu,
 no flash on steps or past ±5, black stays black, solid swatches. Camera-tested 2026-12-08 (third round): black 33 and
-white 6 both solid. Emulator only, camera test pending: no thin line at the band's inner edge. Known gap: on the editor page the band's drawing is still visible on a step. `model.py` and `emu_check.py` here check the photo
+white 6 both solid. Camera-tested 2026-12-08 (fourth round): no thin line at the band's inner edge. Open: in om-emu, after a power-off and the first half-press (`border-preview-waits-for-the-first-half-press`, boot 2), the band blinks: drawn and gone on alternate samples. Before `bz_nol` the thin line hid this from that test. The camera has not shown it so far. Known gap: on the editor page the band's drawing is still visible on a step. `model.py` and `emu_check.py` here check the photo
 border itself (`bd_run`), not this preview.
 
 ## How it works
