@@ -563,19 +563,20 @@ BORDER_TO_0 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=00 menu wait w
 BORDER_TO_M3 = f'{OPEN_BORDER}' + ' left wait' * 3 + ' expect:p:82=fd menu wait wait s1 wait wait'   # black -3
 BORDER_FROM_M3 = f'{OPEN_BORDER}' + ' right wait' * 3 + ' expect:p:82=00 menu wait wait s1 wait wait'
 # #127 band on om-emu's flat Y 11 live view (rear screen, 4:3: the picture x 50..850, the band inside it).
-BAND_WHITE = 'expect:pxy:60,300,200,255'
-BAND_BLACK = 'expect:pxy:60,300,30,42'                           # index 30, Y 36: om-emu's Y 11 view cannot tell see-through
-BAND_OUTLINE = 'expect:pxy:51,300,100,160 expect:pxy:60,300,30,42'
-BAND_NO_INNER = 'expect:pxy:74,300,30,42 expect:pxy:300,24,30,42'  # just inside the shipped line (x 76, y 26)
+# The white is see-through light gray (Y 129 here). om-emu draws the black opaque: its Y 11 view cannot tell see-through.
+BAND_WHITE = 'expect:pxy:60,300,120,140'
+BAND_BLACK = 'expect:pxy:60,300,0,5'
+BAND_NO_OUTLINE = 'expect:pxy:51,300,0,5 expect:pxy:60,300,0,5'
+BAND_NO_INNER = 'expect:pxy:74,300,0,5 expect:pxy:300,24,0,5'      # just inside the shipped line (x 76, y 26)
 BAND_OFF = 'expect:pxsame:60,300,300,300'
 BAND_OFF_VIDEO = 'expect:pxsame:10,250,40,250'
 BAND_GLYPHS = 'px:522,579,145,576 expect:pxy:522,579,200,230 expect:pxy:145,576,0,5'
 # On the page the right band is in view: Border 3 covers x 824..849, 4 x 816..849 (y 300).
-PAGE_BAND_3 = 'expect:pxy:835,300,200,255'
-PAGE_BAND_4 = 'expect:pxy:820,300,200,255'
-PAGE_BAND_TOP = 'expect:pxy:835,60,200,255'
+PAGE_BAND_3 = 'expect:pxy:835,300,120,140'
+PAGE_BAND_4 = 'expect:pxy:820,300,120,140'
+PAGE_BAND_TOP = 'expect:pxy:835,60,120,140'
 PAGE_NOT_4 = 'expect:pxsame:820,300,300,300'
-PAGE_BLACK_3 = 'expect:pxy:835,300,30,42 expect:pxy:848,300,100,160 expect:pxy:825,300,30,42'
+PAGE_BLACK_3 = 'expect:pxy:835,300,0,5 expect:pxy:848,300,0,5 expect:pxy:825,300,0,5'
 PAGE_OFF = 'expect:pxsame:835,300,300,300'
 # The slider's end pictures (y 554..583) are the Border icon: a black frame in a gray ring at '-' (x 58), a white
 # frame at '+' (x 810), gray sky inside. Shading's own '-' box has a white center and its '+' box a gray one.
@@ -1054,10 +1055,10 @@ TESTS = {
     'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL)],
     'tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_1_MEDIUM])],
-    # #127 band: Border +3 paints the picture's outer 26 px white on the shooting screen, -3 black with a gray outer edge.
+    # #127 band: Border +3 paints the picture's outer 26 px see-through white on the shooting screen, -3 black.
     'border-band-white-at-plus': [Boot(f's1 wait wait {BAND_OFF} {BORDER_TO_3} {BAND_WHITE} poweroff')],
     'border-band-black-at-minus': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} poweroff')],
-    'border-band-black-outline': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_OUTLINE} poweroff')],
+    'border-band-black-no-outline': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_NO_OUTLINE} poweroff')],
     'border-band-black-no-inner-line': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_NO_INNER} poweroff')],
     'border-band-off-at-0': [Boot(f's1 wait wait {BORDER_TO_3} {BAND_WHITE} {BORDER_TO_0} {BAND_OFF} poweroff')],
     'border-band-waits-for-the-first-half-press': [
