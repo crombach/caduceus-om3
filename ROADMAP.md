@@ -21,7 +21,7 @@ Feature parity with Caduceus for the E-P7: [docs/PARITY.md](docs/PARITY.md).
 | **Split toning** | Shadows and Highlights wheels in half steps, plus a Tone Balance row. | **Done (v0.28)** |
 | **Blacks / Whites grid** | One grid row, −7 to +7 each. | **Done (v0.28)** |
 | **White balance per film** | Each film remembers its own WB. | **Done (v0.28)** |
-| **See the whole border, not just its edge** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)) | The border band itself previewed in live view and on the COLOR / FILM screens, white or black like the Border setting, plus a white and a black marker on the Border slider's ends. | In progress (2026-12-08, `feature/border-127`): live view, COLOR / FILM pages and slider swatches built, emulator only. Awaiting the owner's camera test. |
+| **See the whole border, not just its edge** ([#127](https://github.com/androidfanman/caduceus-om3/issues/127)) | The border band itself previewed in live view and on the COLOR / FILM screens, white or black like the Border setting, plus a white and a black marker on the Border slider's ends. | In progress (2026-12-08, `feature/border-127`): camera-tested through five rounds. Open gap: on the editor page the band's drawing is still visible on a step. |
 | **One control panel for all Caduceus cameras** ([#71](https://github.com/androidfanman/caduceus-om3/issues/71)) | One shared panel with each camera as a profile, proposed by cakelesscoder (Caduceus for the E-P7). | In progress |
 
 ## Bugs being looked at

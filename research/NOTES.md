@@ -9806,6 +9806,6 @@ Still not checked on the camera: a photo on a film with a shift (live view shows
   outlined"; the WB menu's stars on a film with a shift are cosmetic.
 
 
-## Border band preview (2026-12-08; issue #127; emulator only)
+## Border band preview (2026-12-08; issue #127; camera-tested, see research/border/README.md)
 How it works, the OSD plane order, GPI ports, call-frame rules for hooks and the shapes that failed:
 `research/border/README.md`. The `cmds:` engine-ring decoder is om-emu's `emu/src/dev/engine.mjs cmdFill`.
