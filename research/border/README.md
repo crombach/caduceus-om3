@@ -8,7 +8,7 @@ The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its i
 
 **Status:** camera-tested 2026-12-08 (second round): band at profile open and on row moves, no border on the menu,
 no flash on steps or past ±5, black stays black, solid swatches. Camera-tested 2026-12-08 (third round): black 33 and
-white 6 both solid. Known gap: on the editor page the band's drawing is still visible on a step. `model.py` and `emu_check.py` here check the photo
+white 6 both solid. Emulator only, camera test pending: no thin line at the band's inner edge. Known gap: on the editor page the band's drawing is still visible on a step. `model.py` and `emu_check.py` here check the photo
 border itself (`bd_run`), not this preview.
 
 ## How it works
@@ -16,6 +16,7 @@ border itself (`bd_run`), not this preview.
 | Where | Mechanism | Code (`firmware/src/editor.s`) |
 |---|---|---|
 | Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the rect helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
+| Thin line | The shipped frame line (layer 1, index 125) still draws, since `bl_band` triggers on it. While the band shows, `bz_nol` sets the index of every line rect within 2 px of the band's inner edge to 127, clear in layer 1 (the owner, 2026-12-08). The thirds grid keeps its lines. | `bz_nol` |
 | Black band | `bz_ring` adds a 2 px gray line on the band's outer edge, so the band shows on black bars and dark scenes (no inner line: the owner, 2026-12-08). `bl_band` sets the color back to black after it: no rebuild runs between two cycles on the camera, which made the band blink. | `bz_ring` |
 | Editor pages, Border slider | The slider dot site `0x611d10fb` (`.hook_dot`) runs when a slider opens and on every value step. `bz_dot` calls `bz_page` with the slider's value. | `bz_dot`, `bz_page` |
 | Editor pages, any row | `bz_prof` reads the profile's Border (slot +50) and calls `bz_page`. It runs from `bz_dot` on every other slider, from `gr_end` (end of the Picture Mode update, once per row move), and from `bz_tr` at page open. | `bz_prof`, `gr_end`, `bz_tr` |

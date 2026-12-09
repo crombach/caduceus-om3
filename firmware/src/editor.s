@@ -23211,8 +23211,8 @@ bl_gv:
  * om-emu). The loop goes on as stock; at its end a value of ours (BL_V | L << 4 | v) gets: v's lines when v is thirds
  * (1) or golden (6), then the frame B inside the picture (the thirds record's V[0] y0..y1 and H[0] x0..x1),
  * B = max(1, min(w, h) 983 L >> 16) as bd_run, in the first empty slots, and (#127) jmp bl_binit: the band's rects,
- * colour and bb_on, so bl_band can fill the band through the grid helper's RECT call (not here); the lines stay, so
- * the band's inner edge keeps the thin line the owner asked for on 2026-11-17.
+ * colour and bb_on, so bl_band can fill the band through the grid helper's RECT call (not here); the lines stay: bl_band
+ * triggers on the left one, and bz_nol paints all four clear while the band shows.
  * Returns through the stack (mul uses mdr). */
 bl_tail:
  inc d3
@@ -23552,6 +23552,11 @@ bl_band:
  mov (bb_a0),a0
  mov (bb_a1),a1
 9:
+ mov (24,sp),d0
+ cmp 125,d0
+ bne bl_brep
+ jmp bz_nol
+bl_brep:
  movhu (32,sp),d1
  mov a2,d0
  exth d0
@@ -23572,6 +23577,48 @@ bz_fill:
  call bl_rect,[d2,d3,a2,a3],92
  add 16,sp
  rets
+
+.section .ext15,"ax"
+/* bz_nol <- jmp from bl_band on a line rect (index 125), back to bl_brep. While the band shows, a rect lying wholly
+ * within 2 px of the band's inner edge is the shipped frame line: its index becomes 127, clear in layer 1 (the
+ * owner 2026-12-08: no thin line on the band). The thirds grid crosses the picture, so it keeps 125.
+ * d0..d3 are free here: bl_brep sets d0 / d1 and the ret restores d2 / d3. */
+bz_nol:
+ mov (bb_on),d0
+ cmp 0,d0
+ beq 8f
+ mov (bb_b),d1
+ mov a2,d2
+ exth d2                          /* x */
+ mov (bb_x0),d0
+ add d1,d0
+ add 2,d0
+ mov d2,d3
+ add a1,d3                        /* x + w */
+ cmp d0,d3
+ ble 7f                           /* the left line */
+ mov (bb_x1m),d0
+ add -2,d0
+ cmp d0,d2
+ bge 7f                           /* the right line */
+ movhu (32,sp),d2                 /* y */
+ mov (bb_y0),d0
+ add d1,d0
+ add 2,d0
+ mov (20,sp),d3
+ add d2,d3                        /* y + h */
+ cmp d0,d3
+ ble 7f                           /* the top line */
+ mov (bb_y1m),d0
+ add -2,d0
+ cmp d0,d2
+ bge 7f                           /* the bottom line */
+ bra 8f
+7:
+ mov BLC_CLR,d0
+ mov d0,(24,sp)
+8:
+ jmp bl_brep
 
 .section .ext15,"ax"
 /* bz_ring <- calls from bl_band and bz_both for a black band: a 2 px gray line on its outer edge, the picture

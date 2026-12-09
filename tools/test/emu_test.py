@@ -568,6 +568,7 @@ BAND_BLACK = 'expect:pxy:60,300,0,5'
 BAND_OUTLINE = 'expect:pxy:51,300,100,160 expect:pxy:60,300,0,5'
 BAND_NO_INNER = 'expect:pxy:74,300,0,5 expect:pxy:300,24,0,5'  # just inside the shipped line (x 76, y 26)
 BAND_OFF = 'expect:pxsame:60,300,300,300'
+BAND_NO_THIN_LINE = 'expect:pxy:75,300,250,255 expect:pxy:76,300,0,15 expect:pxy:300,25,250,255 expect:pxy:300,26,0,15'
 BAND_OFF_VIDEO = 'expect:pxsame:10,250,40,250'
 BAND_GLYPHS = 'px:522,579,145,576 expect:pxy:522,579,200,230 expect:pxy:145,576,0,5'
 # On the page the right band is in view: Border 3 covers x 824..849, 4 x 816..849 (y 300).
@@ -1056,6 +1057,10 @@ TESTS = {
     'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_1_MEDIUM])],
     # #127 band: Border +3 paints the picture's outer 26 px white on the shooting screen, -3 black with a gray outer edge.
     'border-band-white-at-plus': [Boot(f's1 wait wait {BAND_OFF} {BORDER_TO_3} {BAND_WHITE} poweroff')],
+    # The shipped frame line (layer 1, index 125) at the band's inner edge is painted clear while the band shows.
+    'border-band-hides-the-thin-line': [Boot(f's1 wait wait {BORDER_TO_3} {BAND_NO_THIN_LINE} poweroff')],
+    'border-band-keeps-the-thirds-grid': [
+        Boot(f's1 wait wait {BORDER_TO_3} {GRID_THIRDS} expect:pxy:315,300,20,32 expect:pxy:450,198,20,32 {BAND_NO_THIN_LINE} poweroff')],
     'border-band-black-at-minus': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_BLACK} poweroff')],
     'border-band-black-outline': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_OUTLINE} poweroff')],
     'border-band-black-no-inner-line': [Boot(f's1 wait wait {BORDER_TO_M3} {BAND_NO_INNER} poweroff')],
