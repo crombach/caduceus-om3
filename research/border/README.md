@@ -7,8 +7,8 @@ The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its i
 - as a black / white swatch at the Border slider's two ends
 
 **Status:** camera-tested 2026-12-08 (second round): band at profile open and on row moves, no border on the menu,
-no flash on steps or past ±5, black stays black, solid swatches. Emulator only, camera test pending: black as index
-33, no inner line, strip-only redraw on the editor page. `model.py` and `emu_check.py` here check the photo
+no flash on steps or past ±5, black stays black, solid swatches. Camera-tested 2026-12-08 (third round): black 33 and
+white 6 both solid. Known gap: on the editor page the band's drawing is still visible on a step. `model.py` and `emu_check.py` here check the photo
 border itself (`bd_run`), not this preview.
 
 ## How it works
