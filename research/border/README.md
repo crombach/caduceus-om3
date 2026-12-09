@@ -6,8 +6,9 @@ The Border row (+1..+5 white, -1..-5 black) shows the whole band, not only its i
 - on the COLOR 1-4 / FILM 1-20 editor pages
 - as a black / white swatch at the Border slider's two ends
 
-**Status:** first camera test 2026-12-08: the band, swatches and editor-page band work. The fixes for its four
-reports below are emulator only, camera re-test pending. `model.py` and `emu_check.py` here check the photo
+**Status:** camera-tested 2026-12-08 (second round): band at profile open and on row moves, no border on the menu,
+no flash on steps or past ±5, black stays black, solid swatches. Emulator only, camera test pending: black as index
+30 (solid), no inner line, strip-only redraw on the editor page. `model.py` and `emu_check.py` here check the photo
 border itself (`bd_run`), not this preview.
 
 ## How it works
@@ -15,16 +16,18 @@ border itself (`bd_run`), not this preview.
 | Where | Mechanism | Code (`firmware/src/editor.s`) |
 |---|---|---|
 | Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the rect helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
-| Black band | `bz_ring` adds a 2 px gray line on both band edges, so the band shows on black bars and dark scenes. `bl_band` sets the color back to black after it: no rebuild runs between two cycles on the camera, which made the band blink. | `bz_ring`, `bz_rr` |
+| Black band | `bz_ring` adds a 2 px gray line on the band's outer edge, so the band shows on black bars and dark scenes (no inner line: the owner, 2026-12-08). `bl_band` sets the color back to black after it: no rebuild runs between two cycles on the camera, which made the band blink. | `bz_ring` |
 | Editor pages, Border slider | The slider dot site `0x611d10fb` (`.hook_dot`) runs when a slider opens and on every value step. `bz_dot` calls `bz_page` with the slider's value. | `bz_dot`, `bz_page` |
 | Editor pages, any row | `bz_prof` reads the profile's Border (slot +50) and calls `bz_page`. It runs from `bz_dot` on every other slider, from `gr_end` (end of the Picture Mode update, once per row move), and from `bz_tr` at page open. | `bz_prof`, `gr_end`, `bz_tr` |
 | Page open | Stock's last draw at page open is a full-width clear of layer 0 through the rect helper `0x610f6649`. The clear is queued and runs later, so a CPU fill after it is lost. On GUI state `0x0418` (Picture Mode), `bl_band` puts `bz_tr` in the helper's return word. `bz_tr` draws the band through the RECT port, queued after the clear, then returns to the helper's caller. | `bl_band`, `bz_tr` |
-| `bz_page` | Draws with CPU fills into both layer-0 buffers and changes only what differs: the new band first, then a clear of the strip the old one covered. Nothing happens when the band is unchanged, such as at a press past ±5. A pixel of the last band, checked in both buffers, tells whether stock cleared layer 0. | `bz_page`, `bz_both`, `bz_cpu` |
+| `bz_page` | Draws with CPU fills into both layer-0 buffers and changes only what differs: a wider band of the same color draws only its new inner strip, a narrower one only clears the strip it left, a new color draws the whole band. Nothing happens when the band is unchanged, such as at a press past ±5. A pixel of the last band, checked in both buffers, tells whether stock cleared layer 0. | `bz_page`, `bz_both`, `bz_cpu` |
 | Swatches | `bz_dot` gives the Border row Shading's icon layout (page+150 = 2, parts +21..+26). `bz_ic`, called from `ic_get`, swaps Shading's end pictures (2975, 16249, 3494, 16250) for ours while the Border row is open. The hill uses opaque index 12: index 58 is semi-transparent and let the band show through. | `bz_dot`, `bz_ic`, `firmware/mkicons.py band_swatch` |
 
 - Band width: B = max(1, S·983·L >> 16), S the picture's short side. At B >= `BANDMAX` (48) nothing draws. Border 5 on 4:3 is 43 px.
 - GUI layer 0: records `load32[0x62b8f704 + 0 / 4]` (front / back), buffer at +0, stride (u16) at +8.
-- Layer 0 palette `0x62b784bd` (pid 62, 4 B per entry, alpha in the 4th byte): white 6, black 33, gray 4, clear 127.
+- Layer 0 palette `0x62b784bd` (pid 62, 4 B per entry, alpha in the 4th byte): white 6, gray 4, clear 127. The band's
+  black is 30 (`1f2533`): 33 (`000000`, same alpha as white) shows through on the camera. om-emu's live view and
+  editor page are Y 11, so a see-through black passes there: only the camera tells.
 - Code space: live-view band in `.ext13` (128 B left), everything later in `.ext15`.
 - GUI state: two bytes at the pointer `0x603713a4`, `{4, 0x18}` on the Picture Mode screen (as `fl_pm`).
 

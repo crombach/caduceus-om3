@@ -23113,12 +23113,11 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
    delta when it is a script symbol (as crop.s's `jmp cr_za1_back` is). Its args: d0 x, d1 y, a0 record,
    a1 w, (4,sp) h, (8,sp) the palette index, (12,sp) the GUI layer. */
  .set BANDMAX, 48                 /* no band at 48 px or more: Border 5 on 4:3 is 43 px, so every Border shows (#127 step 3) */
- .set BLC_W, 6                    /* #127: the band's colours, indices in the frame line's own plane palette
-                                     * (0x62b784bd, read 2026-12-07): 6 = 1fffffff opaque white ... */
- .set BLC_B, 33                   /* ... and 33 = 1f000000 opaque black (both <= 255, the engine's own colour limit) */
- .set BLC_G, 4                    /* #127 step 1: and 4 = 1f828282 mid gray, the black band's outline (the palette at
-                                      * mem:62b784bd read 2026-12-07: its own gray, composes to Y 130, clear of the
-                                      * view's Y 11 and the black band's Y 0) */
+ .set BLC_W, 6                    /* #127: the band's colours, indices in layer 0's palette (0x62b784bd): 6 =
+                                     * 1fffffff white ... */
+ .set BLC_B, 30                   /* ... 30 = 1f2533 dark blue-gray, the darkest one not 000000: 33 (000000) shows through on the
+                                     * camera (the owner 2026-12-08) */
+ .set BLC_G, 4                    /* ... and 4 = 1f828282 gray, the black band's outer line */
 .section .ext12,"ax"
 bl_gv:
  mov d0,(4,sp)
@@ -23546,7 +23545,7 @@ bl_band:
  mov (bb_c),d0
  cmp BLC_B,d0
  bne 8f
- calls bz_ring                    /* #127 step 1: the gray outline around a black band (a white one stays 4 calls) */
+ calls bz_ring                    /* the gray outer line of a black band, against black bars and dark scenes */
  mov BLC_B,d0
  mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
  8:
@@ -23575,76 +23574,41 @@ bz_fill:
  add 16,sp
  rets
 
-/* bz_ring <- calls from bl_band and bz_both when bb_c is BLC_B (#127 step 1, the owner 2026-12-07: "a black band
- * disappears against the black bars and dark scenes"): 2 px gray lines on the band's outer edge and on its inner edge,
- * eight thin fills through bb_fn with bb_c set to BLC_G. The inner one runs just inside the shipped line, which is
- * too dark to see on black. All of it sits inside the picture rect, never on the letterbox bars (the owner's stacking
- * rule). A black band costs 12 RECT calls, a white one 4. Entered by calls at bl_band's (0,sp) below its saved a3:
- * bz_ring guards those 4 bytes the way bl_band does, so bz_fill's return word lands below its own. */
 .section .ext15,"ax"
+/* bz_ring <- calls from bl_band and bz_both for a black band: a 2 px gray line on its outer edge, the picture
+ * rect, through bb_fn with bb_c set to BLC_G. Entered by calls at a caller's (0,sp) below its saved a3: it keeps
+ * those 4 bytes, so its fills' return words land below. */
 bz_ring:
- add -4,sp                        /* our (0,sp) holds the return of the calls we make */
- mov BLC_G,d0
- mov d0,(bb_c)                    /* gray for the outline (bl_binit gives bb_c back on every rebuild) */
- mov (bb_x0),d0
- mov d0,(br_x)
- mov (bb_y0),d0
- mov d0,(br_y)
- mov (bb_w),d0
- mov d0,(br_w)
- mov (bb_h),d0
- mov d0,(br_h)
- calls bz_rr                      /* the outer edge */
- mov (bb_rbp),a0
- mov (a0),d1
- add -2,d1                        /* B - 2: the inner line's offset from the outer edge */
- mov (bb_x0),d0
- add d1,d0
- mov d0,(br_x)
- mov (bb_y0),d0
- add d1,d0
- mov d0,(br_y)
- add d1,d1
- mov (bb_w),d0
- sub d1,d0
- mov d0,(br_w)
- mov (bb_h),d0
- sub d1,d0
- mov d0,(br_h)
- calls bz_rr                      /* the inner edge */
- add 4,sp
- rets
-
-/* bz_rr <- calls: a 2 px frame on the rect br_x, br_y, br_w, br_h, through bb_fn. */
-bz_rr:
  add -4,sp
- mov (br_x),d0
- mov (br_y),d1
+ mov BLC_G,d0
+ mov d0,(bb_c)
+ mov (bb_x0),d0
+ mov (bb_y0),d1
  mov 2,a1
- mov (br_h),d2
+ mov (bb_h),d2
  mov (bb_fn),a0
  calls (a0)                       /* left */
- mov (br_x),d0
- mov (br_w),d1
+ mov (bb_x0),d0
+ mov (bb_w),d1
  add d1,d0
  add -2,d0
- mov (br_y),d1
+ mov (bb_y0),d1
  mov 2,a1
- mov (br_h),d2
+ mov (bb_h),d2
  mov (bb_fn),a0
  calls (a0)                       /* right */
- mov (br_x),d0
- mov (br_y),d1
- mov (br_w),a1
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_w),a1
  mov 2,d2
  mov (bb_fn),a0
  calls (a0)                       /* top */
- mov (br_x),d0
- mov (br_y),d1
- mov (br_h),d2
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
  add d2,d1
  add -2,d1
- mov (br_w),a1
+ mov (bb_w),a1
  mov 2,d2
  mov (bb_fn),a0
  calls (a0)                       /* bottom */
@@ -23798,8 +23762,9 @@ bz_prof:
  ret [d2,d3,a2,a3],16
 
 /* bz_page <- call, a2 = the Border -5..5. Draws the band into both layer-0 records (the page may swap them), and
- * changes only what differs from the band it drew last: the new band first, then a clear of the strip it no longer
- * covers, so no frame shows the page without a band. Stock's own layer-0 clear (navigation) is seen by a pixel of
+ * changes only what differs from the band it drew last: a wider band of the same colour draws only its new inner
+ * strip, a narrower one only clears the strip it no longer covers, a new colour draws the whole band before that clear.
+ * No frame shows the page without a band. Stock's own layer-0 clear (navigation) is seen by a pixel of
  * the last band no longer holding its colour. The rect is the last live-view picture rect (bl_binit), used only
  * while Image Aspect is still the one it was taken at: no band on a page before a live-view band at this aspect.
  * bb_c is the live-view band's colour: kept and put back. */
@@ -23814,8 +23779,6 @@ bz_page:
  mov bz_fill,d0
 1:
  mov d0,(bb_fn)
- mov bp_bw,d0
- mov d0,(bb_rbp)
  mov a2,d0                        /* the new band: B in bp_nb (0 none), colour in bp_nc */
  cmp 0,d0
  beq 7f
@@ -23908,9 +23871,33 @@ bz_page:
  mov (bp_nb),d0
  cmp 0,d0
  beq 13f
- mov d0,(bp_bw)
  mov (bp_nc),d1
  mov d1,(bb_c)
+ mov (bp_b),d1
+ cmp 0,d1
+ beq 15f
+ mov (bp_lc),d2
+ mov (bp_nc),a1
+ cmp a1,d2
+ bne 15f                          /* a new colour: the whole band */
+ cmp d1,d0
+ ble 13f                          /* narrower, same colour: only the clear below */
+ sub d1,d0                        /* wider, same colour: only the strip from the old B to the new */
+ mov (bq_x),d2
+ add d1,d2
+ mov d2,(bq_x)
+ mov (bq_y),d2
+ add d1,d2
+ mov d2,(bq_y)
+ add d1,d1
+ mov (bq_w),d2
+ sub d1,d2
+ mov d2,(bq_w)
+ mov (bq_h),d2
+ sub d1,d2
+ mov d2,(bq_h)
+15:
+ mov d0,(bp_bw)
  calls bz_both                    /* the new band over the old */
 13:
  mov (bp_nb),d0
@@ -23945,12 +23932,10 @@ bz_page:
  mov d0,(bb_c)
  mov bz_fill,d0
  mov d0,(bb_fn)
- mov bb_b,d0
- mov d0,(bb_rbp)
  add 4,sp
  ret [d2,d3,a2,a3],16
 
-/* bz_both <- calls: the band (B in bp_bw, colour in bb_c, the outline too for black) into both layer-0 records.
+/* bz_both <- calls: the band (B in bp_bw, colour in bb_c) into both layer-0 records.
  * bz_fill keeps d3. */
 bz_both:
  add -4,sp
@@ -23961,14 +23946,16 @@ bz_both:
  mov a0,(bb_rec)
  clr d0
  mov d0,(bb_l)
- mov (bb_c),d0
- mov d0,(bp_cc)
  calls bz_four
- mov (bp_cc),d0
+ mov (bb_c),d0
  cmp BLC_B,d0
  bne 2f
+ mov (bq_w),d0
+ mov (bb_w),d1
+ cmp d1,d0
+ bne 2f                           /* only with the band's outer edge: a strip inside leaves the line as it is */
  calls bz_ring
- mov (bp_cc),d0
+ mov BLC_B,d0
  mov d0,(bb_c)                    /* bz_ring left it gray */
 2:
  add 4,d3
@@ -24078,18 +24065,8 @@ bz_cpu:
  rets
 
 .balign 4
-bb_fn:                            /* the fill bz_ring and bz_four call: bz_fill, or bz_cpu while bz_page draws */
+bb_fn:                            /* the fill bz_four calls: bz_fill, or bz_cpu while bz_page draws */
  .long bz_fill
-bb_rbp:                           /* -> B for bz_ring: bb_b, or bp_bw while bz_page draws */
- .long bb_b
-br_x:                             /* bz_rr's rect */
- .space 4
-br_y:
- .space 4
-br_w:
- .space 4
-br_h:
- .space 4
 bc_d3:
  .space 4
 bc_a2:
@@ -24125,8 +24102,6 @@ bp_b:                             /* B of the band this page drew last, 0 none *
 bp_bw:                            /* B for bz_four */
  .space 4
 bp_sc:
- .space 4
-bp_cc:
  .space 4
 bp_d0:
  .space 4
