@@ -23113,9 +23113,10 @@ wl_blk:                           /* the heap copy of wl_tab (fl_mk), 0 = none *
    delta when it is a script symbol (as crop.s's `jmp cr_za1_back` is). Its args: d0 x, d1 y, a0 record,
    a1 w, (4,sp) h, (8,sp) the palette index, (12,sp) the GUI layer. */
  .set BANDMAX, 48                 /* no band at 48 px or more: Border 5 on 4:3 is 43 px, so every Border shows (#127 step 3) */
- .set BLC_W, 34                   /* #127: the band's colours, indices in layer 0's palette (0x62b784bd), both
-                                     * see-through on the camera (the owner 2026-12-08): 34 = aaaaaa at alpha 17 ... */
- .set BLC_B, 33                   /* ... and 33 = 000000 (alpha 1f, yet see-through on the camera) */
+ .set BLC_W, 6                    /* #127: the band's colours, indices in layer 0's palette (0x62b784bd): 6 =
+                                     * 1fffffff white ... */
+ .set BLC_B, 33                   /* ... 33 = 1f000000 opaque black (camera probe 2026-12-08: solid, as 6) */
+ .set BLC_G, 4                    /* ... and 4 = 1f828282 gray, the black band's outer line */
 .section .ext12,"ax"
 bl_gv:
  mov d0,(4,sp)
@@ -23540,6 +23541,13 @@ bl_band:
  mov (bb_x0),d0
  mov (bb_y1m),d1
  calls bz_fill
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 8f
+ calls bz_ring                    /* the gray outer line of a black band, against black bars and dark scenes */
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring leaves gray: the next cycle may draw with no bl_binit between */
+ 8:
  add 4,sp
  mov (bb_a0),a0
  mov (bb_a1),a1
@@ -23566,6 +23574,46 @@ bz_fill:
  rets
 
 .section .ext15,"ax"
+/* bz_ring <- calls from bl_band and bz_both for a black band: a 2 px gray line on its outer edge, the picture
+ * rect, through bb_fn with bb_c set to BLC_G. Entered by calls at a caller's (0,sp) below its saved a3: it keeps
+ * those 4 bytes, so its fills' return words land below. */
+bz_ring:
+ add -4,sp
+ mov BLC_G,d0
+ mov d0,(bb_c)
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov 2,a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* left */
+ mov (bb_x0),d0
+ mov (bb_w),d1
+ add d1,d0
+ add -2,d0
+ mov (bb_y0),d1
+ mov 2,a1
+ mov (bb_h),d2
+ mov (bb_fn),a0
+ calls (a0)                       /* right */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* top */
+ mov (bb_x0),d0
+ mov (bb_y0),d1
+ mov (bb_h),d2
+ add d2,d1
+ add -2,d1
+ mov (bb_w),a1
+ mov 2,d2
+ mov (bb_fn),a0
+ calls (a0)                       /* bottom */
+ add 4,sp
+ rets
+
 /* bz_dot <- jmp from 0x611d10fb (the slider dot, sl_dot's site; the stock frame, d0 = the row's item, a2 = its value).
  * The COLOR / FILM pages run no live-view draw site, and their navigation clears layer 0, but this site runs once at
  * page open and once per value step. On the Border row it calls bz_page, then goes on to sl_dot with every register
@@ -23772,6 +23820,10 @@ bz_page:
  cmp 0,d0
  beq 10f
  mov (bp_lc),d3
+ cmp BLC_B,d3
+ bne 11f
+ mov BLC_G,d3                     /* a black band's edge is its gray line */
+11:
  mov BANDTAB,a1
 13:
  mov (a1),a0
@@ -23894,6 +23946,17 @@ bz_both:
  clr d0
  mov d0,(bb_l)
  calls bz_four
+ mov (bb_c),d0
+ cmp BLC_B,d0
+ bne 2f
+ mov (bq_w),d0
+ mov (bb_w),d1
+ cmp d1,d0
+ bne 2f                           /* only with the band's outer edge: a strip inside leaves the line as it is */
+ calls bz_ring
+ mov BLC_B,d0
+ mov d0,(bb_c)                    /* bz_ring left it gray */
+2:
  add 4,d3
  cmp 8,d3
  bcs 1b
