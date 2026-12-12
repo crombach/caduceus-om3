@@ -23,6 +23,14 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    and the guide names the page. At strength 0 the row reads Off. Unknown: whether INFO reaches our code on a slider
    row (Split toning gets it through `cv_inf` on the wheel's screen). An emulator probe answers that first. If it
    does not, the row needs its own screen.
+   Probe (emulator, 2026-12-12, build of d3137ac): INFO on the Halation and on the Film Grain row reaches `cv_inf`
+   (the stock hook 0x611c29c2), once a press, so the rows can take INFO. The camera builds the row list from `pm_list`
+   once, when Picture Mode opens (`pm_color` hit on the OK only, not on up / down / INFO / dials): its copy is a
+   malloc'd u16 array at (column + 100), count at column + 92. Two ways to show the second page:
+   A. INFO swaps the row's entry in that array (HL_IT <-> RZ_IT, GS_IT <-> SZ_IT) and redraws the row: both
+      camera-tested screens stay as they are. Unknown: how to make the camera redraw the row in place.
+   B. The slider row gets a second mode: its value read, write, ends and labels (editor.s classes 12 / 15) go to the
+      radius or size on that page. More code, in four of the column's switches.
 3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
    rows already draw our pages on the camera's H&S screen (`curve5.inc`, `rgbcurves.inc`). Unknown: whether the
    camera's own row name (item 5398) can be replaced. Check that first.
