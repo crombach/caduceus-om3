@@ -50,7 +50,7 @@ cv_any:
 
 /* cv_prm: `call cv_prm,[d2,d3,a2,a3],64`, a0 = a channel's 6 values (s8; its points are values 0, 2, 3, 4, 5), a1 =
  * its 16-word block: Y[5] (offset x CV_STEP), A[4] (+24), B[4] (+44): each segment's Hermite tangent terms h m_i,
- * h m_i+1 (>> 12). Tangents: the harmonic mean of the two slopes (0 when they differ in sign or one is 0), the end
+ * h m_i+1 (>> 12). Tangents: Catmull-Rom, the mean of the two slopes (until menu-order their harmonic mean), the end
  * ones the end slopes. Locals (4..19) the slopes dQ[4] (Q12), (24..43) the tangents m[5]. Uses d0, d1, a0, a1, MDR. */
 cv_prm:
  mov a0,a2
@@ -109,24 +109,8 @@ cv_prm:
 5:
  mov (a2),d0                      /* a = dQ[i - 1] */
  mov (4,a2),d1                    /* b = dQ[i] */
- mov d0,d2
- xor d1,d2
- cmp 0,d2
- blt 6f                           /* signs differ */
- cmp 0,d0
- beq 6f
- cmp 0,d1
- beq 6f
- mov d0,d2
- add d1,d2
- mul d1,d0
- add d0,d0
- ext d0
- div d2,d0                        /* m[i] = 2 a b / (a + b) */
- bra 7f
-6:
- clr d0
-7:
+ add d1,d0
+ asr 1,d0                         /* menu-order: m[i] = (a + b) >> 1, Catmull-Rom (the knots are evenly spaced) */
  mov d0,(24,a2)                   /* m[i] at (24 + 4 i, sp) */
  add 4,a2
  add -1,d3
