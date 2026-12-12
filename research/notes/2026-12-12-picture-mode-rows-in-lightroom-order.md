@@ -34,7 +34,7 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    semitransparent colour on each side of the diagonal, no gradient: two palette entries, repainted for the selected
    channel. Unknown: whether two entries are free, and whether the layer shows their alpha.
    With the backgrounds, the selected channel's curve and its points are white (camera and LookLab). The other two
-   channels' curves stay as thin grey lines.
+   channels' curves are hidden, as in Lightroom.
    The drawn curve already is the applied one (analysis, 2026-12-12): the camera draws each column with `cv_d`, the
    function `st_run` applies, and LookLab plots `curveDelta`, its exact copy (`research/rgbcurves/model.py`). It is a
    smooth monotone cubic (Fritsch-Butland). Unlike Lightroom's spline it never overshoots a point, so a peak is flat
