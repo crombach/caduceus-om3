@@ -28,7 +28,9 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    once, when Picture Mode opens (`pm_color` hit on the OK only, not on up / down / INFO / dials): its copy is a
    malloc'd u16 array at (column + 100), count at column + 92. Two ways to show the second page:
    A. INFO swaps the row's entry in that array (HL_IT <-> RZ_IT, GS_IT <-> SZ_IT) and redraws the row: both
-      camera-tested screens stay as they are. Unknown: how to make the camera redraw the row in place.
+      camera-tested screens stay as they are. Tried (emulator): Picture Mode open, the array's Halation entry poked
+      to RZ_IT, then down to that row: hb_item is still HL_IT and the screen shows Halation. The camera does not read
+      the array again after it builds the column, so A is out.
    B. The slider row gets a second mode: its value read, write, ends and labels (editor.s classes 12 / 15) go to the
       radius or size on that page. More code, in four of the column's switches.
 3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
