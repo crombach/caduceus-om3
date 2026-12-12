@@ -62,6 +62,12 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
 3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
    rows already draw our pages on the camera's H&S screen (`curve5.inc`, `rgbcurves.inc`). Unknown: whether the
    camera's own row name (item 5398) can be replaced. Check that first.
+   **Built (emulator only, 2026-12-12, ff7387e):** the row name needs no change: om-emu shows none on the H&S or RGB
+   screens. RG_IT is out of pm_list. `cv_inf` takes the H&S row on from Blk / Wht to the RGB page (b5_pg 1, cv_on 1,
+   cv_c 0) and steps Red -> Green -> Blue itself (cv_ev5 leaves cv_c alone while b5_pg is 1), then Blue -> Sh / Hi as
+   Blk / Wht did. The H&S row's '*' also counts the RGB curves (b5_star calls ck_star). Guides as before: "Color
+   [INFO]" on the three colour pages. Tests: `tone-curve-info-steps-through-the-rgb-colours`,
+   `tone-curve-star-counts-the-rgb-curves`; the RGB, Mix and five-point tests reach the RGB page by INFO now.
 4. **RGB curve pages drawn as Lightroom's.** The graph's area above the diagonal fades toward the channel's colour
    and below it toward the opposite one: red / cyan, green / magenta, blue / yellow. LookLab: an SVG gradient. Camera:
    the curve picture is a paletted OSD stream (`cv_draw`), so a gradient needs palette entries of its own (as the
@@ -71,6 +77,18 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    channel. Unknown: whether two entries are free, and whether the layer shows their alpha.
    With the backgrounds, the selected channel's curve and its points are white (camera and LookLab). The other two
    channels' curves are hidden, as in Lightroom.
+   **Built (emulator only, 2026-12-12, 5d1ae13):** a 5-step gradient, 64 px a step away from the diagonal, in the
+   curve layer's fillers 32..61 (and their copies 160..189): R / G / B x above / below x 5. The entries are opaque,
+   mixed in build.py over the graph's grey (29): our picture replaces the graph's pixels on the same plane (om-emu: a
+   translucent entry hid the grid and showed the plane's back), so a translucent one would let live view through on
+   the camera. cv_draw draws the grid lines (75 / 150 / 225, grey 20) over the tint. om-emu: the 30 entries made
+   magenta change none of 34 stock screens (shooting screen and its info views, the super control panel, all 17
+   Picture Mode rows, the H&S and wheel pages, 7 menu screens); the worst stream (a zig-zag) is 13.2 KB of the 20 KB
+   work area. Mix and the five-point pages pixel-identical to the build before. Test:
+   `tone-curve-rgb-pages-tinted-toward-the-colour` (luma at two corners). Not known: that the camera's curve plane
+   takes indices past 31 (the palette has 256 entries and the stream 8-bit indices, but the layer's own colours stop
+   at 26). If it does not, the RGB pages show wrong colours there: the fallback is two entries (27, 28) rewritten per
+   channel.
    The drawn curve already is the applied one (analysis, 2026-12-12): the camera draws each column with `cv_d`, the
    function `st_run` applies, and LookLab plots `curveDelta`, its exact copy (`research/rgbcurves/model.py`). It is a
    smooth monotone cubic (Fritsch-Butland). Unlike Lightroom's spline it never overshoots a point, so a peak is flat
@@ -79,6 +97,11 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    flat at a peak) to Catmull-Rom, which overshoots a point as Lightroom's spline does: `cv_prm` / `cv_d` on the camera,
    `webapp/src/curves.ts` and `research/rgbcurves/model.py` together, so the drawing still is the processing. The 20
    built-in films' RGB curves shift slightly; Highlight & Shadow's curves are untouched.
+   **Built (emulator only, 2026-12-12, 9a5b6f3):** m[i] = (dQ[i-1] + dQ[i]) >> 1 (the knots are evenly spaced, so
+   this is Catmull-Rom), the ends as before. `look-tables-match-the-model` passes on it and catches the build before.
+   It overshoots past a lone point by about 7 % of that point's offset (model: black at +7, 336, dips to -23 at
+   37 %). The five-point pages' picture uses the same tangents (cv_draw); the camera's own Sh / Mid / Hi processing is
+   its own.
 
 After steps 2 and 3, 16 rows:
 - Picture Mode · WB Compensation · Contrast · Tone Curve · Color wheel
