@@ -426,7 +426,7 @@ GDESC, SDESC = 0xa49ecdf8, 0xa49edf88
 # the half-press the camera's.
 import mkguides, mkhbar  # noqa: E402
 _HB = mkhbar.pieces()
-HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.W)}{U16(mkhbar.PH)} '
+HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                              f'expect:mem:{GDESC + 12:x}={U32(len(b))} expect:mem:{GDESC:x}+10*={b.hex()}')(
     mkhbar.stream(c, h, s, l, axis, _HB))
 # split-tone bar w7 (2026-11-23): on the Split toning row the guide's descriptor holds card/mkstwheel.py's bar (the
@@ -437,8 +437,8 @@ HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mk
 import mkstwheel  # noqa: E402
 _ST = mkstwheel.pieces()
 RECT_IS = lambda a, xv, xr, y, w, h: f'expect:mem:{a:x}={U16(xv)}{U16(y)}{U16(w)}{U16(h)}{U16(xr)}{U16(y)}{U16(w)}{U16(h)}'
-GUIDE_PLACE = f'{RECT_IS(0x61451e40, 116, 157, 514, 400, 64)} {RECT_IS(0x61451e50, 116, 157, 464, 400, 114)}'   # v0.41-a3: + the hint's 50 rows
-STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.W)}{U16(mkhbar.PH)} '
+GUIDE_PLACE = f'{RECT_IS(0x61451e40, 116, 157, 514, 400, 64)} {RECT_IS(0x61451e50, 116, 157, 464, mkhbar.PW, 114)}'   # v0.41-a3: + the hint's 50 rows
+STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                                        f'expect:mem:{GDESC + 12:x}={U32(len(s))} expect:mem:{GDESC:x}+10*={s.hex()}')(
     mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
 PAL_STRIP = lambda sc, ss, hc, hs, mode: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}='

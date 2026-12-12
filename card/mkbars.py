@@ -47,6 +47,7 @@ def inc():
                     for y in list(range(lo)) + list(range(hi + 1, H)):
                         assert (P['text'][f][a][v][y] == blank).all()
     txb = tid(blank)
+    padt = tid(np.zeros(Hb.PW - Hb.W, dtype=np.uint8))   # each bar row's clear part to the picture's width
     swr = [tid(PH['swatch'][y]) for y in range(H)]
     mk = [tid(PH['mark'][v][y]) for v in range(11) for y in range(H)]
     hgid = [tid(sw_fill(Hb.SW)), tid(sl_fill(Hb.GH)), tid(sl_fill(Hb.GS)), tid(sl_fill(Hb.GL))]
@@ -95,6 +96,7 @@ def inc():
             f'.set HB_SLOT0, {Hb.SLOT0}\n.set HB_NSLOT, {Hb.NSLOT}\n.set HB_PALT, {Hb.PAL_TABLE + 4 * Hb.SLOT0:#x}\n'
             f'.set HB_SWF0, {Hb.SWF0}\n.set HB_SWF1, {Hb.SWF1}\n.set HB_SLF0, {Hb.SLF0}\n.set HB_SLF1, {Hb.SLF1}\n'
             f'.set BAR_SWW, {SWW}\n.set BAR_TW, {TW}\n.set BAR_SLW, {SLW}\n'
+            f'.set BAR_PADT, {padt}\n.set BAR_PADW, {Hb.PW - Hb.W}\n.set HB_W, {Hb.PW}\n'
             f'.set BAR_TX0, {lo}\n.set BAR_TXN, {hi - lo + 1}\n.set BAR_TXB, {txb}\n'
             f'.set HINT_KW, {Hb.KEYW}\n' +
             # the hints' tables in .ext12 (v0.41-a4: .ext15 is full with photo code 2), read by hint_rows (hbar.s)

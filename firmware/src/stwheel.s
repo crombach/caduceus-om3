@@ -15,7 +15,7 @@
  * joins the bar only when something on it changed, into the H / S / L bar's buffer not on screen (hb_b0 / hb_b1),
  * points GDESC at it and writes its 13 colours into palette 62's entries 108..120 (the bar's slots; each one's new
  * picture makes the other's key stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
-.section .ext15,"ax"
+.section .ext11,"ax"                /* (feature/menu-order: from .ext15, for room there) */
                                   /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab (in .ext13 since v0.41-a5); the
                                    * swatch column and the slider marks are the H / S / L bar's, hb_swr / hb_mk) */
 .set ST_F, 48                     /* st_rd's frame */
@@ -532,6 +532,9 @@ st_join:
  mov d0,(44,sp)
  cmp 3,d0
  bne 20b
+ mov BAR_PADT,d0                  /* the row's clear part to the picture's width (HB_W) */
+ mov BAR_PADW,d1
+ call bar_row,[],0
  mov (4,sp),d0
  inc d0
  mov d0,(4,sp)

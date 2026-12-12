@@ -171,7 +171,9 @@ DATA = {0x611d16c2: (bytes.fromhex('fcdc48c65461ca10'), bytes.fromhex('fcdca0ca5
         # camera-shown in w2). v0.41-a3: the hint at the camera's guide size, 50 rows (mkhbar.PAD): 400 x 114 at y 464.
         # The camera's own 175 x 50 guides, centred, sit 25 px higher than in v0.41-alpha.
         0x61451e40: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 514, 400, 64, 157, 514, 400, 64)),
-        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 400, 114, 157, 464, 400, 114)),
+        # feature/menu-order: 680 px wide (viewfinder x 116..796 of its 800, rear 157..837), for the Halation and Film
+        # Grain pages; the two bars keep their 400 px at the left (mkhbar.PW: clear after them).
+        0x61451e50: (struct.pack('<8h', 310, 528, 180, 50, 360, 528, 180, 50), struct.pack('<8h', 116, 464, 680, 114, 157, 464, 680, 114)),
         # #114 fix114-2 (owner, 2026-11-27: "skip them in art bracketing"): the ART BKT Setting list without COLOR 1-4.
         # Table 0x60380070 = the list's 48 picture-mode codes (Pop Art I 0x19c .. Underwater 0x361); its two list
         # records {0xb6 / 0xb7, table, count} at 0x6163faec / 0x6163faf8 are its only users. The four COLOR codes
@@ -326,9 +328,9 @@ def build(defaults, testfile, out):
     (out / 'wheel.inc').write_text('.balign 4\nwl_tab:\n' + db(bytes(wl)) + ' .balign 4\nfl_sagd:\n' + db(sagd) + ' .balign 4\n')
     import mkbars                                 # the H / S / L bar and the Split toning bar: one pool (hbar.s, stwheel.s)
     bars = mkbars.inc()
-    assert mkbars.Hb.PH == 114 and mkbars.Hb.PAD == 50  # the picture widget's 400 x 114 at y 464 (DATA, 0x61451e50)
-    assert int(bars.split('.set HB_WORST, ')[1].split()[0]) < 13312  # hbar.s HB_BUF (the two bars share its buffers)
-    assert int(bars.split('.set ST_WORST, ')[1].split()[0]) < 13312
+    assert (mkbars.Hb.PW, mkbars.Hb.PH, mkbars.Hb.PAD) == (680, 114, 50)  # the picture widget's 680 x 114 at y 464 (DATA, 0x61451e50)
+    assert int(bars.split('.set HB_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (the two bars share its buffers)
+    assert int(bars.split('.set ST_WORST, ')[1].split()[0]) <= 16384
     (out / 'bars.inc').write_text(bars)
     (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n.set SAS, {len(sagd)}\n'
                                       + f'.set XL_BLANK, {w0 + len(wls) - 2}\n.set XL_MK8, {8 * (len(wls) - 1)}\n'

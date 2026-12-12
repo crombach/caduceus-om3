@@ -28,10 +28,10 @@
 .section .ext15,"ax"
  .include "bars.inc"              /* HB_*, BAR_*, hb_gid, hb_swr, hb_mk, hb_tx, hb_pal, the Split toning bar's st_*,
                                    * bar_cmap, bar_pool (card/mkbars.py: both bars' rows in one pool) */
-.set HB_W, 400                    /* (HB_H: hbar.inc) */
-.set HB_BUF, 13312                /* each stream buffer (worst case HB_WORST, checked by build.py; shared with the Split
+.set HB_BUF, 16384                /* each stream buffer (worst case HB_WORST, checked by build.py; shared with the Split
                                    * toning bar, stwheel.s). v0.41-a2 8 -> 10 KB, v0.41-a3 12 KB, v0.41-a4 13 KB for the
-                                   * INFO hints' rows (w2..w5 had two 16 KB buffers on the camera) */
+                                   * INFO hints' rows, feature/menu-order 16 KB for the picture's 680 px (w2..w5 had two
+                                   * 16 KB buffers on the camera; malloc's pool takes up to 16448 B) */
 .set HB_F, 48                     /* hb_rd's frame */
  .balign 4
 bar_left:                         /* bar_row: the part's pixels left */
@@ -480,7 +480,7 @@ hint_rows:
  * hb_gid (4 u16), (12..23) the 3 fields' text tables, (24..35) their slider tables, (40) the buffer, (44) the field. */
 hb_join:
  mov a1,(40,sp)
- mov HB_HDR,d0                    /* 400 x 114 (the hint's 50 rows + the bar's 64), type 11 */
+ mov HB_HDR,d0                    /* HB_W x 114 (the hint's 50 rows + the bar's 64), type 11 */
  mov d0,(a1)
  mov hb_gid,d0                    /* the colour rows (the colour itself is in palette entries 108..120) */
  mov d0,(8,sp)
@@ -587,6 +587,9 @@ hb_join:
  mov d0,(44,sp)
  cmp 3,d0
  bne 20b
+ mov BAR_PADT,d0                  /* the row's clear part to the picture's width (HB_W) */
+ mov BAR_PADW,d1
+ call bar_row,[],0
  mov (4,sp),d0
  inc d0
  mov d0,(4,sp)
