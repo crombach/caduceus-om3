@@ -45,6 +45,20 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    **Bloom retired:** Radius is Tight, Medium, Wide = 1, 2, 3. Bloom (v0.40's pass, every film's default) spreads
    about as far as Medium and does not fit a linear scale. Films that use Bloom get Medium, tuned to match Bloom's
    glow: close, not identical. Bloom's code stays as the fallback for a frame too big for the fine cells.
+   **Built (emulator only, 2026-12-12, commits d339c4b, 680a7cf):** the moving-widget route of the mock-ups failed on
+   the camera before (Split toning panel w4..w6: run-time widget moves are not seen on the camera), so the page uses
+   only camera-proven parts. The guide picture widget's static rectangle grows to 680 x 114 (rear x 157, viewfinder x
+   116 of its 800); the H / S / L and Split toning bars keep their 400 px at the left, clear after them (mkhbar.PW, the
+   stream buffers 16 KB, as w2..w5 had on the camera). The two rows take the wheel row's panel cases (build.py) and
+   the Split toning row's Balance footing (page 6 with st_bal: no camera wheel, labels or dial mark); rowpages.s reads
+   and writes the values (rear dial through tn_set / sp_all, front dial through st_l / st_r, then the cursor's own step
+   for the refresh) and draws card/mkrowpage.py's page (its own 9-bit pool in .ext11; scale colours in palette 62's
+   108..116). The front dial steps as Contrast's (om-emu sub+1 down). The row's '*' counts both values (mo_def).
+   Bloom: a radius of 0 (as built) runs Medium (hl_sel), and the debug log names it Medium. The Halation Radius and
+   Grain Size rows are out of pm_list; their code (hrrow.s row parts, rz_pay icons, the Size row) is now unused.
+   Tests: `halation-and-grain-pages-show-both-values`, `halation-page-leaves-the-other-rows-as-they-were`, and the
+   radius / grain / dial tests rewritten for the page. Not known (camera only): the wider picture on the camera and in
+   the viewfinder, and that the bars still sit where they were.
 3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
    rows already draw our pages on the camera's H&S screen (`curve5.inc`, `rgbcurves.inc`). Unknown: whether the
    camera's own row name (item 5398) can be replaced. Check that first.
