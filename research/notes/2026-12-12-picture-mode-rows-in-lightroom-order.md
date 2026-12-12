@@ -33,6 +33,18 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
       the array again after it builds the column, so A is out.
    B. The slider row gets a second mode: its value read, write, ends and labels (editor.s classes 12 / 15) go to the
       radius or size on that page. More code, in four of the column's switches.
+   Tried INFO pages on the stock slider (emulator): INFO toggles the mode and the dial writes the radius, but the
+   slider panel does not redraw on a write through `manager` (same or changed value). It redraws only from its own
+   dial handling, so its first click counts from the stale value. INFO pages on the stock slider are out.
+   **Design chosen (2026-12-12, from mock-ups):** each row opens a picture of our own, as Split toning's bar
+   (`mkhbar`, `st_place`): a title, the grey note "Photos only: not shown in live view" (neither shows in live view),
+   then two stacked bars, wide and centred. Halation: Strength (rear dial) over Radius (front dial). Film Grain:
+   Strength (rear dial) over Size (front dial). No INFO. A dial sign beside each bar, the camera's dial labels
+   hidden. Values are plain numbers, 1 to the top step. Each scale runs dark on the left to white on the right:
+   lower always left.
+   **Bloom retired:** Radius is Tight, Medium, Wide = 1, 2, 3. Bloom (v0.40's pass, every film's default) spreads
+   about as far as Medium and does not fit a linear scale. Films that use Bloom get Medium, tuned to match Bloom's
+   glow: close, not identical. Bloom's code stays as the fallback for a frame too big for the fine cells.
 3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
    rows already draw our pages on the camera's H&S screen (`curve5.inc`, `rgbcurves.inc`). Unknown: whether the
    camera's own row name (item 5398) can be replaced. Check that first.
