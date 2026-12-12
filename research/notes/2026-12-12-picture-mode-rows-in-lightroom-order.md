@@ -29,7 +29,10 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
 4. **RGB curve pages drawn as Lightroom's.** The graph's area above the diagonal fades toward the channel's colour
    and below it toward the opposite one: red / cyan, green / magenta, blue / yellow. LookLab: an SVG gradient. Camera:
    the curve picture is a paletted OSD stream (`cv_draw`), so a gradient needs palette entries of its own (as the
-   Split toning bar's, `mkhbar.PAL_TABLE`) and makes the stream bigger. Unknown: how many steps fit.
+   Split toning bar's, `mkhbar.PAL_TABLE`) and makes the stream bigger. The curve layer has 32 colours, none a true
+   red or blue, and two spare ones already turned blue (`cv_col`). Fallback if a gradient does not fit: one
+   semitransparent colour on each side of the diagonal, no gradient: two palette entries, repainted for the selected
+   channel. Unknown: whether two entries are free, and whether the layer shows their alpha.
    The drawn curve already is the applied one (analysis, 2026-12-12): the camera draws each column with `cv_d`, the
    function `st_run` applies, and LookLab plots `curveDelta`, its exact copy (`research/rgbcurves/model.py`). It is a
    smooth monotone cubic (Fritsch-Butland). Unlike Lightroom's spline it never overshoots a point, so a peak is flat
