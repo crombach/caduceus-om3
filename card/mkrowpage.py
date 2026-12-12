@@ -4,8 +4,8 @@
 The page is the guide picture (680 x 114 at y 464, mkhbar.PW / PH) on the colour wheel screen, as the Split toning
 row's bar, with the camera's wheel and its dial labels hidden. Top to bottom: the title and a grey note (neither
 effect shows in live view), then two bars: Strength (the rear dial) and Radius or Size (the front dial). Each bar: the
-dial's sign, its name and value, and a scale of cells dark on the left to white on the right, with a caret above and
-below the value's cell. Lower values always on the left.
+dial's sign, its name and value, and a scale of cells dark on the left to bright on the right (Halation's orange,
+Film Grain's grey), with a caret above and below the value's cell. Lower values always on the left.
 
 Values: Halation Strength 0..5, Radius 1 Tight, 2 Medium, 3 Wide; Film Grain Strength 0..5, Size 1 Fine, 2 Medium,
 3 Coarse.
@@ -19,17 +19,20 @@ usage: mkrowpage.py OUT.inc [--preview PNG]"""
 import argparse
 import numpy as np
 from PIL import Image, ImageDraw
-from mkguides import raster, edge, BOLD
+from scipy import ndimage
+from mkguides import raster, BOLD
 from mkhbar import BG, SLOT0, SHOW, PW, PH, GHDR, row_tokens, pack
 
-TH, BH = 34, 40                       # the title band's rows, each bar's rows (TH + 2 BH = PH)
-LW, SW = 240, 420                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
-NW, DW = 166, 16                      # the label's name part (margin, sign, name) and value part (one digit)
+TH, BH = 38, 38                       # the title band's rows, each bar's rows (TH + 2 BH = PH)
+LW, SW = 262, 408                     # a bar row's label (name, value, filler) and its scale (cells); the rest is clear
+NW, DW = 200, 20                      # the label's name part (margin, sign, name) and value part (one digit)
+TITLE_CAP, NOTE_CAP, NAME_CAP = 26, 17, 21   # letter heights (camera test 1: 21 / 13 / 16 were too small)
+TITLE_BASE, NAME_BASE = 31, 29
 PADW = PW - LW - SW
 X0 = 24                               # the label part's margin (the block centred under the screen's middle)
 SIGN = (X0, X0 + 34)                      # the dial sign's columns
 NAME_X = X0 + 44
-CELL_Y = (11, 28)                     # the scale cells' rows in a bar band
+CELL_Y = (11, 25)                     # the scale cells' rows in a bar band
 GAP = 4
 STEPS = {'Strength': 6, 'Radius': 3, 'Size': 3}
 LOW = {'Strength': 0, 'Radius': 1, 'Size': 1}
@@ -37,6 +40,7 @@ SECOND = ('Radius', 'Size')           # page 0 Halation, 1 Film Grain
 TITLES = ('Halation', 'Film Grain')
 NOTE = 'photos only, not in live view'
 DARK, LIGHT = 40, 255
+ORANGE = ((70, 28, 6), (255, 150, 40))  # Halation's scales: dark to bright orange (Film Grain's grey)
 GREY_TXT = 11                         # palette 62: 0xffaaaaaa
 RAMP6 = list(range(SLOT0, SLOT0 + 6))
 RAMP3 = list(range(SLOT0 + 6, SLOT0 + 9))
@@ -44,13 +48,28 @@ NPAL = 9
 assert TH + 2 * BH == PH and PADW > 0
 
 
+def edge(fillm, soft=None):
+    """a white fill in a 2-px dark outline, its soft edge pixels light grey: mkguides.edge without the outer rings,
+    so the bigger letters fit HB_BUF (camera test 1)"""
+    e = ndimage.distance_transform_edt(~fillm)
+    out = np.zeros(fillm.shape, dtype=np.uint8)
+    out[(e > 0) & (e <= 2.0)] = 7
+    if soft is not None: out[(e > 0) & (e <= 1.0) & soft] = 11
+    out[fillm] = 10
+    return out
+
+
 def ramp(n):
     return [round(DARK + (LIGHT - DARK) * k / (n - 1)) for k in range(n)]
 
 
-def pal():
-    """the 9 colours (ARGB) of entries 108..116: the 6-cell ramp, then the 3-cell one"""
-    return [0xff000000 | g << 16 | g << 8 | g for g in ramp(6) + ramp(3)]
+def pal(p):
+    """page p's 9 colours (ARGB) of entries 108..116: the 6-cell ramp, then the 3-cell one; Halation's orange"""
+    if p == 1:
+        return [0xff000000 | g << 16 | g << 8 | g for g in ramp(6) + ramp(3)]
+    (r0, g0, b0), (r1, g1, b1) = ORANGE
+    mix = lambda f: 0xff000000 | round(r0 + (r1 - r0) * f) << 16 | round(g0 + (g1 - g0) * f) << 8 | round(b0 + (b1 - b0) * f)
+    return [mix(k / (n - 1)) for n in (6, 3) for k in range(n)]
 
 
 def text(word, cap, bold=False):
@@ -106,7 +125,7 @@ def name_part(name, front):
     """NW x BH: the dial's sign and the name"""
     out = np.full((BH, NW), BG, dtype=np.uint8)
     sign(out, front)
-    w = put_text(out, name, 16, NAME_X, CELL_Y[1] - 2)
+    w = put_text(out, name, NAME_CAP, NAME_X, NAME_BASE)
     assert NAME_X + w + 6 <= NW, name
     return out
 
@@ -114,8 +133,8 @@ def name_part(name, front):
 def digit_part(v):
     """DW x BH: the value, one digit"""
     out = np.full((BH, DW), BG, dtype=np.uint8)
-    a, _ = text(str(v), 16)
-    put_text(out, str(v), 16, (DW - a.shape[1]) // 2, CELL_Y[1] - 2)
+    a, _ = text(str(v), NAME_CAP)
+    put_text(out, str(v), NAME_CAP, (DW - a.shape[1]) // 2, NAME_BASE)
     return out
 
 
@@ -144,8 +163,8 @@ def cell_part(n, k, caret):
 
 def title_part(p):
     out = np.full((TH, PW), BG, dtype=np.uint8)
-    w = put_text(out, TITLES[p], 21, X0, 27, bold=True)
-    put_text(out, NOTE, 13, X0 + w + 16, 27, grey=True)
+    w = put_text(out, TITLES[p], TITLE_CAP, X0, TITLE_BASE, bold=True)
+    put_text(out, NOTE, NOTE_CAP, X0 + w + 18, TITLE_BASE, grey=True)
     return out
 
 
@@ -189,7 +208,8 @@ def stream(p, s, b, P=None):
 def inc(P=None):
     """rowpage.inc for rowpages.s (.ext11): pg_pool / pg_cmap (9-bit tokens, as mkbars), pg_t (2 x TH title rows),
     then per bar row y (BH): pg_nm (3 name parts x BH), pg_dg (6 digit parts x BH), pg_fl (the filler, BH), pg_c6 (6 cells
-    x 2 (caret) x BH), pg_c3 (3 cells x 2 x BH); pg_pal (entries 108..116), PG_WORST (the longest stream)."""
+    x 2 (caret) x BH), pg_c3 (3 cells x 2 x BH); pg_pal (entries 108..116, Halation's then Film Grain's), PG_WORST
+    (the longest stream)."""
     P = P or pieces()
     toks, at = [], {}
 
@@ -221,7 +241,7 @@ def inc(P=None):
     return (f'.set PG_WORST, {worst}\n.set PG_TH, {TH}\n.set PG_BH, {BH}\n.set PG_LW, {LW}\n.set PG_SW, {SW}\n'
             f'.set PG_PADW, {PADW}\n.set PG_PADT, {pad}\n.set PG_NPAL, {NPAL}\n.set PG_NW, {NW}\n.set PG_DW, {DW}\n'
             f'.set PG_FW, {LW - NW - DW}\n.set PG_C6W, {SW // 6}\n.set PG_C3W, {SW // 3}\n'
-            '.balign 4\npg_pal:\n' + ''.join(f' .long {x:#010x}\n' for x in pal()) +
+            '.balign 4\npg_pal:\n' + ''.join(f' .long {x:#010x}\n' for x in pal(0) + pal(1)) +
             '.balign 2\npg_t:\n' + hw(t) + 'pg_nm:\n' + hw(nm) + 'pg_dg:\n' + hw(dg) + 'pg_fl:\n' + hw(fl) +
             'pg_c6:\n' + hw(c6) + 'pg_c3:\n' + hw(c3) +
             'pg_cmap:\n' + bw(cols) + 'pg_pool:\n' + bw(list(pool)) + '.balign 4\n')
@@ -233,7 +253,7 @@ def preview(states, path, scale=2, ground=(30, 30, 30)):
     for k, st in enumerate(states):
         b = render(*st, P=P)
         show = {**SHOW, BG: ground, 0: ground, 9: tuple(round(x * 0.47) for x in ground),
-                **{SLOT0 + i: ((c >> 16) & 255,) * 3 for i, c in enumerate(pal())}}
+                **{SLOT0 + i: ((c >> 16) & 255, (c >> 8) & 255, c & 255) for i, c in enumerate(pal(st[0]))}}
         rgb = Image.new('RGB', (PW, PH)); rgb.putdata([show.get(int(v), (255, 0, 255)) for v in b.flatten()])
         sheet.paste(rgb.resize((PW * scale, PH * scale), Image.NEAREST), (0, k * (PH + 6) * scale))
     sheet.save(path)

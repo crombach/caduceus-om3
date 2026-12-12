@@ -460,6 +460,8 @@ STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}
 # Halation, 1 Film Grain), Strength s, Radius / Size b (1..3)
 import mkrowpage  # noqa: E402
 _PG = mkrowpage.pieces()
+# ... and its scales' colours in palette 62's spare entries (mkrowpage.pal: Halation's orange, Film Grain's grey)
+PAGE_COLOURS = lambda p: f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}=' + ''.join(U32(c) for c in mkrowpage.pal(p))
 PAGE_IS = lambda p, s, b: (lambda x: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                      f'expect:mem:{GDESC + 12:x}={U32(len(x))} expect:mem:{GDESC:x}+10*={x.hex()}')(
     mkrowpage.stream(p, s, b, _PG))
@@ -3028,6 +3030,9 @@ TESTS = {
     # menu-order: Halation's and Film Grain's rows open their page (no camera wheel, no "Color" / "Tint", no dial
     # mark): the rear dial steps Strength, the front dial Radius / Size, each on the page at once; INFO changes nothing;
     # the row's '*' follows the Radius alone too
+    'halation-page-scales-orange-film-grain-grey': [
+        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_COLOURS(0)} down wait {PAGE_COLOURS(1)} up wait {PAGE_COLOURS(0)} poweroff'),
+    ],
     'halation-and-grain-pages-show-both-values': [
         Boot(f's1 wait wait {OPEN_HALATION} {AXIS_IS(6)} {PAGE_IS(0, 0, 2)} {LABEL_IS("blank")} {MARK_IS(False)} '
              f'expect:noink:{COLOR_WORDS} expect:noink:{STAR_BOX("Halation")} sub-1 wait {PAGE_IS(0, 0, 3)} '
@@ -4601,6 +4606,8 @@ def run_pbfilm(emu, build, out, card0):
 
 
 
+# menu-order: these pictures are Channel Swap's left cells now (mkicons swap_cell: IC_RZ0 .. + 3 Off..R-B, IC_RZS / + 1
+# GBR / BRG; 21, 22 unused), the Halation Radius row being out of the list. The checks are the same.
 # r4 (2026-11-20, owner: "Yes, build them"): the Halation Radius row's pictures. The picture hook's chain (ar_ic: the
 # body diagrams, the arrows, crop's labels cr_ic, then ic_get) called for the left cells IC_RZ0 .. + 3 and the strip
 # cells IC_RZS .. + 3 must answer ic_ent 15..22, whose descriptors hold mkicons' pictures (82 x 62 left, 100 x 76

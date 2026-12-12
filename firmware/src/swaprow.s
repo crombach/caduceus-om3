@@ -22,13 +22,14 @@ sw_l0:                            /* the title with its value */
  OPT 3, 4, ST_SW0 + 3
  OPT 4, 4, ST_SW0 + 4
  OPT 5, 4, ST_SW0 + 5
-sw_l1:                            /* the left column: the words (type 4) */
- OPT 0, 4, ST_SWS
- OPT 1, 4, ST_SWS + 1
- OPT 2, 4, ST_SWS + 2
- OPT 3, 4, ST_SWS + 3
- OPT 4, 4, ST_SWS + 4
- OPT 5, 4, ST_SWS + 5
+sw_l1:                            /* the left column: an icon over the word (menu-order; mkicons swap_cell, type 3: the
+                                   * pictures that were Halation Radius's, its row out of the list) */
+ OPT 0, 3, IC_RZ0
+ OPT 1, 3, IC_RZ0 + 1
+ OPT 2, 3, IC_RZ0 + 2
+ OPT 3, 3, IC_RZ0 + 3
+ OPT 4, 3, IC_RZS
+ OPT 5, 3, IC_RZS + 1
 sw_l2:                            /* the strip: the same words */
  OPT 0, 4, ST_SWS
  OPT 1, 4, ST_SWS + 1

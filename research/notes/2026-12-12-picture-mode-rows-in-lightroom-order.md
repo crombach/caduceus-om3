@@ -103,6 +103,21 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    37 %). The five-point pages' picture uses the same tangents (cv_draw); the camera's own Sh / Mid / Hi processing is
    its own.
 
+**Camera test 1 (cam1, E1479999.BIN 943ff7e5…, 2026-12-12), feedback:** the Halation and Film Grain pages' text too
+small; widen the area to the screen's width except the left column; Halation's scales in oranges, not greys; Channel
+Swap's left cell needs an icon ("Off" alone does not say what the row is). Done in cam2 (emulator only):
+- Width: not possible. The viewfinder already shows the box from x 116 to 796 of its 800, and the one picture serves
+  both screens. Height: not either. A taller box needs top padding in the H / S / L and Split toning bars' streams
+  (43 tokens a row at 680 px; their worst is 15.6 KB of the 16 KB buffers, the most malloc gives). No spare scratch RAM
+  is left for bigger buffers (about 4.7 KB to EXT_END; HR_WRK / dg_b0 are in use at a still).
+- Bigger letters in the same 680 x 114: title cap 21 -> 26, note 13 -> 17, names and values 16 -> 21; rows 38 / 38 /
+  38. The letters' outline is 2 px dark only (mkguides.edge's outer rings dropped): with them the worst stream was
+  18.5 KB, now 15.8 KB.
+- Halation's scales dark to bright orange (pg_pal holds both pages' 9 colours; pg_spal picks by pg_key's page).
+  Test: `halation-page-scales-orange-film-grain-grey`.
+- Channel Swap's left cell: a two-way arrow over red, green and blue squares in the order the swap gives, the word
+  below (mkicons swap_cell), in the Halation Radius row's six picture slots (IC_RZ0..+3, IC_RZS, +1).
+
 After steps 2 and 3, 16 rows:
 - Picture Mode · WB Compensation · Contrast · Tone Curve · Color wheel
 - Split toning · Channel Swap · Color Mix · Sharpness · Noise Filter

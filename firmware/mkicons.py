@@ -27,8 +27,8 @@ PICTURES = [
     ([('Glow', 20, 33)], W, H),    # v0.25: the Glow (+) / Clarity (-) slider's icon (owner: named for the + side)
     ([('Halo', 20, 33)], W, H), ([('Bal', 20, 33)], W, H),  # v0.28: the Halation and Tone Balance sliders' icons (Frame Off / On's places)
     ([('Grain', 20, 33)], W, H),   # better grain g2 (id 0x7f78): the Film Grain strength slider's icon (grain_icon)
-    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Halation Radius (ids IC_RZ0..): its row's left cells (r4: radius_cell, the Grain Size pictures' size)
-    ([], 100, 76), ([], 100, 76), ([], 100, 76), ([], 100, 76),  # r4: its strip cells (ids IC_RZS..; were the words in the camera's font)
+    ([], 82, 62), ([], 82, 62), ([], 82, 62), ([], 82, 62),   # Channel Swap Off / R-G / G-B / R-B (ids IC_RZ0..; Halation Radius's left cells until menu-order)
+    ([], 82, 62), ([], 82, 62), ([], 8, 2), ([], 8, 2),       # Channel Swap GBR / BRG (ids IC_RZS, + 1), then unused (Halation Radius's strip cells until menu-order)
     ([], 82, 62),                  # the Split toning row's cell (id IC_SP): split_icon
 ]
 STYLE = {10: (0.88, (0.20, 0.40, 0.60))}   # width, coverage thresholds (as the FILM cells, matched to the stock lettering)
@@ -622,78 +622,37 @@ def grain_icon():
     return px
 
 
-RZ_KINDS = ('Bloom', 'Tight', 'Med', 'Wide')
-RZ_REACH = {'Tight': 3.0, 'Med': 5.5, 'Wide': 9.5}   # the orange ring's width past the light (px at the left patch's scale)
+SWAPS = (('Off', 'RGB'), ('R-G', 'GRB'), ('G-B', 'RBG'), ('R-B', 'BGR'), ('GBR', 'GBR'), ('BRG', 'BRG'))   # swaprow.s sw_perms
+SWAP_COL = {'R': 122, 'G': 40, 'B': 53}
 
 
-def radius_patch(kind, pw, ph, s=1.0):
-    """Halation Radius (r4, owner-approved preview 2026-11-20: "Yes, build them"): a small night patch, pw x ph, in a
-    white 2 px frame with rounded corners, a white light in the middle. Bloom: a soft haze (a larger white centre, pale
-    tones, a dithered warm edge); Tight / Med / Wide: a crisp light with a thin / medium / wide orange ring (the
-    Halation icon's oranges). Drawn from scratch."""
-    import math
-    px = np.full((ph, pw), 10, dtype=np.uint8)
-    px[2:ph - 2, 2:pw - 2] = 7
-    for (y, x) in ((0, 0), (0, pw - 1), (ph - 1, 0), (ph - 1, pw - 1)):
-        px[y, x] = 0
-    cx, cy, core = pw / 2, ph / 2, 2.6 * s
-    for y in range(2, ph - 2):
-        for x in range(2, pw - 2):
-            r = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
-            if r <= core:
-                px[y, x] = 10
-                continue
-            if kind == 'Bloom':
-                if r <= core + 1.2 * s:
-                    c = 10
-                elif r <= core + 2.6 * s:
-                    c = 98
-                elif r <= core + 4.0 * s:
-                    c = 99
-                else:
-                    t = (r - core - 4.0 * s) / (7.5 * s)
-                    if t >= 1.0:
-                        continue
-                    pair = ((46, 34), (34, 55), (55, 17), (17, 18), (18, 7))[min(4, int(t * 5))]
-                    c = pair[(x + y) % 2]
-            else:
-                t = (r - core) / (RZ_REACH[kind] * s)
-                if r <= core + 0.9:
-                    c = 98
-                elif t < 0.45:
-                    c = 34
-                elif t < 0.70:
-                    c = 55
-                elif t < 0.88:
-                    c = 17
-                elif t < 1.0:
-                    c = 18
-                else:
-                    continue
-            px[y, x] = c
-    return px
-
-
-def radius_cell(kind, strip=False):
-    """the row's cell, as the camera's Grain Size pictures: left column 82 x 62 (patch 36 x 30, the word cap 19,
-    baseline 54), strip 100 x 76 (patch 42 x 31, cap 23, baseline 64); the word in our lettering with its own 2 px dark
-    edge, as Grain Size's words (r5, owner: "it should match the camera and grain"; r4 put a second ring round the
-    word too, a black box behind it), and a 2 px dark edge round the patch"""
-    w, h, pw, ph, py, cap, base = (100, 76, 42, 31, 5, 23, 64) if strip else (82, 62, 36, 30, 2, 19, 54)
-    px = picture([(kind, cap, base)], w, h, *STYLE.get(10, ()))
-    p = radius_patch(kind, pw, ph, s=pw / 36)
-    x0 = (w - pw) // 2
-    pm = np.zeros(px.shape, bool)
-    pm[py:py + ph, x0:x0 + pw] = p > 0
-    px[pm] = p[p > 0]
-    ring = ndimage.binary_dilation(pm, structure=np.ones((3, 3)), iterations=2) & (px == 0)
+def swap_cell(k):
+    """Channel Swap's left cell (menu-order, 82 x 62, as radius_cell's): a white two-way arrow over three squares, red,
+    green and blue in the order the swap gives the photo's channels, a 2 px dark edge round them; the value's word
+    below (cap 19, baseline 54)"""
+    word, order = SWAPS[k]
+    w, h = 82, 62
+    px = picture([(word, 19, 54)], w, h, *STYLE.get(10, ()))
+    S = 4
+    im = Image.new('L', (w * S, 14 * S), 0); d = ImageDraw.Draw(im)
+    x0, x1, y = 25 * S, 57 * S, 7 * S
+    d.rectangle((x0 + 5 * S, y - 1 * S, x1 - 5 * S, y + 1 * S), fill=255)
+    d.polygon([(x0, y), (x0 + 7 * S, y - 5 * S), (x0 + 7 * S, y + 5 * S)], fill=255)
+    d.polygon([(x1, y), (x1 - 7 * S, y - 5 * S), (x1 - 7 * S, y + 5 * S)], fill=255)
+    arrow = np.array(im.resize((w, 14), Image.LANCZOS)) > 110
+    icon = np.zeros(px.shape, dtype=np.uint8)
+    icon[3:17][arrow] = 10
+    for i, c in enumerate(order):
+        icon[20:31, 23 + 13 * i:23 + 13 * i + 10] = SWAP_COL[c]
+    m = icon > 0
+    px[m] = icon[m]
+    ring = ndimage.binary_dilation(m, structure=np.ones((3, 3)), iterations=2) & ~m & (px == 0)
     px[ring] = 7
     return px
 
 
 CUSTOM = {3: border_icon, 10: hsl_pie, 11: glow_icon, 12: halo_icon, 13: bal_icon, 14: grain_icon, 23: split_icon}
-CUSTOM.update({15 + i: (lambda k=k: radius_cell(k)) for i, k in enumerate(RZ_KINDS)})            # r4: ids IC_RZ0 + i
-CUSTOM.update({19 + i: (lambda k=k: radius_cell(k, strip=True)) for i, k in enumerate(RZ_KINDS)})  # r4: ids IC_RZS + i
+CUSTOM.update({k: (lambda i=i: swap_cell(i)) for i, k in enumerate((15, 16, 17, 18, 19, 20))})   # menu-order: ids IC_RZ0 + 0..3, IC_RZS + 0..1
 
 
 def streams():

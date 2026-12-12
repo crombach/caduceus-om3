@@ -2692,8 +2692,8 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
 .set ST_RZT, 0x7f6c               /* Halation Radius: "Halation Radius", ST_RZ0 + r "Halation Radius: Bloom" .. "...: Wide", */
 .set ST_RZ0, 0x7f6d               /* ST_RZS + r the strip's "Bloom" / "Tight" / "Med" / "Wide" (rz_strs; after crop's */
 .set ST_RZS, 0x7f71               /* CR_ST0 0x7f68..0x7f6a) */
-.set IC_RZ0, 0x7f79               /* Halation Radius: its left cells Bloom / Tight / Med / Wide (mkicons PICTURES[15..18], ic_ent 15..18) */
-.set IC_RZS, 0x7fdc               /* r4: its strip cells (mkicons PICTURES[19..22], ic_ent 19..22): free between the body diagrams
+.set IC_RZ0, 0x7f79               /* Channel Swap's left cells Off..R-B (mkicons PICTURES[15..18], ic_ent 15..18; Halation Radius's until menu-order) */
+.set IC_RZS, 0x7fdc               /* r4: its strip cells (mkicons PICTURES[19..22], ic_ent 19..22; menu-order: Channel Swap GBR / BRG): free between the body diagrams
                                    * (DG0 + NDG = 0x7fdc) and AR_IC0 0x7fe0; ar_ic -> cr_ic (crop's CR_IC0 0x7fc4..0x7fcc) -> ic_get */
 .set RG_IT, 5378                  /* rgb-curves: the RGB curves row (the H&S row's cases; rgbcurves.inc) */
 .set MX_IT, 5377                  /* colour mix: the Mix row (the H&S row's cases too; colourmix.inc) */

@@ -374,10 +374,15 @@ pg_rd:
  mov (16,sp),a1
  ret [d2,d3,a2,a3],ST_F
 
-/* pg_spal: `call pg_spal,[d2,d3,a2,a3],20`: the scales' colours (pg_pal) into palette 62's entries 108..116, in its
+/* pg_spal: `call pg_spal,[d2,d3,a2,a3],20`: the page's scale colours (pg_pal, by pg_key) into palette 62's entries 108..116, in its
  * table and on the screen (GPISetPalette), as hb_spal. Uses d0, d1, a0, a1, mdr. */
 pg_spal:
  mov pg_pal,a0
+ movbu (pg_key + 1),d0            /* the page (pg_key's bits 8..15): Film Grain's colours after Halation's */
+ cmp 0,d0
+ beq 2f
+ add PG_NPAL * 4,a0
+2:
  mov HB_PALT,a1
  clr d1
 1:
