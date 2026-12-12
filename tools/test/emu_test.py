@@ -282,10 +282,12 @@ NF_BYTE, NR_ROW_COLOR2, NR_SLOT_COLOR2 = 0x6295942d, 0x7e11, 32 + 64 + 51
 NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if star else 1}'
 # Picture Mode's rows on COLOR 1-4 with their item ids, as pm_list (firmware/src/editor.s) lists them: the tests reach a
 # row by its place here. Five rows a page; the Film Roll row (frcard.s) comes after them while a roll is loaded.
-PM_ROWS = {'Picture Mode': 111, 'WB Compensation': 5384, 'Contrast': 8, 'Highlight & Shadow': 5398, 'RGB curves': 5378,
+PM_ROWS = {'Picture Mode': 111, 'WB Compensation': 5384, 'Contrast': 8, 'Highlight & Shadow': 5398,
            'Color wheel': 5397, 'Split toning': 5375, 'Channel Swap': 5374, 'Color Mix': 5377, 'Sharpness': 7,
            'Noise Filter': 5394, 'Vignette Correction': 5389, 'Shading': 5399, 'Glow': 5382, 'Halation': 5380,
            'Film Grain': 5388, 'Border': 5381}
+# The Tone Curve (menu-order): the H&S row's INFO steps Sh / Hi -> Mid -> Blk / Wht -> Red -> Green -> Blue -> Sh / Hi.
+HS_TO_RGB = 'info wait info wait info wait'
 PM_PAGE, PM_ROW_TOP, PM_ROW_PITCH = 5, 84, 74   # rows a page; a row's '*' box: its top on the page and the step between rows
 _PM_AT = {name: i for i, name in enumerate(PM_ROWS)}
 def PM_MOVE(frm, to):
@@ -322,7 +324,7 @@ HS_ROW = f's1 wait wait ok wait ok wait {PM_DOWN("Highlight & Shadow")} '
 FIVE_POINT_PAGE = (HS_ROW + 'main+1 wait expect:val:978=1 expect:p:79=00 expect:p:80=00 '
                    'info wait info wait main+1 wait main+1 wait sub+1 wait expect:p:79=02 expect:p:80=ff '
                    'expect:val:978=1 expect:val:976=0 '
-                   'info wait main+1 wait sub+1 wait expect:val:978=2 expect:val:976=-1 expect:p:79=02 expect:p:80=ff '
+                   f'{HS_TO_RGB} info wait main+1 wait sub+1 wait expect:val:978=2 expect:val:976=-1 expect:p:79=02 expect:p:80=ff '
                    f'{PM_MOVE("Highlight & Shadow", "Contrast")} ' + HOLDER_SCENE(24771) + ' poweroff')
 # Leaving the row ends the Blk / Wht page: back on the row the dials are Sh / Hi's again.
 FIVE_POINT_LEAVES = (HS_ROW + 'info wait info wait main+1 wait expect:p:79=01 down wait up wait main+1 wait '
@@ -337,7 +339,7 @@ FIVE_POINT_HEADER = (HS_ROW + 'expect:ink:496,112,540,138 expect:ink:850,112,890
 # mode"): with Whites -7 (set on the Blk / Wht page) the curve's right end is about 48 px under the graph's corner on
 # the Sh / Hi page and on the Mid page too. The box is the graph's right edge there, empty under the camera's own curve.
 FIVE_POINT_ALL_PAGES = (HS_ROW + 'info wait info wait ' + 'sub+1 wait ' * 7 + 'expect:p:80=f9 expect:ink:836,188,842,210 '
-                        'info wait expect:ink:836,188,842,210 info wait expect:ink:836,188,842,210 poweroff')
+                        f'{HS_TO_RGB} info wait expect:ink:836,188,842,210 info wait expect:ink:836,188,842,210 poweroff')
 # Test 6 (owner, camera c5: "the tone curve has an * on it"; "star only when its changed from the film"): FILM 4 of
 # the release's LOOKS.BIN has Blacks, Whites and Sh as built (record +39, +40, +44). Its H&S row has no '*' until one
 # of the five values leaves the film's: Sh by a dial and back, then Whites on the Blk / Wht page. (c5: '*' at once.)
@@ -376,8 +378,15 @@ FIVE_POINT_GUIDE_KEY = HS_ROW + 'info wait info wait expect:noink:506,545,508,56
 # Sh / Hi page (its edge starts at x 379), the camera's "Mid" on the Mid page (x 390), "B/W" on Blk / Wht (x 387).
 FIVE_POINT_GUIDE_NAMES = (HS_ROW + 'expect:ink:380,540,386,566 info wait expect:noink:380,540,389,566 '
                           'expect:ink:389,540,392,566 info wait expect:noink:380,540,386,566 expect:ink:386,540,389,566 '
-                          'info wait expect:ink:380,540,386,566 poweroff')
-FIVE_POINT_HEADER_BACK = (HS_ROW + 'expect:ink:496,112,540,138 ' + PM_MOVE('Highlight & Shadow', 'RGB curves') + ' ' +
+                          f'{HS_TO_RGB} expect:ink:380,540,386,566 poweroff')
+# The Tone Curve (menu-order): INFO goes on from Blk / Wht to the RGB curves, Red, Green, Blue, then back to Sh / Hi,
+# its guide "Sh/Hi" again. The H&S row's '*' counts the curves: up after a rear-dial click on Red, down after one back.
+RGB_ON = lambda c: f'expect:mem:{{cv_on}}=01000000 expect:mem:{{cv_c}}={c:02x}'
+TONE_CURVE_STEPS = (HS_ROW + f'{HS_TO_RGB} {RGB_ON(0)} info wait {RGB_ON(1)} info wait {RGB_ON(2)} info wait '
+                    f'expect:mem:{{cv_on}}=00000000 expect:mem:{{b5_pg}}=00 expect:ink:380,540,386,566 poweroff')
+TONE_CURVE_STAR = (HS_ROW + f'expect:noink:{HS_STAR_BOX} {HS_TO_RGB} main+1 wait expect:ink:{HS_STAR_BOX} '
+                   f'main-1 wait expect:noink:{HS_STAR_BOX} poweroff')
+FIVE_POINT_HEADER_BACK = (HS_ROW + 'expect:ink:496,112,540,138 ' + HS_TO_RGB + ' ' +
                           'expect:noink:494,84,540,140 expect:noink:848,84,896,140 expect:ink:546,112,610,138 poweroff')
 
 
@@ -648,8 +657,8 @@ PANEL_STEP_WRITE = lambda dial: (f'{dial}+1 wait fhash:a mids:{{manager}} {dial}
 # option B): the Color Mix and RGB curves pages' "Color [INFO]" is drawn as the tone curve's "Sh/Hi [INFO]" (rgbpics.guide5):
 # its white key is 60 px, x 459..518 on screen as Sh/Hi's (a5's mkguides key was 62 px, white to x 520).
 COLOR_GUIDE_KEY = 'expect:noink:516,545,518,560 expect:ink:518,545,519,560'
-COLOR_GUIDE_STYLE = f'{OPEN_MIX} {COLOR_GUIDE_KEY} {PM_MOVE("Color Mix", "RGB curves")} {COLOR_GUIDE_KEY} poweroff'
-MIX_STEP_WRITES_MODE = (f'{OPEN_MIX} {PANEL_STEP_WRITE("main")} {PANEL_STEP_WRITE("sub")} {PM_MOVE("Color Mix", "RGB curves")} '
+COLOR_GUIDE_STYLE = f'{OPEN_MIX} {COLOR_GUIDE_KEY} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} {COLOR_GUIDE_KEY} poweroff'
+MIX_STEP_WRITES_MODE = (f'{OPEN_MIX} {PANEL_STEP_WRITE("main")} {PANEL_STEP_WRITE("sub")} {PM_MOVE("Color Mix", "Highlight & Shadow")} {HS_TO_RGB} '
                         f'{PANEL_STEP_WRITE("main")} poweroff')
 VIVID_SIZE = 1660                 # the camera's own dial label picture
 WHEEL_RESET_LABEL = (f'{OPEN_WHEEL} info wait info wait {LABEL_IS("Hue")} menu wait menu wait s1 wait wait '
@@ -873,7 +882,7 @@ PAGE_TO_FILM_3 = 'right wait ' * 6 + 'ok wait wait'
 ASSIGN_C1 = 'menu wait' + ' right wait' * 7 + ' ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait'
 WB_SCREEN_AGAIN_A_PLUS_1 = 'ok wait ok wait down wait down wait ok wait right wait ok wait wait'
 # From the shooting screen: the RGB row, the rear dial once on Red's first point, out.
-OPEN_RGB = f'ok wait ok wait {PM_DOWN("RGB curves")}'
+OPEN_RGB = f'ok wait ok wait {PM_DOWN("Highlight & Shadow")} {HS_TO_RGB}'
 # borders: Picture Mode's Border row; COLOR 1's slot +50 is P + 82
 OPEN_BORDER = f'ok wait ok wait {PM_DOWN("Border")}'
 # border preview (2026-11-17): with a Border on the look, the shooting screen's grid shows the border's inner edge as
@@ -2889,6 +2898,12 @@ TESTS = {
     ],
     'five-point-curve-guide-names-the-page-that-is-on': [
         Boot(FIVE_POINT_GUIDE_NAMES),
+    ],
+    'tone-curve-info-steps-through-the-rgb-colours': [
+        Boot(TONE_CURVE_STEPS),
+    ],
+    'tone-curve-star-counts-the-rgb-curves': [
+        Boot(TONE_CURVE_STAR),
     ],
     'five-point-curve-on-the-sh-hi-and-mid-pages': [
         Boot(FIVE_POINT_ALL_PAGES),

@@ -2631,13 +2631,13 @@ pm_color:
  jmp pm_back                      /* 0x611bd90f: stores the count, copies the list */
 .balign 4
 pm_list:                          /* item ids, in Lightroom's panel order (menu-order, 2026-12-12): Picture Mode, then
-                                   * Basic (WB Compensation, Contrast, Highlight & Shadow), Tone Curve (RGB curves),
+                                   * Basic (WB Compensation, Contrast), Tone Curve (the H&S row; INFO reaches the RGB curves),
                                    * colour (the colour wheel, Split toning, Channel Swap, Color Mix), Detail
                                    * (Sharpness, Noise Filter), Lens (Vignette Correction), Effects (Shading, Glow /
                                    * Clarity, Halation, Film Grain: each one page of two values, rowpages.s), Border. Five rows a
                                    * page. No Tone Balance row (p4): it is the Split toning row's Balance step. AB_IT =
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
- .long 111, AB_IT, 8, 5398, RG_IT, 5397, ST_IT, SW_IT, MX_IT, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
+ .long 111, AB_IT, 8, 5398, 5397, ST_IT, SW_IT, MX_IT, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):

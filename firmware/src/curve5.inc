@@ -1,12 +1,13 @@
 /* ------------------------------------------------------------------ five-point curve (owner, 2026-11-22: "brings the
  * black/white grid into the shadow curves as a 1st and 5th point"; mock-up variant A, "pairs with INFO")
- * On a film (COLOR 1-4) the Highlight & Shadow row's INFO steps Sh / Hi -> Mid -> Blk / Wht -> Sh / Hi. The Blk / Wht
+ * On a film (COLOR 1-4) the Highlight & Shadow row's INFO steps Sh / Hi -> Mid -> Blk / Wht -> Sh / Hi.
+ * menu-order (2026-12-12): Blk / Wht -> the RGB page, Red -> Green -> Blue (b5_pg 1, cv_on 1) -> Sh / Hi: the Tone Curve. The Blk / Wht
  * page is the camera's H&S page in a mode of ours, as the RGB and Mix pages (rgbcurves.inc), cv_on = 3:
  *   Sh (the left header slot, event 0x9032) = the film's Blacks (P slot +47), Hi (the right one, 0x9031) = its Whites
  *   (+48), -7..+7; Mid = CV_MIDV, hidden. The header labels read "Blk" / "Wht" (cv_ic), the guide "Sh/Hi [INFO]".
  *   The picture (cv_draw's curve code on a made-up record, b5_dr): one white curve through five points, Blacks, Sh,
  *   Mid, Hi, Whites at 0 / 25 / 50 / 75 / 100 %, the two ends drawn big.
- * b5_pg (0 / 3) is the page while the row stays open: cv_hs (the row's update case) copies it to cv_on; another row
+ * b5_pg (0 / 1 / 3) is the page while the row stays open: cv_hs (the row's update case) copies it to cv_on; another row
  * (cv_pu) or any GUI state change (cv_gx) clears it. On the camera's Mid page b5_mid makes the guide read
  * "B/W [INFO]". The Blacks / Whites grid row is out of the list (pm_list); the H&S row's '*' counts them (b5_star).
  * Camera settings: none written here (the film's two slot bytes, saved as every edit: P+DIRTY). */
@@ -359,7 +360,7 @@ cv_gx:
  * panel for 5397 / 5398 (stock) and RG_IT / MX_IT (their panel kept in its outer look, mix test 6).
  * 5398 on a film (b5_fk, from b5_ev0 at this INFO): the panel's selector entry (0 outer = Sh / Hi, 1 middle = Mid)
  * and b5_pg give the step: Sh / Hi -> Mid as stock (b5_mid: its guide is ours); Mid -> Blk / Wht (the panel goes to
- * its outer look by itself; its 2191 write is refused by cv_sv); Blk / Wht -> Sh / Hi (the selector put on entry 1
+ * its outer look by itself; its 2191 write is refused by cv_sv); Blk / Wht -> RGB Red; Red -> Green -> Blue (cv_c); Blue -> Sh / Hi (the selector put on entry 1
  * first, so INFO's "up" lands on the outer look). Uses d0, a0. */
 cv_inf:
  exthu d2
@@ -403,7 +404,12 @@ cv_inf:
  movbu (b5_pg),d0
  cmp 0,d0
  beq 6f
- clr d0                           /* Blk / Wht -> Sh / Hi */
+ cmp 3,d0
+ beq 76f
+ movbu (cv_c),d0                  /* menu-order: RGB, Red -> Green -> Blue, then Sh / Hi */
+ cmp 2,d0
+ bcs 77f
+ clr d0                           /* Blue (before it Blk / Wht) -> Sh / Hi */
  movbu d0,(b5_pg)
  mov d0,(cv_on)
  mov 1,d0
@@ -419,6 +425,23 @@ cv_inf:
  add 8,d0
  movbu d0,(b5_t + 1)
  jmp b5_sel
+76:
+ mov 1,d0                         /* menu-order: Blk / Wht -> RGB, Red (the panel stays in its outer look) */
+ movbu d0,(b5_pg)
+ mov d0,(cv_on)
+ clr d0
+ movbu d0,(cv_c)
+ bra 78f
+77:
+ inc d0
+ movbu d0,(cv_c)
+78:
+ mov 1,d0
+ movhu d0,(SEL_I,a0)
+ mov (cv_gen),d0
+ inc d0
+ mov d0,(cv_gen)
+ jmp INF_GO
 6:
  mov (b5_fk),d0                   /* not a film: stock */
  cmp 0,d0
@@ -762,9 +785,20 @@ b5_star:
  add BWB,d0
  call fl_isdef,[d2,d3,a2],24
  cmp 0,d0
- bne 9f
+ bne 8f
  clr d2
  jmp STAR_END
+8:
+ mov d2,(b5_sd2)                  /* menu-order: the RGB curves too (as cv_star) */
+ mov (12,sp),d0
+ add -1,d0
+ clr d1
+ call ck_star,[d3,a2,a3],16
+ cmp 0,d2
+ bne 7f
+ jmp STAR_END
+7:
+ mov (b5_sd2),d2
 9:
  jmp HS_STAR
 
@@ -889,6 +923,8 @@ b5_mk:
  .balign 4
 b5_fk:                            /* the film k at the last INFO off our pages, -1 not a film */
  .long -1
+b5_sd2:                           /* b5_star's d2 around ck_star */
+ .long 0
 b5_rec:
  .space 20
 b5_pg:

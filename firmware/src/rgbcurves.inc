@@ -1216,6 +1216,9 @@ cv_ev:
 cv_ev5:
  cmp 0x9014,d0                    /* INFO: the next colour */
  bne 6f
+ movbu (b5_pg),d2                 /* menu-order: on the H&S row cv_inf steps the colour */
+ cmp 1,d2
+ beq 80f
  movbu (cv_c),d2
  inc d2
  cmp 3,d2
