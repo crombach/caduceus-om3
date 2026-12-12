@@ -1501,8 +1501,8 @@ cv_pic:
 .section .ext12,"ax"
 /* cv_draw: `call cv_draw,[d2,d3,a2,a3],128`: COLOR cv_k's three curves as a 300 x 300 OSD type-11 picture (the curve
  * layer's palette: white 14, black 2, grey 20, cv_col) at
- * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of each curve (lo / hi: this and the last column's
- * rows, 3 px for the selected colour) and each row's range of such columns (CW_XR), then row by row: the RGB page's tint, the diagonal, the selected curve (white), its 5 points
+ * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of the selected curve (lo / hi: this and the last
+ * column's rows, 3 px) and each row's range of such columns (CW_XR), then row by row: the RGB page's tint, the diagonal, the selected curve (white), its 5 points
  * (the selected one white, bigger: radius 8, else 5), runs packed five 12-bit tokens a 64-bit word. Locals: (4) k, (8) c, (12) p,
  * (16) y / x, (20) write pointer, (24) / (28) the word being packed, (32) tokens in it, (36) channel, (40) last row,
  * (44) live[k], (48..59) points' rows (u16), (60) colour, (64) the row's x, (68) run start, (72) half width,
@@ -1538,9 +1538,8 @@ cvd_rgb:
  movbu (cv_p),d0
  mov d0,(12,sp)
 cvd_go:
- clr d0                           /* 1. the spans, channel by channel */
+ mov (8,sp),d0                    /* 1. the spans, the selected colour's only (the only curve drawn) */
  mov d0,(36,sp)
-10:
  mov (36,sp),d0
  mov d0,d1
  add d1,d1
@@ -1681,11 +1680,6 @@ cvd_go:
  mov d0,(16,sp)
  cmp 300,d0
  bcs 15b
- mov (36,sp),d0
- inc d0
- mov d0,(36,sp)
- cmp 3,d0
- bcs 10b
  clr d2                           /* 2. the selected colour's points: rows (u16 at (48 + 2 i)) */
 20:
  mov (8,sp),d0
@@ -1779,26 +1773,46 @@ cvd_crv:
  add CV_TINT,d0
  mov d0,a1                        /* the colour's first entry */
  mov (16,sp),d2
- add -299,d2                      /* x + y - 299: below 0 above the diagonal */
+ add -299,d2                      /* s = x + y - 299: below 0 above the diagonal */
  mov CV_WRK + CW_ROW,a0
  mov 300,d3
-38:
- mov d2,d0
+38:                               /* a run of one entry: up to the next multiple of 64 in s, or s = 0 */
  mov a1,d1
- cmp 0,d0
+ cmp 0,d2
  bge 381f
+ mov d2,d0
  not d0
+ inc d0                           /* |s|, its run down to 64 (|s| & 63) + 1, or to 1 under 64 */
+ mov d0,d1
+ lsr 6,d1
+ add a1,d1
+ cmp 64,d0
+ bcs 382f
+ and 63,d0
  inc d0
  bra 382f
 381:
- add CV_TBAND,d1
-382:
+ add CV_TBAND,d1                  /* s >= 0: its run up to 64 - (s & 63) */
+ mov d2,d0
  lsr 6,d0
  add d0,d1
+ mov d2,d0
+ and 63,d0
+ not d0
+ add 65,d0
+382:
+ cmp d3,d0
+ bls 387f
+ mov d3,d0
+387:
+ add d0,d2
+ sub d0,d3
+386:
  movbu d1,(a0)
  inc a0
- inc d2
- add -1,d3
+ add -1,d0
+ bne 386b
+ cmp 0,d3
  bne 38b
  mov CV_WRK + CW_ROW,a0           /* the camera's grid lines (its graph is under our picture, on the same plane) */
  mov 20,d0
