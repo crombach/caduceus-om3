@@ -1518,12 +1518,15 @@ cv_pic:
 /* cv_draw: `call cv_draw,[d2,d3,a2,a3],128`: COLOR cv_k's three curves as a 300 x 300 OSD type-11 picture (the curve
  * layer's palette: white 14, black 2, grey 20, cv_col) at
  * CV_WRK + CW_ST, cv_desc's size and payload. Each column's span of each curve (lo / hi: this and the last column's
- * rows, 3 px for the selected colour) and each row's range of such columns (CW_XR), then row by row: the diagonal, the other two, the selected one, its 5 points
+ * rows, 3 px for the selected colour) and each row's range of such columns (CW_XR), then row by row: the RGB page's tint, the diagonal, the selected curve (white), its 5 points
  * (the selected one white, bigger: radius 8, else 5), runs packed five 12-bit tokens a 64-bit word. Locals: (4) k, (8) c, (12) p,
  * (16) y / x, (20) write pointer, (24) / (28) the word being packed, (32) tokens in it, (36) channel, (40) last row,
  * (44) live[k], (48..59) points' rows (u16), (60) colour, (64) the row's x, (68) run start, (72) half width,
  * (76) flat, (80) r, (84) dy, (88) point i. */
  .set CV_PX0, 0
+ .set CV_TINT, 32                 /* menu-order: the RGB page's tints, 32 + CV_TSTEP c + CV_TBAND side + band (build.py) */
+ .set CV_TSTEP, 10
+ .set CV_TBAND, 5
 cv_draw:
  mov (cv_on),d0                   /* colour mix: the Mix page's picture (mx_pre, mx_line) */
  cmp 2,d0
@@ -1782,6 +1785,59 @@ cvd_st:
  call mx_line,[d2,d3,a2,a3],20
  jmp cvd_enc
 cvd_crv:
+ mov (cv_on),d0                   /* menu-order: on the RGB page the background, above the diagonal toward the colour, */
+ cmp 1,d0                         /* below toward its complement, stronger every 64 px away (palette CV_TINT, build.py), */
+                                  /* and the grid over it */
+ bne 39f
+ mov (8,sp),d0
+ mov CV_TSTEP,d1
+ mul d1,d0
+ add CV_TINT,d0
+ mov d0,a1                        /* the colour's first entry */
+ mov (16,sp),d2
+ add -299,d2                      /* x + y - 299: below 0 above the diagonal */
+ mov CV_WRK + CW_ROW,a0
+ mov 300,d3
+38:
+ mov d2,d0
+ mov a1,d1
+ cmp 0,d0
+ bge 381f
+ not d0
+ inc d0
+ bra 382f
+381:
+ add CV_TBAND,d1
+382:
+ lsr 6,d0
+ add d0,d1
+ movbu d1,(a0)
+ inc a0
+ inc d2
+ add -1,d3
+ bne 38b
+ mov CV_WRK + CW_ROW,a0           /* the camera's grid lines (its graph is under our picture, on the same plane) */
+ mov 20,d0
+ mov (16,sp),d1
+ cmp 75,d1
+ beq 383f
+ cmp 150,d1
+ beq 383f
+ cmp 225,d1
+ bne 384f
+383:
+ mov 300,d3
+385:
+ movbu d0,(a0)
+ inc a0
+ add -1,d3
+ bne 385b
+ bra 39f
+384:
+ movbu d0,(75,a0)
+ movbu d0,(150,a0)
+ movbu d0,(225,a0)
+39:
  mov CV_WRK + CW_ROW,a0           /* the diagonal */
  mov 299,d0
  mov (16,sp),d1
@@ -1790,39 +1846,13 @@ cvd_crv:
  movbu d1,(d0,a0)
  clr d3                           /* the curves: the other two, then the selected one */
 33:
- mov (cv_on),d0                   /* five-point curve: one curve only */
- cmp 3,d0
- bne 331f
- cmp 2,d3
+ cmp 2,d3                         /* one curve only (menu-order: the RGB page's other two hidden too) */
  beq 331f
  jmp cvd_37
 331:
- mov (8,sp),d2
- add 1,d2
- add d3,d2
- cmp 3,d2
- bcs 34f
- add -3,d2
-34:
- cmp 2,d3
- bne 341f
- mov (8,sp),d2
-341:
- mov d2,d0                        /* its colour: bright if selected */
- asl 1,d0
- cmp 2,d3
- bne 342f
- inc d0
-342:
- mov cv_col,a0
- movbu (d0,a0),d0
- mov d0,(60,sp)
- mov (cv_on),d0                   /* five-point curve: white */
- cmp 3,d0
- bne 343f
+ mov (8,sp),d2                    /* the selected colour's, white */
  mov 14,d0
  mov d0,(60,sp)
-343:
  mov 600,d0
  mul d2,d0
  mov d0,d1
@@ -1878,12 +1908,8 @@ cvd_37:
  mov (16,sp),d1
  sub d0,d1
  mov d1,(84,sp)                   /* dy */
- mov 5,d0                         /* r: 5, the selected point 8; its fill white, else the colour */
- mov (8,sp),d1
- asl 1,d1
- inc d1
- mov cv_col,a0
- movbu (d1,a0),d1
+ mov 5,d0                         /* r: 5, the selected point 8; its fill white (menu-order: all of them) */
+ mov 14,d1
  mov (12,sp),d3
  cmp d3,d2
  bne 41f

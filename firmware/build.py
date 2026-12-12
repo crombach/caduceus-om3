@@ -699,6 +699,20 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, argb)
+    # menu-order: the RGB page's background tints (cv_draw, CV_TINT): per colour R / G / B, 5 above the diagonal toward
+    # the colour, then 5 below toward its complement, stronger away from the diagonal. Opaque, mixed here over the
+    # graph's grey (29): the picture replaces the graph's pixels on its plane, and live view would show through a
+    # translucent entry. Fillers 32..61 (and copies).
+    TINT, TALPHA, GRAPH = sy['CV_TINT'], (0x20, 0x38, 0x50, 0x68, 0x80), 29
+    mix = lambda rgb, a: 0xff000000 | sum((GRAPH + (((rgb >> k) & 255) - GRAPH) * a // 255) << k for k in (0, 8, 16))
+    assert (sy['CV_TSTEP'], sy['CV_TBAND']) == (2 * len(TALPHA), len(TALPHA))
+    for c, pair in enumerate(((0xff3030, 0x30ffff), (0x30ff30, 0xff30ff), (0x3c78ff, 0xffff30))):
+        for side, rgb in enumerate(pair):
+            for band, a in enumerate(TALPHA):
+                i = TINT + 2 * len(TALPHA) * c + len(TALPHA) * side + band
+                for j in (i, i + 128):
+                    assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
+                    struct.pack_into('<I', m, o(PAL) + 4 * j, mix(rgb, a))
     # wheel-hsl-view h3: the H / S / L bar writes its colours into the guide plane's palette (GUI layer 1, palette 62:
     # record 0x614a6bf0 -> 0x614a67f0) at run time (hbar.s hb_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.

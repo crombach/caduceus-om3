@@ -386,6 +386,12 @@ TONE_CURVE_STEPS = (HS_ROW + f'{HS_TO_RGB} {RGB_ON(0)} info wait {RGB_ON(1)} inf
                     f'expect:mem:{{cv_on}}=00000000 expect:mem:{{b5_pg}}=00 expect:ink:380,540,386,566 poweroff')
 TONE_CURVE_STAR = (HS_ROW + f'expect:noink:{HS_STAR_BOX} {HS_TO_RGB} main+1 wait expect:ink:{HS_STAR_BOX} '
                    f'main-1 wait expect:noink:{HS_STAR_BOX} poweroff')
+# The RGB pages' background (menu-order): above the diagonal toward the colour, below toward its complement, strongest
+# in the corners (luma at the graph's top-left and bottom-right: red 69 / cyan 110, green 99). Blk / Wht keeps the
+# camera's grey (29) in both.
+TC_CORNERS = lambda lo1, hi1, lo2, hi2: f'expect:pxy:554,160,{lo1},{hi1} expect:pxy:834,440,{lo2},{hi2}'
+TONE_CURVE_TINT = (HS_ROW + f'info wait info wait {TC_CORNERS(20, 40, 20, 40)} info wait {TC_CORNERS(60, 80, 100, 120)} '
+                   f'info wait {TC_CORNERS(90, 110, 70, 90)} poweroff')
 FIVE_POINT_HEADER_BACK = (HS_ROW + 'expect:ink:496,112,540,138 ' + HS_TO_RGB + ' ' +
                           'expect:noink:494,84,540,140 expect:noink:848,84,896,140 expect:ink:546,112,610,138 poweroff')
 
@@ -2901,6 +2907,9 @@ TESTS = {
     ],
     'tone-curve-info-steps-through-the-rgb-colours': [
         Boot(TONE_CURVE_STEPS),
+    ],
+    'tone-curve-rgb-pages-tinted-toward-the-colour': [
+        Boot(TONE_CURVE_TINT),
     ],
     'tone-curve-star-counts-the-rgb-curves': [
         Boot(TONE_CURVE_STAR),
