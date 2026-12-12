@@ -75,6 +75,10 @@ Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. T
    function `st_run` applies, and LookLab plots `curveDelta`, its exact copy (`research/rgbcurves/model.py`). It is a
    smooth monotone cubic (Fritsch-Butland). Unlike Lightroom's spline it never overshoots a point, so a peak is flat
    on top.
+5. **RGB curves as smooth as Lightroom's (chosen 2026-12-12).** The tangents change from Fritsch-Butland (monotone,
+   flat at a peak) to Catmull-Rom, which overshoots a point as Lightroom's spline does: `cv_prm` / `cv_d` on the camera,
+   `webapp/src/curves.ts` and `research/rgbcurves/model.py` together, so the drawing still is the processing. The 20
+   built-in films' RGB curves shift slightly; Highlight & Shadow's curves are untouched.
 
 After steps 2 and 3, 16 rows:
 - Picture Mode · WB Compensation · Contrast · Tone Curve · Color wheel
