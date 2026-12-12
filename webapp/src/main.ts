@@ -359,8 +359,9 @@ function sectionName(g: Element): string {
   if (lbl) return [...lbl.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim();
   const rows = [...g.querySelectorAll('.cname')].map((c) => c.textContent ?? '');
   if (rows.some((r) => r.startsWith('Channel Swap'))) return 'Channel Swap';
-  if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast & Sharpness';
-  if (rows.some((r) => r.startsWith('Noise Filter'))) return 'Noise, Shading & Glow';
+  if (rows.some((r) => r.startsWith('Contrast'))) return 'Contrast';
+  if (rows.some((r) => r.startsWith('Sharpness'))) return 'Detail & Lens';
+  if (rows.some((r) => r.startsWith('Shading'))) return 'Shading, Glow & Halation';
   if (rows.some((r) => r.startsWith('Film Grain'))) return 'Grain & Border';
   return 'More settings';
 }
@@ -2487,25 +2488,25 @@ function renderOm3Editor(l: Look) {
         }),
       }, l.notes),
       h('span', { id: 'notes-help', class: notesBytes() > NOTE_MAX ? 'help err' : 'help' }, `${notesBytes()} / ${NOTE_MAX} bytes · kept in the looks file (not on the card)`)),
-    mixPanel(l, changed),
-    swapRow(l, changed),
-    rgbPanel(l, changed),
-    hslPanel(l, changed, 'colour'),
-    hslPanel(l, changed, 'split'),
     wbPanel(l, changed),
-    tonePanel(l, changed),
     h('div', { class: 'group cam rows' },
       crow('Contrast', OM3.contrast, () => l.advice.contrast ?? 0, (x) => { l.advice.contrast = x; }, [
         'The camera\'s Contrast for this film, −2 to +2. + makes the picture punchier: on the OM-3 mostly brighter highlights, with slightly deeper shadows; − makes it flatter and softer.',
-        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use Highlight & Shadow (its five-point curve).']),
+        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use Highlight & Shadow (its five-point curve).'])),
+    tonePanel(l, changed),
+    rgbPanel(l, changed),
+    hslPanel(l, changed, 'colour'),
+    hslPanel(l, changed, 'split'),
+    swapRow(l, changed),
+    mixPanel(l, changed),
+    h('div', { class: 'group cam rows' },
       (() => {
         const { inp, out } = slider(SHARP.lo, SHARP.hi, l.advice.sharpness ?? 0, (x) => { l.advice.sharpness = x; changed(); }, sharpLabel, 'Sharpness');
         return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Sharpness'), steps(inp), out), 'Sharpness', [
           'The camera\'s sharpening for photos with this film: 0 is its normal, +1 and +2 crisper, −1 to −4 softer, −5 Off (no sharpening, the most film-like).',
           'How to use: drag the slider or use − / +; double-click for 0. The preview shows the change at this size; up close the camera\'s effect is finer.',
           fwLine('Firmware v0.22', 'needed below −2.')]);
-      })()),
-    h('div', { class: 'group cam rows' },
+      })(),
       cseg('Noise Filter', [['off', 'Menu'], ['film', 'Off'], ['fine', 'Low'], ['standard', 'Std'], ['high', 'High']], l.grain,
         (x) => { l.grain = x as Look['grain']; renderEditor(); changed(); }, [
           'The camera\'s noise reduction for photos with this film. Menu keeps whatever the camera\'s menu is set to; Off, Low, Std (Standard) and High override it for this film. Lower settings keep more fine detail and a little noise (more film-like); High smooths more, which helps at high ISO.',
@@ -2516,7 +2517,8 @@ function renderOm3Editor(l: Look) {
       }, [
         'Off leaves the lens\'s own darker corners, as many film cameras did; On lets the camera brighten them as it normally does.',
         'How to use: pick Off or On. The preview shows Off as a typical prime at f/4 (corners about 15 % darker); wide-open apertures and wide lenses darken the corners more.',
-        fwLine('Firmware v0.21', 'needed for the choice; before it every film keeps the camera\'s correction.')]),
+        fwLine('Firmware v0.21', 'needed for the choice; before it every film keeps the camera\'s correction.')])),
+    h('div', { class: 'group cam rows' },
       crow('Shading Effect', OM3.shading, () => l.vignette, (x) => { l.vignette = x; }, [
         'The camera\'s own Shading, −5 to +5: − darkens the edges and corners toward black, + lightens them toward white; the middle of the picture is left alone.',
         'Every level is strong: even 1 takes the corners most of the way, and each step adds a little more (measured on an OM-3).',

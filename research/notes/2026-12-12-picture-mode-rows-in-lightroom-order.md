@@ -1,0 +1,42 @@
+---
+date: 2026-12-12
+status: record
+areas: [menus]
+branch: feature/menu-order
+---
+
+## Picture Mode rows in Lightroom's panel order: the plan
+
+The rows were in an order that was hard to search. They now follow Lightroom's and Camera Raw's panels: Basic, Tone
+Curve, colour, Detail, Lens, Effects. LookLab's editor follows the same order. Three steps, all on
+`feature/menu-order`, done only after a camera test.
+
+1. **Reorder:** `pm_list` in `firmware/src/editor.s`, LookLab's panels, `docs/USING.md`. The same 19 rows, so no
+   code moves. The emulator tests reach rows through `PM_ROWS` in `tools/test/emu_test.py`.
+   Pages of five:
+   - Picture Mode · WB Compensation · Contrast · Highlight & Shadow · RGB
+   - Color wheel · Split toning · Channel Swap · Color Mix · Sharpness
+   - Noise Filter · Vignette Correction · Shading · Glow / Clarity · Halation
+   - Halation Radius · Film Grain · Grain Size · Border
+2. **Halation + Halation Radius and Film Grain + Grain Size, one row each.** INFO steps the row's pages, as on Split
+   toning and the curves: Halation: Strength -> Radius; Film Grain: Strength -> Size. The dials set the page's value,
+   and the guide names the page. At strength 0 the row reads Off. Unknown: whether INFO reaches our code on a slider
+   row (Split toning gets it through `cv_inf` on the wheel's screen). An emulator probe answers that first. If it
+   does not, the row needs its own screen.
+3. **Highlight & Shadow + RGB as one Tone Curve row.** INFO steps Sh / Hi, Mid, Blk / Wht, Red, Green, Blue. Both
+   rows already draw our pages on the camera's H&S screen (`curve5.inc`, `rgbcurves.inc`). Unknown: whether the
+   camera's own row name (item 5398) can be replaced. Check that first.
+4. **RGB curve pages drawn as Lightroom's.** The graph's area above the diagonal fades toward the channel's colour
+   and below it toward the opposite one: red / cyan, green / magenta, blue / yellow. LookLab: an SVG gradient. Camera:
+   the curve picture is a paletted OSD stream (`cv_draw`), so a gradient needs palette entries of its own (as the
+   Split toning bar's, `mkhbar.PAL_TABLE`) and makes the stream bigger. Unknown: how many steps fit.
+   The drawn curve already is the applied one (analysis, 2026-12-12): the camera draws each column with `cv_d`, the
+   function `st_run` applies, and LookLab plots `curveDelta`, its exact copy (`research/rgbcurves/model.py`). It is a
+   smooth monotone cubic (Fritsch-Butland). Unlike Lightroom's spline it never overshoots a point, so a peak is flat
+   on top.
+
+After steps 2 and 3, 16 rows:
+- Picture Mode · WB Compensation · Contrast · Tone Curve · Color wheel
+- Split toning · Channel Swap · Color Mix · Sharpness · Noise Filter
+- Vignette Correction · Shading · Glow / Clarity · Halation · Film Grain
+- Border

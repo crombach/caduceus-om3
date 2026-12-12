@@ -2630,15 +2630,14 @@ pm_color:
  mov PM_N,d0
  jmp pm_back                      /* 0x611bd90f: stores the count, copies the list */
 .balign 4
-pm_list:                          /* item ids, in the order the owner reads them (v0.23 test 15): the look (Picture Mode,
-                                   * the colour wheel), tone (Contrast, Highlight & Shadow, Blacks, Whites), white balance
-                                   * (A-B, G-M), detail (Sharpness, Noise Filter = NR), lens (Vignette Correction =
-                                   * VigFix, Shading), finish (Film Grain Effect = Grain) */
- /* p4 (owner, 2026-11-23: "We can also now remove the tone balance row as well"): no Tone Balance row (TB_IT); Tone
-  * Balance (slot +33) is the Split toning row's Balance step. (v0.41-a2 had Highlight & Shadow before RGB curves; owner
-  * on the camera: "Lets place the tone curve back to where is was": v0.41-a3 has it after WB again) */
- .long 111, MX_IT, RG_IT, 5397, ST_IT, AB_IT, 5398, 8, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT, SW_IT   /* + Channel Swap (last; swaprow.s). Halation Radius: RZ_IT under Halation (hrrow.s). better grain g2: Film Grain Effect (5400, Off / Low / Med / High) -> our strength slider GS_IT and the Grain Size row SZ_IT. borders: + Border (last).  colour menu (test 7, owner-approved spec): pages of five: the film and its colour in the camera's order (mix, curves, wheel, split tone balance), white balance and tone, detail / lens / light, grain. v0.25: Shading back,
-                                    Glow / Clarity and Frame rows; AB_IT = the WB grid (no G-M row) */
+pm_list:                          /* item ids, in Lightroom's panel order (menu-order, 2026-12-12): Picture Mode, then
+                                   * Basic (WB Compensation, Contrast, Highlight & Shadow), Tone Curve (RGB curves),
+                                   * colour (the colour wheel, Split toning, Channel Swap, Color Mix), Detail
+                                   * (Sharpness, Noise Filter), Lens (Vignette Correction), Effects (Shading, Glow /
+                                   * Clarity, Halation, Halation Radius, Film Grain, Grain Size), Border. Five rows a
+                                   * page. No Tone Balance row (p4): it is the Split toning row's Balance step. AB_IT =
+                                   * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
+ .long 111, AB_IT, 8, 5398, RG_IT, 5397, ST_IT, SW_IT, MX_IT, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
