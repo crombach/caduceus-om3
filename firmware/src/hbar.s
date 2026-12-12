@@ -308,6 +308,7 @@ hb_rd:
  mov d0,(hb_key)
  mov -1,d1                        /* the Split toning panel's picture and colours are gone (stwheel.s) */
  mov d1,(st_key)
+ mov d1,(pg_key)                  /* the Halation / Film Grain page's too (rowpages.s) */
  call hb_spal,[d2,d3,a2,a3],20    /* the colour's 13 palette entries */
 9:
  mov (4,sp),d0

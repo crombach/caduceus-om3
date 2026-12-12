@@ -2634,10 +2634,10 @@ pm_list:                          /* item ids, in Lightroom's panel order (menu-
                                    * Basic (WB Compensation, Contrast, Highlight & Shadow), Tone Curve (RGB curves),
                                    * colour (the colour wheel, Split toning, Channel Swap, Color Mix), Detail
                                    * (Sharpness, Noise Filter), Lens (Vignette Correction), Effects (Shading, Glow /
-                                   * Clarity, Halation, Halation Radius, Film Grain, Grain Size), Border. Five rows a
+                                   * Clarity, Halation, Film Grain: each one page of two values, rowpages.s), Border. Five rows a
                                    * page. No Tone Balance row (p4): it is the Split toning row's Balance step. AB_IT =
                                    * the WB grid (no G-M row). tools/test/emu_test.py PM_ROWS lists the same order. */
- .long 111, AB_IT, 8, 5398, RG_IT, 5397, ST_IT, SW_IT, MX_IT, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, RZ_IT, GS_IT, SZ_IT, FR_IT
+ .long 111, AB_IT, 8, 5398, RG_IT, 5397, ST_IT, SW_IT, MX_IT, 7, NR_IT, VF_IT, 5399, GL_IT, HL_IT, GS_IT, FR_IT
 .set PM_N, (. - pm_list) / 4
 
 /* Picture Mode rows of COLOR 1-4 that are Extras settings of the selected look (slot k = P + 32 + 64k):
@@ -8750,6 +8750,17 @@ gd_sel:
  * and Light equal), so a film's '*' marks what was changed on it. Anything else: ed_isdef as before. Locals (4) id,
  * (8) record offset. */
 fl_isdef:
+ mov d0,d1                        /* menu-order: Halation with its Radius, Film Grain with its Size (rowpages.s) */
+ exthu d1
+ add -HLB,d1
+ cmp 4,d1
+ bcs 1f
+ add HLB - GSB,d1
+ cmp 4,d1
+ bcc fl_isdef0
+1:
+ jmp mo_def
+fl_isdef0:
  mov d0,(4,sp)
  PVAL 90f
  mov (LPTR,a2),d1
@@ -25055,8 +25066,9 @@ bb_l:
  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
- .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext15) */
+ .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
+ .include "rowpages.s"            /* menu-order: the Halation and Film Grain pages, both values at once (ext11) */
  .include "abkt.s"                /* #114: COLOR 1-4 out of ART BKT (ext6) */
  .include "gridlines.s"           /* #104: Cross and Ticks in the Displayed Grid list (ext1, ext13, ext14, ext15) */
  .include "fnlever.s"              /* #31: the Fn lever keeps Drive / Subject Detection per position (ext1, ext16) */

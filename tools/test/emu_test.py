@@ -285,7 +285,7 @@ NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if s
 PM_ROWS = {'Picture Mode': 111, 'WB Compensation': 5384, 'Contrast': 8, 'Highlight & Shadow': 5398, 'RGB curves': 5378,
            'Color wheel': 5397, 'Split toning': 5375, 'Channel Swap': 5374, 'Color Mix': 5377, 'Sharpness': 7,
            'Noise Filter': 5394, 'Vignette Correction': 5389, 'Shading': 5399, 'Glow': 5382, 'Halation': 5380,
-           'Halation Radius': 5376, 'Film Grain': 5388, 'Grain Size': 5387, 'Border': 5381}
+           'Film Grain': 5388, 'Border': 5381}
 PM_PAGE, PM_ROW_TOP, PM_ROW_PITCH = 5, 84, 74   # rows a page; a row's '*' box: its top on the page and the step between rows
 _PM_AT = {name: i for i, name in enumerate(PM_ROWS)}
 def PM_MOVE(frm, to):
@@ -441,6 +441,13 @@ GUIDE_PLACE = f'{RECT_IS(0x61451e40, 116, 157, 514, 400, 64)} {RECT_IS(0x61451e5
 STRIP_IS = lambda sc, ss, hc, hs, b, mode: (lambda s: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
                                                        f'expect:mem:{GDESC + 12:x}={U32(len(s))} expect:mem:{GDESC:x}+10*={s.hex()}')(
     mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
+# menu-order: the Halation and Film Grain pages (card/mkrowpage.py) in the same picture, byte for byte: page p (0
+# Halation, 1 Film Grain), Strength s, Radius / Size b (1..3)
+import mkrowpage  # noqa: E402
+_PG = mkrowpage.pieces()
+PAGE_IS = lambda p, s, b: (lambda x: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)}{U16(mkhbar.PH)} '
+                                     f'expect:mem:{GDESC + 12:x}={U32(len(x))} expect:mem:{GDESC:x}+10*={x.hex()}')(
+    mkrowpage.stream(p, s, b, _PG))
 PAL_STRIP = lambda sc, ss, hc, hs, mode: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}='
                                           f'{"".join(U32(x) for x in mkstwheel.argb(sc, ss, hc, hs, mode))}')
 SHADOWS_GUIDE = len(mkguides.encode11(bytes(mkguides.build('Shadows').flatten()), 175, 50))
@@ -951,19 +958,22 @@ BAR_DIAL = lambda moves, off, two, three, one: (
     f'{CONTRAST_CLICKS} {moves} right wait right wait expect:p:{off}={two} main+1 wait expect:p:{off}={three}'
     f' sub+1 wait sub+1 wait expect:p:{off}={one} menu wait wait s1 wait wait poweroff')
 GLOW_DIAL = BAR_DIAL(PM_MOVE('Contrast', 'Glow') + ' ', 81, 'fe', 'fd', 'ff')
-HALATION_DIAL = BAR_DIAL(PM_MOVE('Contrast', 'Halation') + ' ', 62, '02', '03', '01')
+# menu-order: Halation and Film Grain are pages of two values: the rear dial steps Strength as Contrast's (+1 up), the
+# front dial the Radius / Size as Contrast's (sub+1 down)
+PAGE_DIAL = lambda row, off, two, one: (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", row)} main+1 wait main+1 wait expect:p:{off}={two}'
+                                        f' main-1 wait expect:p:{off}={one} sub+1 wait menu wait wait s1 wait wait poweroff')
+HALATION_DIAL = PAGE_DIAL('Halation', 62, '02', '01')
 # p4: Tone Balance has no row of its own: on the Split toning row's Balance step the rear dial steps it as Contrast
 # (+1 up), and the front dial does nothing there (w8).
 BALANCE_DIAL = (f'{CONTRAST_CLICKS} {PM_MOVE("Contrast", "Split toning")} info wait main+1 wait expect:p:65=01 main+1 wait expect:p:65=02 '
                 f'sub+1 wait sub+1 wait expect:p:65=02 main-1 wait expect:p:65=01 menu wait wait s1 wait wait poweroff')
-GRAIN_DIAL = BAR_DIAL(PM_MOVE('Contrast', 'Film Grain') + ' ', 85, '01', '02', '01')
-GRAIN_1_MEDIUM = '^Film Grain on COLOR 1-4: 1 Medium, Off, Off, Off$'
+GRAIN_DIAL = PAGE_DIAL('Film Grain', 85, '01', '01')
 # better grain g2: the Film Grain strength row (Grain Size under it); COLOR 1's level byte +53 is P + 85
 OPEN_GRAIN = f'ok wait ok wait {PM_DOWN("Film Grain")}'
 GRAIN_2_COARSE = '^Film Grain on COLOR 1-4: 2 Coarse, Off, Off, Off$'
-# Halation Radius: its row (under Halation, Film Grain under it); kept in the curves record's spare byte G
-# with the grain (the debug log's NOW lines)
-OPEN_RADIUS = f'ok wait ok wait {PM_DOWN("Halation Radius")}'
+# Halation with its Radius on one page (menu-order; the Radius kept in the curves record's spare byte G with the
+# grain, the debug log's NOW lines)
+OPEN_HALATION = f'ok wait ok wait {PM_DOWN("Halation")}'
 # Film Rolls on the card (frcard.s / frblock.s): the Film Roll row is the last of Picture Mode (after PM_ROWS) and only there
 # while OM3MOD/FILMROLL/FILMROLL.BIN is loaded; without it the step past the last row wraps to the top (item 111)
 OPEN_ROLL = 'ok wait ok wait' + ' down wait' * len(PM_ROWS)   # one step past the last row: the roll row, or the top
@@ -1010,7 +1020,7 @@ REWIND = lambda shot: ' sub-1 wait wait' * ((shot + 1) // 2)   # test 28: the re
 LEN_UP, LEN_DOWN = 'sub-1 wait wait', 'sub+1 wait wait'  # the rear dial on the film row: the length one up / down
 #         # the crank (owner, 2026-11-25): with frames shot the row is two
                                                   # "Rewind" cells, one click a frame
-RADIUS_LINE = lambda r: f'^Halation Radius on COLOR 1-4: {r}, Bloom, Bloom, Bloom$'
+RADIUS_LINE = lambda r: f'^Halation Radius on COLOR 1-4: {r}, Medium, Medium, Medium$'   # menu-order: Bloom retired, as built reads Medium
 # Channel Swap: the Channel Swap row; kept in the curves record's flags byte, bits 3..5
 OPEN_SWAP = f'ok wait ok wait {PM_DOWN("Channel Swap")}'
 SWAP_LINE = lambda c1: f'^Channel Swap on COLOR 1-4: {c1}, Off, Off, Off$'
@@ -1790,9 +1800,9 @@ TESTS = {
     'border-dial-steps-as-contrast': [Boot(DIAL_AS_CONTRAST)],
     # dial direction: the rear and front dials step Glow, Halation, Split Tone Balance and Film Grain as Contrast.
     'glow-dial-steps-as-contrast': [Boot(GLOW_DIAL)],
-    'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL)],
+    'halation-dial-steps-as-contrast': [Boot(HALATION_DIAL, expect=[RADIUS_LINE('Tight')])],
     'split-tone-balance-dial-steps-as-contrast': [Boot(BALANCE_DIAL)],
-    'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_1_MEDIUM])],
+    'grain-dial-steps-as-contrast': [Boot(GRAIN_DIAL, expect=[GRAIN_LINE('1 Fine')])],
     # #127 band: Border +3 paints the picture's outer 26 px white on the shooting screen, -3 black with a gray outer edge.
     'border-band-white-at-plus': [Boot(f's1 wait wait {BAND_OFF} {BORDER_TO_3} {BAND_WHITE} poweroff')],
     # The shipped frame line (layer 1, index 125) at the band's inner edge is painted clear while the band shows.
@@ -2157,11 +2167,12 @@ TESTS = {
         Boot(f's1 wait wait {OPEN_IMAGE_ASPECT}' + ' down wait' * 6 + f' {ASPECT_ROW_NAMES} fhash:xpan down wait '
              f'{ASPECT_ROW_NAMES} fhash:w21 expect:fdiff:xpan:w21 menu wait menu wait s1 wait wait poweroff'),
     ],
-    # better grain g2: the Film Grain row steps 0..5 (no step past 5) and keeps the old level byte in step (5 -> High 3,
-    # 2 -> Low 1); the Grain Size row (Medium -> Coarse); both kept over a power-off (the debug log's NOW line).
+    # better grain g2: Film Grain's Strength steps 0..5 (no step past 5) and keeps the old level byte in step (5 -> High
+    # 3, 2 -> Low 1); its Size (menu-order: the same page, the front dial) Medium -> Coarse; both kept over a power-off
+    # (the debug log's NOW line).
     'grain-rows-strength-and-size-kept': [
-        Boot(f's1 wait wait {OPEN_GRAIN}' + ' right wait' * 7 + ' expect:p:85=03 left wait left wait left wait'
-             ' expect:p:85=01 down wait right wait menu wait wait s1 wait wait poweroff', expect=[GRAIN_2_COARSE]),
+        Boot(f's1 wait wait {OPEN_GRAIN}' + ' main+1 wait' * 7 + ' expect:p:85=03 main-1 wait main-1 wait main-1 wait'
+             ' expect:p:85=01 sub-1 wait sub-1 wait menu wait wait s1 wait wait poweroff', expect=[GRAIN_2_COARSE]),
         Boot('wait wait s1 wait wait expect:p:85=01 poweroff', expect=[GRAIN_2_COARSE]),
     ],
     # Halation Radius: the row steps Bloom -> Tight -> Medium (a choice row: it wraps, Wide -> Bloom, as the others); a
@@ -2690,12 +2701,15 @@ TESTS = {
         Boot(f'{PK_HELD(1)} menu wait wait {PK_OFFNOW} menu wait wait {PK_ONNOW} {PK_END}', env=PK_ENV,
              expect=[PK_LINE(0, 1, 1, 0, pa=(1, 1, 3, 1, 0, 0))]),
     ],
+    # menu-order: on the Halation page the front dial steps the Radius (Medium as built -> Tight, no step past it); a
+    # Film Grain strength set after it keeps the radius (gs_wr / rz_gk), and the radius set back to Medium keeps the
+    # grain (rz_wr); all kept over a power-off.
     'halation-radius-row-kept-with-grain': [
-        Boot(f's1 wait wait {OPEN_RADIUS}' + ' right wait' * 2 + ' down wait right wait right wait'
-             ' menu wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Medium'), GRAIN_2_MEDIUM]),
-        Boot('wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Medium'), GRAIN_2_MEDIUM]),
-        Boot(f'wait wait s1 wait wait {OPEN_RADIUS}' + ' left wait' * 2 + ' menu wait wait s1 wait wait poweroff',
-             expect=[RADIUS_LINE('Bloom'), GRAIN_2_MEDIUM]),
+        Boot(f's1 wait wait {OPEN_HALATION} sub+1 wait sub+1 wait down wait main+1 wait main+1 wait'
+             ' menu wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Tight'), GRAIN_2_MEDIUM]),
+        Boot('wait wait s1 wait wait poweroff', expect=[RADIUS_LINE('Tight'), GRAIN_2_MEDIUM]),
+        Boot(f'wait wait s1 wait wait {OPEN_HALATION} sub-1 wait menu wait wait s1 wait wait poweroff',
+             expect=[RADIUS_LINE('Medium'), GRAIN_2_MEDIUM]),
     ],
     # One films file (filmsfile.s): OM3MOD/FILMS.BIN holds the films' card files as parts. A part is read as
     # its own file would be; it wins over that file; a name FILMS.BIN does not hold, or a FILMS.BIN that is not one,
@@ -2812,10 +2826,10 @@ TESTS = {
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff', card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_GRAIN'},
              expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('4 Coarse'), RADIUS_LINE('Wide')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_A'},
-             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('5 Medium'), RADIUS_LINE('Bloom')]),
+             expect=[FILM_2_LINE, *ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('5 Medium'), RADIUS_LINE('Medium')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('4 Coarse'), RADIUS_LINE('Wide')]),
-        Boot(f'wait wait s1 wait wait {OPEN_RADIUS} left wait down wait left wait menu wait wait s1 wait wait poweroff',
+        Boot(f'wait wait s1 wait wait {OPEN_HALATION} sub+1 wait down wait main-1 wait menu wait wait s1 wait wait poweroff',
              expect=[GRAIN_LINE('3 Coarse'), RADIUS_LINE('Medium')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_A'},
              expect=[*ck_line('yes', 'taken', 20, 15, 1), GRAIN_LINE('3 Coarse'), RADIUS_LINE('Medium')]),
@@ -2823,7 +2837,7 @@ TESTS = {
     'curves-file-grain-out-of-range-not-valid': [
         Boot(f's1 wait wait {PICK_FILM_2} s1 wait wait poweroff',
              card={'LOOKS.BIN': 'LOOKS_GRAIN', 'CURVES.BIN': 'CURVES_GRAIN_BAD'},
-             expect=[FILM_2_LINE, *ck_line('no', 'not valid', 0, 15, 0), GRAIN_LINE('5 Medium'), RADIUS_LINE('Bloom')]),
+             expect=[FILM_2_LINE, *ck_line('no', 'not valid', 0, 15, 0), GRAIN_LINE('5 Medium'), RADIUS_LINE('Medium')]),
         Boot('wait wait s1 wait wait poweroff', card={'CURVES.BIN': 'CURVES_GRAIN_V1'},
              expect=[*ck_line('no', 'not valid', 0, 15, 0), GRAIN_LINE('5 Medium')]),
     ],
@@ -2986,6 +3000,22 @@ TESTS = {
     ],
     'split-tone-bar-has-an-info-hint': [
         Boot(SPLIT_INFO_HINT),
+    ],
+    # menu-order: Halation's and Film Grain's rows open their page (no camera wheel, no "Color" / "Tint", no dial
+    # mark): the rear dial steps Strength, the front dial Radius / Size, each on the page at once; INFO changes nothing;
+    # the row's '*' follows the Radius alone too
+    'halation-and-grain-pages-show-both-values': [
+        Boot(f's1 wait wait {OPEN_HALATION} {AXIS_IS(6)} {PAGE_IS(0, 0, 2)} {LABEL_IS("blank")} {MARK_IS(False)} '
+             f'expect:noink:{COLOR_WORDS} expect:noink:{STAR_BOX("Halation")} sub-1 wait {PAGE_IS(0, 0, 3)} '
+             f'expect:ink:{STAR_BOX("Halation")} main+1 wait expect:p:62=01 {PAGE_IS(0, 1, 3)} info wait {PAGE_IS(0, 1, 3)} '
+             f'down wait {PAGE_IS(1, 0, 2)} sub+1 wait {PAGE_IS(1, 0, 1)} main+1 wait main+1 wait {PAGE_IS(1, 2, 1)} '
+             f'up wait {PAGE_IS(0, 1, 3)} menu wait wait s1 wait wait poweroff',
+             expect=[RADIUS_LINE('Wide'), GRAIN_LINE('2 Fine')]),
+    ],
+    # ... and the rows around them get the camera's own back: Border's slider, the Split toning row's Shadows page and bar
+    'halation-page-leaves-the-other-rows-as-they-were': [
+        Boot(f's1 wait wait {OPEN_HALATION} {PAGE_IS(0, 0, 2)} {PM_MOVE("Halation", "Split toning")} {AXIS_IS(5)} '
+             f'{STRIP_IS(0, 0, 0, 0, 0, 0)} {MARK_IS(True)} {LABEL_IS("Tint")} poweroff'),
     ],
     'split-tone-balance-hides-the-dial-mark': [
         Boot(SPLIT_BALANCE_NO_MARK),

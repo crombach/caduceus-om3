@@ -249,8 +249,8 @@ lg_rzn:
  ret [d2,d3,a2,a3],24
 lg_rz0:
  .asciz "\r\nHalation Radius on COLOR 1-4: "
-lg_rzw:
- .ascii "Bloom\000Tight\000Medium\000Wide\000"
+lg_rzw:                           /* menu-order: 0 (as built) is Medium, Bloom retired */
+ .ascii "Medium\000Tight\000Medium\000Wide\000"
  .balign 4
 
  .balign 8

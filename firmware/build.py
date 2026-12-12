@@ -332,6 +332,10 @@ def build(defaults, testfile, out):
     assert int(bars.split('.set HB_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (the two bars share its buffers)
     assert int(bars.split('.set ST_WORST, ')[1].split()[0]) <= 16384
     (out / 'bars.inc').write_text(bars)
+    import mkrowpage                              # menu-order: the Halation and Film Grain pages (rowpages.s)
+    page = mkrowpage.inc()
+    assert int(page.split('.set PG_WORST, ')[1].split()[0]) <= 16384  # hbar.s HB_BUF (its buffers, as the bars')
+    (out / 'rowpage.inc').write_text(page)
     (out / 'wheeldef.inc').write_text(f'.set XL_N, {len(mklabels.LABELS)}\n.set WLL, {len(wl)}\n.set XL_W0, {w0}\n.set SAS, {len(sagd)}\n'
                                       + f'.set XL_BLANK, {w0 + len(wls) - 2}\n.set XL_MK8, {8 * (len(wls) - 1)}\n'
                                       + ''.join(f'.set XL_{t.upper()}, {mklabels.LABELS.index(t)}\n' for t in ('Sat', 'Lum', 'Hue', 'Tint')))
@@ -615,6 +619,7 @@ def build(defaults, testfile, out):
         m[o(am) + 1] = 0x1f
         assert bytes(m[o(ae):o(ae) + 2]) == b'\xfc\xd8' and struct.unpack_from('<I', m, o(ae) + 2)[0] == old + 128, hex(ae)
         struct.pack_into('<I', m, o(ae) + 2, new + 256)
+    MO_SLIDER = (0x6155124c, sy['sw13_tab'])   # menu-order: the left column's cells, the row's '*'
     for base, n in ((0x61536a2c, 32), (0x61536b2c, 32), (0x61536c2c, 32), (0x61536d2c, 32), (0x61536f2c, 32),
                     (0x615510cc, 32), (sy['sw11_tab'], 32), (0x6155124c, 32), (sy['sw13_tab'], 32)):
         tg = [t for k, t in (struct.unpack_from('<II', m, o(base) + 8 * i) for i in range(n)) if k == 5394]
@@ -627,6 +632,8 @@ def build(defaults, testfile, out):
         assert len(t7) == 1, hex(base)
         for item, pre in ((GL_IT, 'gl'), (HL_IT, 'hl'), (FR_IT, 'fr'), (GS_IT, 'gs')):   # Channel Swap: no TB_IT (not in Picture Mode since p4; its slot -> SW_IT, as Film Rolls did)   # v0.28 + Halation, Tone Balance (Blacks / Whites: the grid row); borders + Border (Frame's old row)
             t = sy[pre + '_f'] if base == 0x61536f2c else t7[0]     # left column: item 7's slider cell
+            if item in (HL_IT, GS_IT) and base not in MO_SLIDER:    # menu-order: their panel is the wheel's (below)
+                continue
             sw_add(base, n, item, t)
     # rgb-curves: the RGB row = the H&S row (item 5398, key 5392) in every switch that has it, except the column update's
     # case (cv_case marks our page; H&S's own case -> cv_hs), the left cell (lc_rg, our "RGB" cell) and the row's
@@ -677,6 +684,11 @@ def build(defaults, testfile, out):
             struct.pack_into('<I', m, o(base) + 8 * wi + 4, sy['sp_whl'])
             wt = sy['sp_case']
         sw_add(base, n, ST_IT, wt)
+        # menu-order: Halation and Film Grain open the wheel's panel as Split toning (rowpages.s); their left cells
+        # and '*' stay the slider's (MO_SLIDER, above)
+        if base not in MO_SLIDER:
+            for item, case in ((HL_IT, 'mo_case_h'), (GS_IT, 'mo_case_g')):
+                sw_add(base, n, item, sy[case] if base == 0x615510cc else wt)
     # rgb-curves test 2 (owner: "the line isn't blue"): the Picture Mode curve layer's palette (record 0x614a63e0 ->
     # 0x614a5fe0, read when Picture Mode opens; a 32-colour OSD plane) has no blue. Its fillers 27..31 are 0x01010101;
     # 31 fills whole screens, 27..30 changed nothing on 29 screens (om-emu, each made magenta). 29 / 30 -> blue (and

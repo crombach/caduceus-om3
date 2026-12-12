@@ -43,6 +43,14 @@ st_bv:
  movbu (st_bal),d3
  cmp 0,d3
  beq 9f
+ movhu (hb_item),d3               /* menu-order: the Halation and Film Grain rows' Strength (rowpages.s) */
+ cmp HL_IT,d3
+ beq 2f
+ cmp GS_IT,d3
+ bne 3f
+2:
+ jmp mo_bv
+3:
  movbu (63,a2),d0
  extb d0
  cmp -5,d0
@@ -88,8 +96,10 @@ st_l:
  add 4,sp
  cmp 0,d2                         /* (before movm, which leaves the flags as they are) */
  movm (sp),[d2,d3,a2]
- bne 1f
+ bne 2f
  jmp ed_l
+2:
+ jmp mo_fl                        /* menu-order: the Balance footing: Radius / Size on our rows (rowpages.s) */
 st_r:
  movm [d2,d3,a2],(sp)
  add -4,sp                        /* the call's return slot: it would overwrite the saved d2 */
@@ -97,11 +107,10 @@ st_r:
  add 4,sp
  cmp 0,d2                         /* (before movm, which leaves the flags as they are) */
  movm (sp),[d2,d3,a2]
- bne 1f
+ bne 2f
  jmp ed_r
-1:
- mov 1,d0
- rets
+2:
+ jmp mo_fr
 
 /* st_lb: `call st_lb,[],0` -> d2 = 1 on the row's Balance step (st_bal, films in, the editor on page 6), else 0. Uses
  * d2, d3, a2 (st_l / st_r give them back: movm). */
@@ -193,6 +202,14 @@ st_rd:
  mov d1,(8,sp)
  mov a0,(12,sp)
  mov a1,(16,sp)
+ movhu (hb_item),d0               /* menu-order: the Halation and Film Grain pages (rowpages.s) */
+ cmp HL_IT,d0
+ beq 1f
+ cmp GS_IT,d0
+ bne 2f
+1:
+ jmp pg_rd
+2:
  mov (hb_b0),d0
  cmp 0,d0
  beq 9f
@@ -354,6 +371,7 @@ st_rd:
  mov d0,(st_key)
  mov -1,d0                        /* the H / S / L bar's picture and colours are gone */
  mov d0,(hb_key)
+ mov d0,(pg_key)                  /* (and the Halation / Film Grain page's, rowpages.s) */
  call st_spal,[d2,d3,a2,a3],20
 9:
  mov (4,sp),d0
