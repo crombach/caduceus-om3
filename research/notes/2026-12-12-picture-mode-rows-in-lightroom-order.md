@@ -123,3 +123,19 @@ After steps 2 and 3, 16 rows:
 - Split toning · Channel Swap · Color Mix · Sharpness · Noise Filter
 - Vignette Correction · Shading · Glow / Clarity · Halation · Film Grain
 - Border
+
+## After camera test 1 (emulator only)
+
+- Contrast moved to just above Sharpness (camera rows and LookLab):
+  - Picture Mode · WB Compensation · Tone Curve · Color wheel · Split toning
+  - Channel Swap · Color Mix · Contrast · Sharpness · Noise Filter
+  - Vignette Correction · Shading · Glow / Clarity · Halation · Film Grain
+  - Border
+- RGB page draw: tint filled by runs, spans for the selected curve only. 10.5M to 9.7M emulated instructions a click,
+  pixel-identical.
+- Blacks / Whites stay the curve's end points, drawn through the tone step's own remap (b5_map). At ±7: Blacks + lifts
+  the floor 5.5 %, Whites - lowers the top 6.8 %, Blacks - / Whites + crush / push the ends' shades (about 3.4 % at
+  25 % / 75 %). They act like Lightroom's draggable curve end points, not its Basic Blacks / Whites, so no row of
+  their own. Sh / Mid / Hi are still drawn from an estimate (2 CV_STEP a step), not measured.
+- Kept as is: curve strength and clicks (RGB ±7 × 1.2 %, Blacks / Whites as built). Changing either changes saved
+  looks and presets.
