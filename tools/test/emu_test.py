@@ -282,8 +282,8 @@ NF_BYTE, NR_ROW_COLOR2, NR_SLOT_COLOR2 = 0x6295942d, 0x7e11, 32 + 64 + 51
 NR_ROW_STAR = lambda star: f'expect:isdef:{{ed_isdef}}:{NR_ROW_COLOR2:x}={0 if star else 1}'
 # Picture Mode's rows on COLOR 1-4 with their item ids, as pm_list (firmware/src/editor.s) lists them: the tests reach a
 # row by its place here. Five rows a page; the Film Roll row (frcard.s) comes after them while a roll is loaded.
-PM_ROWS = {'Picture Mode': 111, 'WB Compensation': 5384, 'Contrast': 8, 'Highlight & Shadow': 5398,
-           'Color wheel': 5397, 'Split toning': 5375, 'Channel Swap': 5374, 'Color Mix': 5377, 'Sharpness': 7,
+PM_ROWS = {'Picture Mode': 111, 'WB Compensation': 5384, 'Highlight & Shadow': 5398,
+           'Color wheel': 5397, 'Split toning': 5375, 'Channel Swap': 5374, 'Color Mix': 5377, 'Contrast': 8, 'Sharpness': 7,
            'Noise Filter': 5394, 'Vignette Correction': 5389, 'Shading': 5399, 'Glow': 5382, 'Halation': 5380,
            'Film Grain': 5388, 'Border': 5381}
 # The Tone Curve (menu-order): the H&S row's INFO steps Sh / Hi -> Mid -> Blk / Wht -> Red -> Green -> Blue -> Sh / Hi.
@@ -336,10 +336,10 @@ FIVE_POINT_HEADER = (HS_ROW + 'expect:ink:496,112,540,138 expect:ink:850,112,890
                      'info wait info wait expect:ink:660,112,730,138 poweroff')
 # The RGB row uses the same header: it gets the camera's places back (nothing left or right of x 544..847).
 # Test 5 (owner, camera p1: "the black and white values dont show up on the curve when it is on shad/high or mid
-# mode"): with Whites -7 (set on the Blk / Wht page) the curve's right end is about 48 px under the graph's corner on
-# the Sh / Hi page and on the Mid page too. The box is the graph's right edge there, empty under the camera's own curve.
-FIVE_POINT_ALL_PAGES = (HS_ROW + 'info wait info wait ' + 'sub+1 wait ' * 7 + 'expect:p:80=f9 expect:ink:836,188,842,210 '
-                        f'{HS_TO_RGB} info wait expect:ink:836,188,842,210 info wait expect:ink:836,188,842,210 poweroff')
+# mode"): with Whites -7 (set on the Blk / Wht page) the curve's right end is about 20 px under the graph's corner on
+# the Sh / Hi page and on the Mid page too (menu-order: 10 x 7 / 1023 = 6.8 %, as the camera's tone step lowers it). The box is the graph's right edge there, empty under the camera's own curve.
+FIVE_POINT_ALL_PAGES = (HS_ROW + 'info wait info wait ' + 'sub+1 wait ' * 7 + 'expect:p:80=f9 expect:ink:836,162,842,178 '
+                        f'{HS_TO_RGB} info wait expect:ink:836,162,842,178 info wait expect:ink:836,162,842,178 poweroff')
 # Test 6 (owner, camera c5: "the tone curve has an * on it"; "star only when its changed from the film"): FILM 4 of
 # the release's LOOKS.BIN has Blacks, Whites and Sh as built (record +39, +40, +44). Its H&S row has no '*' until one
 # of the five values leaves the film's: Sh by a dial and back, then Whites on the Blk / Wht page. (c5: '*' at once.)
@@ -392,6 +392,10 @@ TONE_CURVE_STAR = (HS_ROW + f'expect:noink:{HS_STAR_BOX} {HS_TO_RGB} main+1 wait
 TC_CORNERS = lambda lo1, hi1, lo2, hi2: f'expect:pxy:554,160,{lo1},{hi1} expect:pxy:834,440,{lo2},{hi2}'
 TONE_CURVE_TINT = (HS_ROW + f'info wait info wait {TC_CORNERS(20, 40, 20, 40)} info wait {TC_CORNERS(60, 80, 100, 120)} '
                    f'info wait {TC_CORNERS(90, 110, 70, 90)} poweroff')
+# Blacks +7 drawn as the camera's tone step applies it (menu-order): the black end lifted 8 x 7 / 1023 = 5.5 %
+# (16 px), not 16 % (49 px, the drawing before).
+FIVE_POINT_BLACKS_AS_APPLIED = (HS_ROW + 'info wait info wait ' + 'main+1 wait ' * 7 + 'expect:p:79=07 '
+                                'expect:ink:544,426,552,440 expect:noink:556,388,566,406 poweroff')
 FIVE_POINT_HEADER_BACK = (HS_ROW + 'expect:ink:496,112,540,138 ' + HS_TO_RGB + ' ' +
                           'expect:noink:494,84,540,140 expect:noink:848,84,896,140 expect:ink:546,112,610,138 poweroff')
 
@@ -2906,6 +2910,9 @@ TESTS = {
     ],
     'five-point-curve-guide-names-the-page-that-is-on': [
         Boot(FIVE_POINT_GUIDE_NAMES),
+    ],
+    'five-point-curve-draws-blacks-as-the-camera-applies-them': [
+        Boot(FIVE_POINT_BLACKS_AS_APPLIED),
     ],
     'tone-curve-info-steps-through-the-rgb-colours': [
         Boot(TONE_CURVE_STEPS),

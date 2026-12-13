@@ -2498,16 +2498,15 @@ function renderOm3Editor(l: Look) {
       }, l.notes),
       h('span', { id: 'notes-help', class: notesBytes() > NOTE_MAX ? 'help err' : 'help' }, `${notesBytes()} / ${NOTE_MAX} bytes · kept in the looks file (not on the card)`)),
     wbPanel(l, changed),
-    h('div', { class: 'group cam rows' },
-      crow('Contrast', OM3.contrast, () => l.advice.contrast ?? 0, (x) => { l.advice.contrast = x; }, [
-        'The camera\'s Contrast for this film, −2 to +2. + makes the picture punchier: on the OM-3 mostly brighter highlights, with slightly deeper shadows; − makes it flatter and softer.',
-        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use the Tone Curve.'])),
     toneCurvePanel(l, changed),
     hslPanel(l, changed, 'colour'),
     hslPanel(l, changed, 'split'),
     swapRow(l, changed),
     mixPanel(l, changed),
     h('div', { class: 'group cam rows' },
+      crow('Contrast', OM3.contrast, () => l.advice.contrast ?? 0, (x) => { l.advice.contrast = x; }, [
+        'The camera\'s Contrast for this film, −2 to +2. + makes the picture punchier: on the OM-3 mostly brighter highlights, with slightly deeper shadows; − makes it flatter and softer.',
+        'How to use: drag the slider or use − / +; double-click to zero. For finer control of the tones, use the Tone Curve.']),
       (() => {
         const { inp, out } = slider(SHARP.lo, SHARP.hi, l.advice.sharpness ?? 0, (x) => { l.advice.sharpness = x; changed(); }, sharpLabel, 'Sharpness');
         return withHelp(h('div', { class: 'crow' }, h('span', { class: 'cname' }, 'Sharpness'), steps(inp), out), 'Sharpness', [

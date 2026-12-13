@@ -1615,6 +1615,13 @@ cvd_go:
  ble 162f
  mov 4095,d2
 162:
+ mov (cv_on),d1                   /* the tone pages: the film's Blacks / Whites, as the camera applies them */
+ cmp 3,d1
+ bne 164f
+ mov d2,d0
+ call b5_map,[d2,d3],20
+ mov d0,d2
+164:
  mov 4787,d1
  mul d1,d2
  lsr 16,d2
@@ -1716,6 +1723,11 @@ cvd_go:
  ble 22f
  mov 4095,d0
 22:
+ mov (cv_on),d1                   /* the tone pages: as the curve */
+ cmp 3,d1
+ bne 23f
+ call b5_map,[d2,d3],20
+23:
  mov 4787,d1
  mul d1,d0
  lsr 16,d0

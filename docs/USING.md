@@ -43,12 +43,12 @@ The rows under Picture Mode change the film (or the COLOR) you're on, straight a
 | Row | What it does |
 |---|---|
 | **WB Compensation** | Shifts the colour balance: A–B (amber to blue) and G–M (green to magenta), −7 to +7. It is the camera's own WB compensation for the film's white balance mode, so the super control panel's White Balance screen shows the same value. Press **OK** to open the camera's own grid; **MENU** or **OK** brings you back. |
-| **Contrast** | The camera's own contrast. |
 | **Tone Curve** (Highlight & Shadow) | A five-point tone curve, then a curve for each of red, green and blue. **INFO** steps its pages: **Sh / Hi** (shadows and highlights), **Mid** (midtones), **Blk / Wht** (Blacks and Whites, −7 to +7: plus lifts the blacks or brightens the whites, minus deepens or softens them), then **Red**, **Green** and **Blue**, and back to Sh / Hi. On the five-point pages all five values show in the top line. On a colour's page the front dial picks one of its five points, from black to white, and the rear dial moves it (−7 to +7); the colour curves are for photos only. Until the next release the red, green and blue curves had their own **RGB** row. |
 | **Color wheel (HSL)** | The colour wheel: change each colour's saturation, hue and brightness, and split toning (see below). |
 | **Split toning** | From v0.41: its own row. A bar for the tint's colour, **Shadows**, **Balance** and **Highlights**; **INFO** steps them. Shadows and Highlights each tint the dark or the bright parts toward one colour (front dial: the colour, rear dial: the strength, 0 to 10, 0 = off). On **Balance** the rear dial moves where the two meet (−5 to +5). |
 | **Channel Swap** | From v0.41: Off, R-G, G-B, R-B, GBR or BRG. Swaps the camera's colour channels before the film's Color Mix, for false-colour looks such as infrared film (with R-G, green leaves turn red). Photos only. See [Channel Swap](#channel-swap-from-v041). |
 | **Color Mix** | Red, green and blue as dots on a ring: the rear dial makes the chosen colour stronger or weaker (Sat), the front dial turns it toward its neighbour (Hue), −7 to +7; **INFO** picks the colour. Greys stay grey. Photos only. |
+| **Contrast** | The camera's own contrast. |
 | **Sharpness** | −5 = off, −4 to −1 softer, 0 the camera's normal, +1 and +2 crisper. |
 | **Noise Filter** | Off, Low, Std or High. On a COLOR without a film, a "*" shows when it differs from the camera's own Noise Filter setting. |
 | **Vignette Correction** | Off = the lens's natural darker corners. On = the camera corrects them. |

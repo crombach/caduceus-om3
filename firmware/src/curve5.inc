@@ -803,8 +803,8 @@ b5_star:
  jmp HS_STAR
 
 /* b5_dr (jumped to from cv_draw on the Blk / Wht page, its frame): the made-up record at b5_rec, channel 0 = the
- * five points as RGB-curve offsets: [0] Blacks, [2] Sh, [3] Mid, [4] Hi, [5] Whites ([1] is not a point); channels
- * 1, 2 flat. cv_draw doubles the step for this page (2 CV_STEP: +-7 = +-16 %, about the camera's own curve's bend).
+ * five points as RGB-curve offsets: [0] 0, [2] Sh, [3] Mid, [4] Hi, [5] 0 ([1] is not a point); channels 1, 2 flat.
+ * Blacks / Whites go to b5_bk / b5_wh for b5_map (menu-order: drawn as the camera applies them, not as end points). cv_draw doubles the step for this page (2 CV_STEP: +-7 = +-16 %, about the camera's own curve's bend).
  * Then cv_draw's locals: (4) k, (44) the record, (8) colour 0, (12) no selected point -> cvd_go. */
 b5_dr:
  mov (b5_fk),d0                   /* test 5: the film of the row (cv_k is only set on the Blk / Wht page) */
@@ -817,6 +817,8 @@ b5_dr:
  mov d1,(8,a1)
  mov d1,(12,a1)
  mov d1,(16,a1)
+ movbu d1,(b5_bk)                 /* menu-order: Blacks / Whites are not record points; b5_map bends the curve */
+ movbu d1,(b5_wh)                 /* by them as the camera's tone step does */
  B5P 3f
  asl 6,d0
  add d0,a0
@@ -826,7 +828,7 @@ b5_dr:
  blt 1f
  cmp 7,d0
  bgt 1f
- movbu d0,(a1)
+ movbu d0,(b5_bk)
 1:
  movbu (80,a0),d0
  extb d0
@@ -834,7 +836,7 @@ b5_dr:
  blt 3f
  cmp 7,d0
  bgt 3f
- movbu d0,(5,a1)
+ movbu d0,(b5_wh)
 3:
  movbu (b5_sh),d0
  extb d0
@@ -851,6 +853,84 @@ b5_dr:
  mov 5,d0
  mov d0,(12,sp)
  jmp cvd_go
+
+/* b5_map: `call b5_map,[d2,d3],20`, d0 = a curve value 0..4095 -> d0 = it after the film's Blacks / Whites, as the
+ * camera's tone step (editor.s tone, on its 10-bit luminance table) remaps it: toe crush (Blacks < 0), lift (> 0),
+ * shoulder push (Whites > 0), top lowered (< 0). Both 0: d0 as it was. Locals (4) cW, (8) W. Uses d1, MDR. */
+b5_map:
+ movbu (b5_bk),d2
+ extb d2
+ movbu (b5_wh),d3
+ extb d3
+ mov d2,d1
+ or d3,d1
+ beq 9f
+ mov d3,(8,sp)
+ lsr 2,d0                         /* y, 10-bit */
+ clr d3                           /* lo */
+ cmp 0,d2
+ beq 3f
+ blt 1f
+ mov d2,d3                        /* Blacks > 0: lo = 8 B */
+ asl 3,d3
+ bra 3f
+1:
+ mov -12,d1                       /* Blacks < 0: y -= cB ((t t >> 10) t >> 10) >> 10, t = 1023 - y, cB = -12 B */
+ mul d2,d1
+ mov 1023,d2
+ sub d0,d2
+ mov d2,d3
+ mul d2,d2
+ lsr 10,d2
+ mul d3,d2
+ lsr 10,d2
+ mul d1,d2
+ lsr 10,d2
+ clr d3
+ sub d2,d0
+ bge 3f
+ clr d0
+3:
+ mov (8,sp),d1
+ cmp 0,d1
+ beq 6f
+ blt 5f
+ mov 12,d2                        /* Whites > 0: y += cW ((y y >> 10) y >> 10) >> 10, cW = 12 W */
+ mul d1,d2
+ mov d2,(4,sp)
+ mov d0,d1
+ mul d0,d1
+ lsr 10,d1
+ mul d0,d1
+ lsr 10,d1
+ mov (4,sp),d2
+ mul d2,d1
+ lsr 10,d1
+ add d1,d0
+ cmp 1023,d0
+ bls 6f
+ mov 1023,d0
+6:
+ mov 1023,d1
+ bra 7f
+5:
+ mov 10,d2                        /* Whites < 0: hi = 1023 + 10 W */
+ mul d2,d1
+ add 1023,d1
+7:
+ sub d3,d1                        /* y = lo + (y (hi - lo) 1025 + 0xFFFFF) >> 20 */
+ mov 1025,d2
+ mul d2,d1
+ mul d1,d0
+ add 1048575,d0
+ lsr 20,d0
+ add d3,d0
+ mov d0,d1                        /* back to 12-bit, 1023 -> 4095 */
+ lsr 8,d1
+ asl2 d0
+ add d1,d0
+9:
+ ret [d2,d3],20
 
 /* ---- test 5 (owner, 2026-11-22, camera p1: "the black and white values dont show up on the curve when it is on
  * shad/high or mid mode"): the one curve through all five points on the camera's own Sh / Hi and Mid pages too.
@@ -938,6 +1018,10 @@ b5_sh:
 b5_md:
  .byte 0
 b5_hi:
+ .byte 0
+b5_bk:                            /* the drawn film's Blacks / Whites (b5_dr, b5_map) */
+ .byte 0
+b5_wh:
  .byte 0
  .balign 4
  .include "curve5pics.inc"        /* "Blk", "Wht", the two guides (rgbpics.py entries 16..19; build.py) */
