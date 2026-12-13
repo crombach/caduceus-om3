@@ -11143,6 +11143,7 @@ st_run:
  mov d0,(28,sp)
  mov d3,a2                        /* a2 = context C */
  mov (12,a2),a3                   /* a3 = output O */
+ call t_cap,[d2,d3,a2,a3],20      /* experiment/hs-capture: a still's job into CAP_AT (read over USB) */
  mov (4,a2),a1                    /* request R */
  movhu (10,a1),d0
  cmp 11,d0

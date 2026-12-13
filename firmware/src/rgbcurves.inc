@@ -2216,3 +2216,61 @@ cv_rst:
 .section .ext11,"ax"                /* colour mix: the pictures moved here (ext12 is nearly full) */
  .balign 4
  .include "rgbpics.inc"
+
+/* ------------------------------------------------------------------ experiment/hs-capture (not for release)
+ * t_cap: `call t_cap,[d2,d3,a2,a3],20` from st_run's entry, a2 = C, a3 = O. On a still (R+14 & 0xf000 = 0x1000) it
+ * copies the job into the RGB page's drawing area (idle while shooting; not CW_SU / CW_SS): CAP_AT +0 'CAP1', +4 count,
+ * +8 C, +12 R, +16 O, +20 C+60, +24 O+3828; +0x40 R (0x800 B); +0x840 O (0x1200 B); +0x1a40 the LUT O+3828 points
+ * at (512 B). Read with Om3Usb read. Uses d0, d1, a0, a1. */
+ .set CAP_AT, CV_WRK
+.section .ext11,"ax"
+t_cap:
+ mov (4,a2),a0
+ movhu (14,a0),d0
+ and 0xf000,d0
+ cmp 0x1000,d0
+ bne 9f
+ mov CAP_AT,a1
+ mov 0x31504143,d0
+ mov d0,(a1)
+ mov (4,a1),d0
+ inc d0
+ mov d0,(4,a1)
+ mov a2,(8,a1)
+ mov a0,(12,a1)
+ mov a3,(16,a1)
+ mov (60,a2),d0
+ mov d0,(20,a1)
+ mov (3828,a3),d0
+ mov d0,(24,a1)
+ add 0x40,a1                      /* R */
+ mov 0x200,d1
+1:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 1b
+ mov a3,a0                        /* O */
+ mov 0x480,d1
+2:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 2b
+ mov (3828,a3),a0                 /* the LUT */
+ cmp 0,a0
+ beq 9f
+ mov 0x80,d1
+3:
+ mov (a0),d0
+ mov d0,(a1)
+ add 4,a0
+ add 4,a1
+ add -1,d1
+ bne 3b
+9:
+ ret [d2,d3,a2,a3],20
