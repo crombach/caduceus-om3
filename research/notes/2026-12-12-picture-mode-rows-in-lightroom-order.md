@@ -139,3 +139,10 @@ After steps 2 and 3, 16 rows:
   their own. Sh / Mid / Hi are still drawn from an estimate (2 CV_STEP a step), not measured.
 - Kept as is: curve strength and clicks (RGB ±7 × 1.2 %, Blacks / Whites as built). Changing either changes saved
   looks and presets.
+- Sh / Mid / Hi measured in om-emu? No (2026-12-12). The development function 0x605196b4 on a fake live-view job
+  (as `live-view-tone-tables-follow-a-change`) builds the gamma tables (O+1252..) and picks the luminance LUT
+  (0x605186f4 returns a fixed table, identity for this job), but neither changes with Sh +7 set on the camera's page
+  (setting 978) nor with any one request byte R+8..R+2063 set to 3 (bytes R+0..7 and R+1552..1807 crash om-emu's
+  heap). So the camera applies Highlight & Shadow somewhere om-emu does not show (a request field set only with
+  others, or the image processor). Next way to measure: one RAW developed in the camera at Sh / Mid / Hi values,
+  each JPEG compared pixel by pixel with the 0 one.
