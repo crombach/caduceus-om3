@@ -44,7 +44,8 @@ SECTIONS {
   .hook_df9     0x6122db7e : { *(.hook_df9) }
   .hook_msr1    0x6128f5ab : { *(.hook_msr1) }    /* Lowest S/S on a dial: the Dial Function screen's A rings -> ls_rg */
   .hook_msr2    0x6128f5ba : { *(.hook_msr2) }
-  .hook_pmp     0x6119a063 : { *(.hook_pmp) }     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
+  .hook_pmp     0x6119a063 : { *(.hook_pmp) }
+  .hook_hv      0x61050bbb : { *(.hook_hv) }      /* hsl-swatches: command 13's frame swap -> hv_c13 (the bars' colours) */     /* #137 Picture Mode on a button: the camera application's GUI post -> pm_post */
   .hook_tone    0x605197d7 : { *(.hook_tone) }
   .hook_fx      0x60555e50 : { *(.hook_fx) }
   .hook_lv      0x6046b8bb : { *(.hook_lv) }
@@ -388,6 +389,8 @@ vg_dpath      = 0x617b4b5f;         /* [d2,d3,a2,a3],28 */
 vg_draw       = 0x617b4b85;         /* [d2,d3,a2],20 */
 vg_cpaint     = 0x617b4bbb;         /* [d2],8 */
 vg_dpaint     = 0x617b4bd6;         /* [d2],8 */
+vg_setpi      = 0x617b4425;         /* vgSetParameteri (0x617b4420 past its movm, add): [d2,d3,a2],28; d0 object, d1 type, a0 value (0x61051715) */
+vg_setpfv     = 0x617b44c7;         /* vgSetParameterfv (0x617b44c2): [d2,d3,a2,a3],32; d0 object, d1 type, a0 the floats, a1 count (as the stock call at 0x61051724) */
 vg_setpaint   = 0x617b4bf0;         /* [d2,d3],12 */
 vg_setcolor   = 0x617b4c29;         /* [d2,d3],12 */         /* Film Rolls: isCtrlReleaseEnable (stock) */
 ex_back       = 0x60457580;         /* v0.27 EXIF: after the hook's 8 bytes */

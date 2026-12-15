@@ -13,10 +13,10 @@
  * When: the readout (916 + slice) on the row's pages goes through tn_get, whose dial-label call (vl_s) goes through
  * st_vl -> st_rd first (only with the films in, nothing at start-up), as ed_get's hb_rd on the colour wheel row. st_rd
  * joins the bar only when something on it changed, into the H / S / L bar's buffer not on screen (hb_b0 / hb_b1),
- * points GDESC at it and writes its 13 colours into palette 62's entries 108..120 (the bar's slots; each one's new
- * picture makes the other's key stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
+ * points GDESC at it and publishes its colours (hvbars.s hv_split; each one's new picture makes the other's key
+ * stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
 .section .ext11,"ax"                /* (feature/menu-order: from .ext15, for room there) */
-                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab (in .ext13 since v0.41-a5); the
+                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx; the
                                    * swatch column and the slider marks are the H / S / L bar's, hb_swr / hb_mk) */
 .set ST_F, 48                     /* st_rd's frame */
  .balign 4
@@ -364,71 +364,13 @@ st_rd:
  mov -1,d0                        /* the H / S / L bar's picture and colours are gone */
  mov d0,(hb_key)
  mov d0,(pg_key)                  /* (and the Halation / Film Grain page's, rowpages.s) */
- call st_spal,[d2,d3,a2,a3],20
+ call hv_split,[d2,d3,a2,a3],48   /* the bar's colours (hvbars.s) */
 9:
  mov (4,sp),d0
  mov (8,sp),d1
  mov (12,sp),a0
  mov (16,sp),a1
  ret [d2,d3,a2,a3],ST_F
-
-/* st_spal: `call st_spal,[d2,d3,a2,a3],20`: the bar's 13 colours (mkstwheel.colours, from st_ctab: per colour 8 words
- * full, 25 / 50 / 75 % over grey, dark, middle, light, lighter) into palette 62's entries 108..120, in its table and on
- * the screen (GPISetPalette), as hb_spal. Uses d0, d1, a0, a1, mdr. */
-st_spal:
- movbu (st_v),d0                  /* a0 = the Shadows colour's words, a1 = the table's 108.. */
- asl 5,d0
- add st_ctab,d0
- mov d0,a0
- mov HB_PALT,a1
- mov (a0),d0                      /* 108..111: S full, over grey */
- mov d0,(a1)
- mov (4,a0),d0
- mov d0,(4,a1)
- mov (8,a0),d0
- mov d0,(8,a1)
- mov (12,a0),d0
- mov d0,(12,a1)
- mov (16,a0),d0                   /* 116, 117: S dark, middle */
- mov d0,(32,a1)
- mov (20,a0),d0
- mov d0,(36,a1)
- movbu (st_v + 2),d1              /* 118: the swatch: the page's colour (Balance: grey) */
- mov (a0),d0
- cmp 0,d1
- beq 1f
- mov (ST_NONE * 32 + st_ctab),d0
- cmp 2,d1
- beq 1f
- movbu (st_v + 1),d0
- asl 5,d0
- add st_ctab,d0
- mov d0,a0
- mov (a0),d0
-1:
- mov d0,(40,a1)
- movbu (st_v + 1),d0              /* the Highlights colour's words */
- asl 5,d0
- add st_ctab,d0
- mov d0,a0
- mov (a0),d0                      /* 112..115: H full, over grey */
- mov d0,(16,a1)
- mov (4,a0),d0
- mov d0,(20,a1)
- mov (8,a0),d0
- mov d0,(24,a1)
- mov (12,a0),d0
- mov d0,(28,a1)
- mov (24,a0),d0                   /* 119, 120: H light, lighter */
- mov d0,(44,a1)
- mov (28,a0),d0
- mov d0,(48,a1)
- mov HB_SLOT0,d0
- mov HB_NSLOT,d1
- mov hb_lobj,a0
- mov HB_PALT,a1
- calls gpi_setpal
- ret [d2,d3,a2,a3],20
 
 /* st_join: `call st_join,[d2,d3,a2,a3],64`, a1 = a stream buffer (HB_BUF bytes): st_fv's bar as mkstwheel.stream ->
  * d0 = its length; a1 kept. Each row: the swatch column (its colour rows st_gid's first row, the others hb_swr), then

@@ -198,6 +198,10 @@ the full name once chosen ("Gradation Normal", "S:Sepia"). Status: stock.
    from x 666 as the camera's own value pictures (B16), **zero as "±0"**, never a bare "0". A choice page shows the setting's name, and the
    choice's full name after a change. The dial sign goes at x 844..885: **one sign, the rear dial's**, on a slider
    page too, though both dials step it. A picture page has no title. (A3)
+   **One title line for every page:** any title-size text over the band (a title, an INFO hint's word, the key beside
+   it) sits in the camera's title box (y 446..507), so its baseline is y 493, 16 rows clear above the band (y 510).
+   Never place such text by hand: use the row pages' box (card/mkrowpage.py TITLE_BOX; the hints take HINT_ROWS from
+   it). Descenders may go below the baseline, as in the camera's own titles.
 3. **Band:** slider and choice pages get the full-width band, y 510..599. (A4)
 4. **Slider:** line x 138..761, y 553..556, black; knob 36 px of lime 212, 255, 0 with a 2 px black edge, on
    139.5 + 620 k / (n − 1) for step k of n; the white dot over the centre; − and + at x 56..93 and 806..843, grey
@@ -261,7 +265,7 @@ camera, and a new page that departs from them needs the owner's word.
 | C4 | Dial signs | One, at the title line's right end. | One per row, at its left. | PR #152 |
 | C5 | Values on two-row pages | Right of the title, a picture. | Beside each row's name. | PR #152 |
 | C6 | Notes | None. | "not shown live", small: right of the title on Halation and Film Grain; under the slider's middle ("* not shown live") on Clarity / Glow, its ends named "Clarity *" and "Glow". | PR #152, the owner (camera-titles-5) |
-| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars. | PR #152 |
+| C7 | H/S/L and Split Tone bars | (No stock page like them.) | Hints at the left over the bars, on the title line (B2; until hsl-swatches 11 rows lower, 5 rows over the band). | PR #152 |
 | C8 | The INFO hint's word | Names what INFO switches to. | Names the page showing ("Tone [INFO]"). | PR #152 |
 | C9 | Title after a change | Adds the choice's name. | Does not change. | Not decided |
 | C10 | Knob colour | 212, 255, 0. | Was 211, 235, 0 ("matched by eye"); 212, 255, 0 since camera-titles-10. | Fixed (owner: "Yes, do both"; emulator only until its camera test) |

@@ -7,11 +7,15 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (54), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (59), tooling (9), video (2)
+Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (56), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (62), tooling (9), video (2)
 
+- 2026-12-14 emulator tone-colour [The firmware's whole OpenVG function table, and the H / S / L and Split toning bars painted as gradients (emulator only, camera test pending)](2026-12-14-openvg-function-table-and-gradient-bars.md)
+- 2026-12-14 camera-tested menus,tone-colour [Gradient bars and title line on the camera: both good; H and L sliders too grey at low Saturation (camera-tested)](2026-12-14-hsl-gradient-bars-camera-result.md)
+- 2026-12-14 camera-tested tone-colour [The guide plane shows palette entries 0..127 only: an index of 128 or more wraps to index & 0x7f (camera, USB probe)](2026-12-14-guide-palette-128-and-up-not-shown.md)
 - 2026-12-14 camera-tested menus [Clarity / Glow title drawn with the camera's own value pictures (camera-tested)](2026-12-14-clarity-glow-title-from-camera-pictures.md)
 - 2026-12-14 camera-tested menus [The camera's font table read over USB: one font, size 62 (camera-tested)](2026-12-14-camera-font-table-read-over-usb.md)
 - 2026-12-14 camera-tested tone-colour,menus [Black and white test 4 on the camera: the new left cells on the latest main (camera-tested)](2026-12-14-black-and-white-test-4-camera-result.md)
+- 2026-12-14 emulator menus [The H/S/L and Split Tone hints moved up to the title line (emulator only, camera test pending)](2026-12-14-bar-hints-on-the-title-line.md)
 - 2026-12-13 camera-tested menus [Row pages: the slider band painted by the page (camera-tested), and a first look at camera-drawn titles (#159)](2026-12-13-row-pages-band-and-camera-text.md)
 - 2026-12-13 camera-tested menus [Row page titles drawn by the camera in its own font (#159, camera-titles-1: camera-tested; -2 emulator only)](2026-12-13-row-page-titles-in-camera-font.md)
 - 2026-12-13 camera-tested films,bugs [Film '*' only while the film is not picked: fl_fch compared the wrong bytes after cv_jset](2026-12-13-film-star-after-a-mix-touch.md)

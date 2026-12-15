@@ -24,7 +24,7 @@
  *     d1 x / y in the object, a1 -> -> the picture's descriptor, (4,sp) / (8,sp) w / h, (12,sp) 0) with the clip set
  *     to each part in turn, then put back;
  *   - the H / S / L bar (hb_key) and the Split toning bar (st_key): the INFO hint's word ("H/S/L", "Split Tone"),
- *     right-aligned to the INFO key, and the key's top rows (rt_keyd; its last PAD rows are in the picture).
+ *     right-aligned to the INFO key, and the key (rt_keyd), on the titles' line.
  * The H&S screen's guide (object 180 x 120) on our curve pages (cv_on 1..3, the picture 16247 / 16248): "Curves" (Tone,
  * RGB) or "Color Mix" (Mix), where rgbpics.titled had it (its title rows left clear).
  * Every page redraw starts with a whole-screen clear (om-emu's draw log), so nothing drawn here outlives its page.
@@ -243,7 +243,7 @@ rt_draw:
  movhu d0,(rt_box + 4)
  add -400,d0
  movhu d0,(rt_box)
- mov RT_HY1,d0                    /* its baseline at screen y 504, as before */
+ mov RT_HY1,d0                    /* the titles' rows (card/mkrowpage.py HINT_ROWS) */
  movhu d0,(rt_box + 2)
  mov RT_HY2,d0
  movhu d0,(rt_box + 6)
@@ -251,7 +251,7 @@ rt_draw:
  mov rt_box,d1
  call rt_text,[d2,d3,a2,a3],20
  mov d2,d0                        /* the key's top rows, over the picture */
- mov -RT_KH,d1
+ mov RT_KY,d1                     /* its top row (card/mkrowpage.py KEY_DY) */
  mov rt_keyp,a1
  mov RT_KW,d2
  mov RT_KH,d3
