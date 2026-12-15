@@ -524,6 +524,8 @@ WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait
                  f'down wait {STRIP_IS(0, 0, 0, 0, 0, 0)} '
                  f's1 wait expect:mem:{GDESC + 2:x}={U16(175)}{U16(50)} '
                  f'expect:mem:{GDESC + 12:x}={U32(4022)}{U32(0xa49ebe40)} poweroff')
+# hsl-swatches: at Saturation -3 the H and L sliders keep their colours (card/mkhbar.py S_SHOWN_MIN)
+HSL_LOW_SAT = f'{OPEN_WHEEL} main-1 wait main-1 wait main-1 wait {HV_HSL(0, 0, -3, 0, 0)} poweroff'
 # hsl-swatches: the bar's colours (hv_buf, HV_HSL) follow the colour under the cursor and its H / S / L, each step
 WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} info wait info wait main+1 wait main+1 wait '
                      f'{HV_HSL(0, 2, 0, 0, 2)} sub-1 wait {HV_HSL(1, 0, 0, 0, 2)} poweroff')
@@ -3319,6 +3321,9 @@ TESTS = {
     ],
     'color-wheel-hsl-bar-sets-its-own-colours': [
         Boot(WHEEL_BAR_COLOURS),
+    ],
+    'hsl-bar-stays-colourful-at-low-saturation': [
+        Boot(HSL_LOW_SAT),
     ],
     'color-wheel-info-steps-hue-saturation-luminance': [
         Boot(WHEEL_INFO_STEPS_HSL),

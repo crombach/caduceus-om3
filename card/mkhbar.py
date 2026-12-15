@@ -67,6 +67,8 @@ PAL_TABLE = 0x614a67f0                # palette 62 (record 0x614a6bf0)
 VIEW_X, VIEW_Y, VIEW_H = 55, 509, 600  # the picture's place on the rear screen (build.py's DATA, 0x61451e50); the view's
                                       # surface height (kind 11: 928 x 600 at 0, 0), taken as the rear screen's pixels 1:1
 NB = 11                               # the steps of a slider, one band each
+S_SHOWN_MIN = -1                      # the H and L sliders show their steps at no lower Saturation: below, they are
+                                      # too grey to tell apart (camera)
 
 # The camera's colour engine as LookLab models it (webapp/src/preview.ts OM3_CAL, fitted to OM-3 colour-checker shots):
 # per slice the saturation gain up / down, the hue degrees a step for camera Hue - / +, the luminance scale.
@@ -117,9 +119,11 @@ def rgba(c, h, s, l):
 
 
 def hsl_colours(c, h, s, l):
-    """the bar's 34 colours (hvbars.s hv_hsl): the swatch, then each step of H, S and L, the others as set"""
-    return ([rgba(c, h, s, l)] + [rgba(c, v, s, l) for v in range(-5, 6)] + [rgba(c, h, v, l) for v in range(-5, 6)] +
-            [rgba(c, h, s, v) for v in range(-5, 6)])
+    """the bar's 34 colours (hvbars.s hv_hsl): the swatch, then each step of H, S and L, the others as set (H and L at
+    Saturation S_SHOWN_MIN or more)"""
+    shown = max(s, S_SHOWN_MIN)
+    return ([rgba(c, h, s, l)] + [rgba(c, v, shown, l) for v in range(-5, 6)] +
+            [rgba(c, h, v, l) for v in range(-5, 6)] + [rgba(c, h, shown, v) for v in range(-5, 6)])
 
 
 SHOW = {7: (0, 0, 0), 10: (254, 254, 254), 11: (170, 170, 170), 12: (85, 85, 85), 64: (128, 128, 128)}

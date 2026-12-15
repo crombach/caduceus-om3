@@ -9,6 +9,7 @@ Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linke
 
 Areas: borders (20), bugs (68), buttons-dials (26), code-space (19), crop (27), custom-modes (13), debug-log (7), film-rolls (23), films (55), grain (32), halation (20), looklab (14), menus (52), misc (2), performance (12), releases (82), screen-info (10), shading (5), split-tone (16), start-up (16), tone-colour (61), tooling (8), video (2)
 
+- 2026-12-14 camera-tested menus,tone-colour [Gradient bars and title line on the camera: both good; H and L sliders too grey at low Saturation (camera-tested)](2026-12-14-hsl-gradient-bars-camera-result.md)
 - 2026-12-14 emulator menus [The H/S/L and Split Tone hints moved up to the title line (emulator only, camera test pending)](2026-12-14-bar-hints-on-the-title-line.md)
 - 2026-12-14 emulator tone-colour [The firmware's whole OpenVG function table, and the H / S / L and Split toning bars painted as gradients (emulator only, camera test pending)](2026-12-14-openvg-function-table-and-gradient-bars.md)
 - 2026-12-14 camera-tested tone-colour [The guide plane shows palette entries 0..127 only: an index of 128 or more wraps to index & 0x7f (camera, USB probe)](2026-12-14-guide-palette-128-and-up-not-shown.md)
