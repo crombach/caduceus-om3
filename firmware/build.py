@@ -97,7 +97,8 @@ HOOKS = {'.hook_color': (0x60518615, bytes.fromhex('cd6cfdf060')),
          '.hook_dp2': (0x60558041, bytes.fromhex('cd1b2af028')),       # #91: the same call (-> capture+7482)
          '.hook_fl': (0x6108c7a4, bytes.fromhex('fc89d8f7b762')),     # #31 listening fl1: changeLeverSwitch's end, mov d2,(0x62b7f7d8)
          # Dial Swap (src/dialswap.s): the button dispatcher's key event and function code, the dial-job table pick
-         '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
+         '.hook_pmp': (0x6119a063, bytes.fromhex('3e22244b04900091')),
+         '.hook_hv': (0x61050bbb, bytes.fromhex('cd41f70010')),   # hsl-swatches (hvbars.s): command 13's call 0x610502fc,[],16 (the frame swap)   # #137 Picture Mode on a button (pmbtn.s): mov sp,a2; add 36,a2; mov a2,(4,sp); mov 0,a0; mov a0,a1
          '.hook_dsk': (0x61083040, bytes.fromhex('8ccd8800f014')),     # mov d3,d0; call 0x610830c9,[d2,d3,a2,a3],20
          '.hook_dsv': (0x61083052, bytes.fromhex('828ccd6e01c008')),   # mov d0,d2; mov d3,d0; call 0x610831c2,[d2,d3],8
          '.hook_dsr': (0x61083554, bytes.fromhex('cd8a00f01c92')),     # call 0x610835de,[d2,d3,a2,a3],28; mov a0,a2

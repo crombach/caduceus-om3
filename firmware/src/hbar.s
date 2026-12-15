@@ -309,52 +309,13 @@ hb_rd:
  mov -1,d1                        /* the Split toning panel's picture and colours are gone (stwheel.s) */
  mov d1,(st_key)
  mov d1,(pg_key)                  /* the Halation / Film Grain page's too (rowpages.s) */
- call hb_spal,[d2,d3,a2,a3],20    /* the colour's 13 palette entries */
+ call hv_hsl,[d2,d3,a2,a3],44     /* the colours hvbars.s paints in the bar's windows */
 9:
  mov (4,sp),d0
  mov (8,sp),d1
  mov (12,sp),a0
  mov (16,sp),a1
  ret [d2,d3,a2,a3],HB_F
-
-/* hb_spal: `call hb_spal,[d2,d3,a2,a3],20`: the colour's 13 colours (hb_pal, slice * 11 + h + 5) into palette 62's
- * entries 108..120: in its table (0x614a67f0, so the camera's own palette loads keep them) and on the screen through
- * GPISetPalette (the call every GUI palette load ends in: calls, a0 = a GUI layer, its (72) -> the layer number 1;
- * d0 = the first entry, d1 = how many, a1 = the colours). Uses d0, d1, a0, a1, mdr. */
-hb_spal:
- movbu (hb_val+4),d0
- mov 11,d1
- mul d1,d0
- movbu (hb_val),d1
- extb d1
- add 5,d1
- add d1,d0
- mov HB_NSLOT * 3,d1               /* picture-mode p1: hb_pal holds 3 bytes a colour (B, G, R), the 0xff added here */
- mul d1,d0
- add hb_pal,d0
- mov d0,a0
- mov HB_PALT,a1
- mov HB_NSLOT,d1
-1:
- movbu (2,a0),d0
- or 0xff00,d0
- asl 8,d0
- movbu (1,a0),d2
- or d2,d0
- asl 8,d0
- movbu (a0),d2
- or d2,d0
- mov d0,(a1)
- add 3,a0
- add 4,a1
- add -1,d1
- bne 1b
- mov HB_SLOT0,d0
- mov HB_NSLOT,d1
- mov hb_lobj,a0
- mov HB_PALT,a1
- calls gpi_setpal
- ret [d2,d3,a2,a3],20
 
 /* hb_clamp: `call hb_clamp,[],0`, d0 = a byte -> d0 = it as signed, -5..5. */
 hb_clamp:
@@ -568,11 +529,7 @@ hb_join:
  bcs 21f
  cmp HB_SLF1,d1
  bhi 21f
- mov (44,sp),d0                   /* a gradient row: hb_gid's entry 1 + f, on odd rows 4 + f (the dither's */
- btst 1,d1                        /* two rows, mkhbar.grad) */
- beq 25f
- add 3,d0
-25:
+ mov (44,sp),d0                   /* a gradient row: hb_gid's entry 1 + f */
  add d0,d0
  mov (8,sp),a0
  add d0,a0

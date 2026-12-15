@@ -483,7 +483,7 @@ HBAR_IS = lambda c, h, s, l, axis: (lambda b: f'expect:mem:{GDESC + 2:x}={U16(mk
 # split-tone bar w7 (2026-11-23): on the Split toning row the guide's descriptor holds card/mkstwheel.py's bar (the
 # H / S / L bar's place and style: S Shadows strength, B Tone Balance, H Highlights strength), byte for byte, for COLOR
 # k's Shadows colour / strength, Highlights colour / strength (strength 0..10), Tone Balance and the page mode (0
-# Shadows, 1 Highlights, 2 Balance); its colours in palette 62's 108..120 (PAL_STRIP). The guide widgets' static
+# Shadows, 1 Highlights, 2 Balance); its colours in hv_buf (HV_ST). The guide widgets' static
 # rectangles: the band's and the bar's (GUIDE_PLACE).
 import mkstwheel  # noqa: E402
 _ST = mkstwheel.pieces()
@@ -504,8 +504,15 @@ PAGE_V = lambda p, v0, v1: (lambda x: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)
                                        f'expect:mem:{GDESC + 12:x}={U32(len(x))} expect:mem:{GDESC:x}+10*={x.hex()}')(
     mkrowpage.stream(p, v0, v1, _PG))
 PAGE_IS = lambda p, s, b: PAGE_V(p, s, b - 1)     # Halation / Film Grain: Strength s, Radius / Size b (1..3)
-PAL_STRIP = lambda sc, ss, hc, hs, mode: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}='
-                                          f'{"".join(U32(x) for x in mkstwheel.argb(sc, ss, hc, hs, mode))}')
+# hsl-swatches: what hvbars.s paints in the bar's windows (camera only: om-emu does not run CPU 1's renderer): hv_buf's
+# kind (1 H / S / L, 2 Split toning, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC), the swatch and
+# the sliders' gradient stops (card/mkhbar.py hv_body), from card/mkhbar.py hsl_colours / card/mkstwheel.py split_colours
+HV_IS = lambda kind, cols, stream: (f'expect:mem:{{hv_buf}}={U32(kind)} expect:mem:{{hv_buf}}+4*={stream[:16].hex()} '
+                                    f'expect:mem:{{hv_buf}}+8={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
+HV_HSL = lambda c, h, s, l, axis: HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
+HV_ST = lambda sc, ss, hc, hs, b, mode: HV_IS(2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode),
+                                             mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
+HV_OFF = 'expect:mem:{hv_buf}=00000000'
 SHADOWS_GUIDE = len(mkguides.encode11(bytes(mkguides.build('Shadows').flatten()), 175, 50))
 WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait {HBAR_IS(0, 0, 3, 0, 0)} '
                  f'info wait info wait {HBAR_IS(0, 0, 3, 0, 2)} main+1 wait main+1 wait {HBAR_IS(0, 2, 3, 0, 2)} '
@@ -513,35 +520,9 @@ WHEEL_HSL_BAR = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} main+1 wait main+1 wait
                  f'down wait {STRIP_IS(0, 0, 0, 0, 0, 0)} '
                  f's1 wait expect:mem:{GDESC + 2:x}={U16(175)}{U16(50)} '
                  f'expect:mem:{GDESC + 12:x}={U32(4022)}{U32(0xa49ebe40)} poweroff')
-# wheel-hsl-view h3: the bar's colours are palette 62's entries 108..120, which hb_spal sets to the colour under the
-# cursor (turned by its Hue) with each new bar: in the palette's table (as card/mkhbar.py's argb) and on the screen
-# (the swatch's middle, rear screen (177, 545), differs from the bar's clear ground at (157, 516); with the entries
-# unset it shows the ground).
-PAL_IS = lambda c, h: f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}={"".join(U32(x) for x in mkhbar.argb(c, h))}'
-SWATCH_SHOWN = 'expect:pxdiff:177,545,157,516'
-WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {PAL_IS(0, 0)} {SWATCH_SHOWN} info wait info wait main+1 wait main+1 wait {PAL_IS(0, 2)} '
-                     f'{SWATCH_SHOWN} sub-1 wait {PAL_IS(1, 0)} {SWATCH_SHOWN} poweroff')
-# hsl-swatches: one band a step on every slider of both bars (mkhbar.band), each step's colour its own entry or a
-# dither of two (mkhbar.grad). On the rear screen (the bar's picture 1:1 from (157, 514)) two neighbouring steps with
-# entries of their own differ, and a dithered step draws both of its colours. Slider f's gradient from picture x
-# BARX + SWW + f * (TW + SLW) + TW + GX0.
-_GX = lambda f: 55 + mkhbar.BARX + mkhbar.SWW + f * (mkhbar.TW + mkhbar.SLW) + mkhbar.TW + mkhbar.GX0
-_GY = 509 + mkhbar.PAD + 31                  # the bar's middle row (31, odd: the dither's second row)
-
-
-def _steps_shown(f, at, own, mixed):
-    """pxdiff tokens: steps own[0] / own[1] (entries of their own) differ; step mixed draws two colours"""
-    x0, mid = _GX(f), lambda i: int(mkhbar.band_mid(i))
-    row = mkhbar.grad(at, 31)
-    xs = [x for x in range(mkhbar.GW) if mkhbar.band(x) == mixed]
-    a = next(x for x in xs if row[x] != row[xs[0]])
-    return (f'expect:pxdiff:{x0 + mid(own[0])},{_GY},{x0 + mid(own[1])},{_GY} '
-            f'expect:pxdiff:{x0 + xs[0]},{_GY},{x0 + a},{_GY}')
-
-
-WHEEL_ONE_SWATCH_A_STEP = (f'{OPEN_WHEEL} {_steps_shown(0, mkhbar.HSL_AT[0], (0, 2), 1)} '
-                           f'{_steps_shown(1, mkhbar.HSL_AT[1], (2, 5), 3)} {_steps_shown(2, mkhbar.HSL_AT[2], (0, 5), 2)} poweroff')
-SPLIT_ONE_SWATCH_A_STEP = f'{OPEN_WHEEL} down wait {_steps_shown(1, mkstwheel.GRAD[1], (0, 3), 1)} poweroff'
+# hsl-swatches: the bar's colours (hv_buf, HV_HSL) follow the colour under the cursor and its H / S / L, each step
+WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} info wait info wait main+1 wait main+1 wait '
+                     f'{HV_HSL(0, 2, 0, 0, 2)} sub-1 wait {HV_HSL(1, 0, 0, 0, 2)} poweroff')
 # feature/picture-mode (owner: "the info button should cycle through the H/S/L"): INFO steps the HSL pages in the
 # bar's order H -> S -> L (P+AXIS 2 Hue -> 0 Saturation -> 1 Luminance -> 2; h4's order, which was Delete's), one
 # colour kept (cursor 2197 = 1). Delete on another Picture Mode row does nothing (the next INFO on the wheel is a
@@ -595,14 +576,14 @@ SPLIT_ROW_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{2197}=255 down wait {AXIS
 # w7: the bar follows the tints and Tone Balance: strength 3 on Shadows' first colour; the front dial to colour 2 and a
 # click there makes it the tint (strength 1); INFO -> Balance: the dial sets Tone Balance (slot +33, P + 65), the
 # tints stay; INFO -> Highlights: strength 2 on colour 2; Tone Balance +1 on the Balance step again; the H / S / L bar is back
-# (its colours, its place) on the colour wheel row. Each bar's colours in palette 62's 108..120.
-SPLIT_STRIP = (f'{OPEN_SPLIT} {STRIP_IS(0, 0, 0, 0, 0, 0)} {PAL_STRIP(0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait '
-               f'{STRIP_IS(0, 3, 0, 0, 0, 0)} {PAL_STRIP(0, 3, 0, 0, 0)} sub-1 wait sub-1 wait main+1 wait '
-               f'{STRIP_IS(2, 1, 0, 0, 0, 0)} info wait {STRIP_IS(2, 1, 0, 0, 0, 2)} {PAL_STRIP(2, 1, 0, 0, 2)} main-1 wait '
+# (its colours, its place) on the colour wheel row. Each bar's colours in hv_buf (HV_ST, HV_HSL).
+SPLIT_STRIP = (f'{OPEN_SPLIT} {STRIP_IS(0, 0, 0, 0, 0, 0)} {HV_ST(0, 0, 0, 0, 0, 0)} main+1 wait main+1 wait main+1 wait '
+               f'{STRIP_IS(0, 3, 0, 0, 0, 0)} {HV_ST(0, 3, 0, 0, 0, 0)} sub-1 wait sub-1 wait main+1 wait '
+               f'{STRIP_IS(2, 1, 0, 0, 0, 0)} info wait {STRIP_IS(2, 1, 0, 0, 0, 2)} {HV_ST(2, 1, 0, 0, 0, 2)} main-1 wait '
                f'{STRIP_IS(2, 1, 0, 0, -1, 2)} expect:p:65=ff {TINTS_ARE("02ff0000")} info wait {STRIP_IS(2, 1, 0, 0, -1, 1)} '
-               f'main+1 wait main+1 wait {STRIP_IS(2, 1, 2, 2, -1, 1)} {PAL_STRIP(2, 1, 2, 2, 1)} info wait info wait main+1 wait '
-               f'info wait {STRIP_IS(2, 1, 2, 2, 0, 1)} up wait {HBAR_IS(2, 0, 0, 0, 0)} {PAL_IS(2, 0)} {GUIDE_PLACE} down wait '
-               f'{STRIP_IS(2, 1, 2, 2, 0, 0)} {PAL_STRIP(2, 1, 2, 2, 0)} poweroff')
+               f'main+1 wait main+1 wait {STRIP_IS(2, 1, 2, 2, -1, 1)} {HV_ST(2, 1, 2, 2, -1, 1)} info wait info wait main+1 wait '
+               f'info wait {STRIP_IS(2, 1, 2, 2, 0, 1)} up wait {HBAR_IS(2, 0, 0, 0, 0)} {HV_HSL(2, 0, 0, 0, 0)} {GUIDE_PLACE} down wait '
+               f'{STRIP_IS(2, 1, 2, 2, 0, 0)} {HV_ST(2, 1, 2, 2, 0, 0)} poweroff')
 # w8 (owner, w7 on the camera): on the Balance step the front dial does nothing (the cursor 2197 + k and the bar stay);
 # when INFO goes to Shadows or Highlights the cursor goes back to that tint's colour (value = slice + 1), when it has one.
 CUR_IS = lambda v: f'expect:val:2197={v}'
@@ -3335,9 +3316,6 @@ TESTS = {
     'color-wheel-hsl-bar-sets-its-own-colours': [
         Boot(WHEEL_BAR_COLOURS),
     ],
-    'color-wheel-hsl-bar-one-swatch-a-step': [
-        Boot(WHEEL_ONE_SWATCH_A_STEP),
-    ],
     'color-wheel-info-steps-hue-saturation-luminance': [
         Boot(WHEEL_INFO_STEPS_HSL),
     ],
@@ -3387,9 +3365,6 @@ TESTS = {
     'split-tone-bar-has-an-info-hint': [
         Boot(SPLIT_INFO_HINT),
     ],
-    'split-tone-bar-one-swatch-a-step': [
-        Boot(SPLIT_ONE_SWATCH_A_STEP),
-    ],
     # menu-order: Halation's and Film Grain's rows open their page (no camera wheel, no "Color" / "Tint", no dial
     # mark): the rear dial steps Strength, the front dial Radius / Size, each on the page at once; INFO changes nothing;
     # the row's '*' follows the Radius alone too
@@ -3400,6 +3375,11 @@ TESTS = {
         Boot(f's1 wait wait ok wait ok wait {PM_DOWN("Contrast")} {PAGE_GROUND("300,580")} poweroff'),
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_GROUND("395,545")} {PAGE_GROUND("290,560")} {PAGE_CLEAR} '
              f'down wait {PAGE_GROUND("395,545")} {PAGE_CLEAR} poweroff'),
+    ],
+    # hsl-swatches: a row page (its own picture in the bars' buffers) paints no bar colours; the H / S / L bar's come back
+    'colour-bars-not-painted-on-row-pages': [
+        Boot(f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} {PM_MOVE("Color wheel", "Halation")} {HV_OFF} '
+             f'{PM_MOVE("Halation", "Color wheel")} {HV_HSL(0, 0, 0, 0, 0)} poweroff'),
     ],
     'halation-and-grain-page-knobs-lime': [
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_COLOURS(0)} down wait {PAGE_COLOURS(1)} up wait {PAGE_COLOURS(0)} poweroff'),
