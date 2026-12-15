@@ -10,10 +10,10 @@
  * 400 x 64 in the guide picture's place under the wheel. build.py's DATA widens the guide's two widgets (frame
  * 0x3c6, picture 0x3c7: rectangles at 0x61451e40 / 0x61451e50) to 400 x 64, between the left column and Reset, on the
  * rear screen and in the viewfinder (the bottom edge where it was). Left to right, all on one middle line: a swatch of
- * the colour under the cursor (turned by its Hue), then H, S and L, each its value and a gradient with carets at the
- * value (H: the neighbouring hues; S: grey to the colour; L: black to the colour to white; S and L in the colour as
- * its Hue turns it). The page's value white-boxed. Its colours: build.py writes card/mkhbar.py's PALETTE into the
- * guide palette's unused entries (108..120, 128..255), so each band is one solid colour.
+ * the colour under the cursor, then H, S and L, each its value and a gradient through its 11 steps' colours with
+ * carets at the value. The page's value white-boxed. Its colours (hsl-swatches): hvbars.s hv_hsl, after each new
+ * picture: the swatch in palette 62's entry HB_SLOT0, the gradients painted on Picture Mode's view behind the
+ * picture's windows.
  *
  * When: the wheel's readout reads 916 + slice through GetValue on every redraw, before the screen's pictures are
  * drawn (om-emu trace, 2026-11-22). ed_get calls hb_rd there, after PVAL (only once the films are in: nothing at
@@ -309,7 +309,7 @@ hb_rd:
  mov -1,d1                        /* the Split toning panel's picture and colours are gone (stwheel.s) */
  mov d1,(st_key)
  mov d1,(pg_key)                  /* the Halation / Film Grain page's too (rowpages.s) */
- call hv_hsl,[d2,d3,a2,a3],44     /* the colours hvbars.s paints in the bar's windows */
+ call hv_hsl,[d2,d3,a2,a3],48     /* the bar's colours (hvbars.s) */
 9:
  mov (4,sp),d0
  mov (8,sp),d1

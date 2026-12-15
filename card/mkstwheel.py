@@ -11,9 +11,9 @@ frames, carets, letter style): left to right a swatch of the page's tint colour,
 (Balance: Tone Balance -5..+5), H (Highlights: strength 0..10); the page's field white-boxed, carets above and below at
 the value. A tint with strength 0 has no colour: grey.
 
-Colours (hsl-swatches): the swatch and every step are windows onto Picture Mode's full-colour view, where hvbars.s
-paints each its colour (split_colours: a grey toned by both tints as the camera bends its curves, the other values as
-set; S the shadows' grey, B the middle grey, H the highlights' grey).
+Colours (hsl-swatches, split_colours): the swatch is palette entry mkhbar.SW, the sliders are windows onto Picture
+Mode's full-colour view where hvbars.s paints gradients, as Lightroom's split toning sliders: S grey to the Shadows tint,
+B the Shadows tint to the Highlights tint, H grey to the Highlights tint.
 
 usage: mkstwheel.py OUT.inc [--preview PNG]"""
 import argparse
@@ -21,7 +21,7 @@ import mkhbar
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
-from mkhbar import (hsv, HUE, BG, W, H, TW, CAP, MID2, HOLE, GRAD,
+from mkhbar import (hsv, HUE, BG, W, H, TW, CAP, MID2, SW, GRAD,
                     row_tokens, pack, mark_part, swatch_rows, sw_fill, sl_fill, _fit, SWF0, SWF1, SLF0, SLF1)
 
 LETTERS = 'SBH'                           # the fields left to right: Shadows, Balance, Highlights
@@ -48,7 +48,7 @@ def mix(a, b, n):
 
 
 def split_colours(sc, ss, hc, hs, b, mode):
-    """the 34 colours hvbars.s publishes for the bar, as Lightroom's split toning sliders show them (owner: the toned
+    """the bar's 34 colours (hvbars.s hv_split), as Lightroom's split toning sliders show them (owner: the toned
     greys looked "very muted, and it is hard to tell what color is being modified"): the swatch (the page's tint;
     Balance: grey), then S grey to the Shadows tint, B the Shadows tint to the Highlights tint, H grey to the Highlights
     tint, 11 steps each. A tint without strength (the camera's: no colour) is grey."""
@@ -106,7 +106,7 @@ def values(ss, b, hs):
 
 
 def row_parts(ss, hs, b, mode, y, P):
-    parts = [sw_fill(HOLE) if SWF0 <= y <= SWF1 else P['swatch'][y]]
+    parts = [sw_fill(SW) if SWF0 <= y <= SWF1 else P['swatch'][y]]
     boxed = FIELD_OF_MODE[mode]
     for f, v in enumerate(values(ss, b, hs)):
         parts.append(P['text'][f][int(boxed == f)][v][y])
@@ -146,7 +146,7 @@ def inc(P=None):
     swr = [rid(P['swatch'][y]) for y in range(H)]
     tx = [rid(P['text'][f][a][v][y]) for f in range(3) for a in (0, 1) for v in range(11) for y in range(H)]
     mk = [rid(P['mark'][v][y]) for v in range(11) for y in range(H)]
-    gid = [rid(sw_fill(HOLE))] + [rid(sl_fill(GRAD))] * 3
+    gid = [rid(sw_fill(SW))] + [rid(sl_fill(GRAD))] * 3
     at = 0; rec = []
     for t in toks:
         rec.append(at << 8 | len(t)); at += len(t)

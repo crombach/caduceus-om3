@@ -13,10 +13,10 @@
  * When: the readout (916 + slice) on the row's pages goes through tn_get, whose dial-label call (vl_s) goes through
  * st_vl -> st_rd first (only with the films in, nothing at start-up), as ed_get's hb_rd on the colour wheel row. st_rd
  * joins the bar only when something on it changed, into the H / S / L bar's buffer not on screen (hb_b0 / hb_b1),
- * points GDESC at it and writes its 13 colours into palette 62's entries 108..120 (the bar's slots; each one's new
- * picture makes the other's key stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
+ * points GDESC at it and publishes its colours (hvbars.s hv_split; each one's new picture makes the other's key
+ * stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
 .section .ext11,"ax"                /* (feature/menu-order: from .ext15, for room there) */
-                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab (in .ext13 since v0.41-a5); the
+                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx; the
                                    * swatch column and the slider marks are the H / S / L bar's, hb_swr / hb_mk) */
 .set ST_F, 48                     /* st_rd's frame */
  .balign 4
@@ -364,7 +364,7 @@ st_rd:
  mov -1,d0                        /* the H / S / L bar's picture and colours are gone */
  mov d0,(hb_key)
  mov d0,(pg_key)                  /* (and the Halation / Film Grain page's, rowpages.s) */
- call hv_split,[d2,d3,a2,a3],44   /* the colours hvbars.s paints in the bar's windows */
+ call hv_split,[d2,d3,a2,a3],48   /* the bar's colours (hvbars.s) */
 9:
  mov (4,sp),d0
  mov (8,sp),d1

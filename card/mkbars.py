@@ -53,7 +53,7 @@ def inc():
     clrt = tid(np.zeros(Hb.PW, dtype=np.uint8))          # menu-order: a clear row under the bar (Hb.BOT of them)
     swr = [tid(PH['swatch'][y]) for y in range(H)]
     mk = [tid(PH['mark'][v][y]) for v in range(11) for y in range(H)]
-    hgid = sgid = [tid(sw_fill(Hb.HOLE))] + [tid(sl_fill(Hb.GRAD))] * 3   # hsl-swatches: windows (hvbars.s paints them)
+    hgid = sgid = [tid(sw_fill(Hb.SW))] + [tid(sl_fill(Hb.GRAD))] * 3   # hsl-swatches: the swatch's entry, the gradients' windows (hvbars.s)
     # v0.41-a4: the two hints (H / S / L bar "H/S/L [INFO]", Split toning bar "Split Tone [INFO]") as parts: per bar
     # a clear left and right part (one pool entry each) and its word's rows; the INFO key's rows shared (hint_rows)
     hk = [tid(r) for r in Hb.hint_key()]
@@ -114,17 +114,16 @@ def inc():
 
 def hv_tables():
     """hvbars.s's tables: hv_s (per slice, Hue, Saturation: R, G, B before the clamp, s16), hv_dy (per slice and
-    Luminance: the change of all three, s16), hv_tint (Split toning's tint per colour 0..12, RGBA), hv_xy (the 4
-    rectangles on the view's surface: corners in quarter pixels, OpenVG's y up), hv_grad (per slider the gradient's
-    x0, y0, x1, y1 in pixels, floats), hv_stop (the 11 stops' offsets, floats), hv_f255 (0..255 -> 0..1, floats)."""
+    Luminance: the change of all three, s16), hv_tint (Split toning's tint per colour 0..12, RGBA), hv_xy (the
+    sliders' 3 rectangles on the view's surface: corners in quarter pixels, OpenVG's y up), hv_grad (per slider the
+    gradient's x0, y0, x1, y1 in pixels, floats), hv_stop (the 11 stops' offsets, floats), hv_f255 (0..255 -> 0..1, floats)."""
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     lw = lambda xs: ''.join(' .long ' + ','.join(f'{x:#x}' for x in xs[i:i + 8]) + '\n' for i in range(0, len(xs), 8))
     xy, grad = [], []
-    for i, (x, y, w, h) in enumerate(Hb.rects()):
+    for x, y, w, h in Hb.rects():
         X = Hb.VIEW_X + Hb.BARX + x; Y = Hb.VIEW_H - (Hb.VIEW_Y + Hb.PAD + y + h)
         xy += [4 * X, 4 * Y, 4 * (X + w), 4 * Y, 4 * (X + w), 4 * (Y + h), 4 * X, 4 * (Y + h)]
-        if i:
-            grad += [Hb.f32(X), Hb.f32(Y), Hb.f32(X + w), Hb.f32(Y)]
+        grad += [Hb.f32(X), Hb.f32(Y), Hb.f32(X + w), Hb.f32(Y)]
     tint = [(r << 24 | g << 16 | b << 8 | 0xff) for r, g, b in map(St.tint, range(13))]
     return (f'.set HV_N, {len(Hb.rects())}\n.set HV_NB, {Hb.NB}\n.set HV_TENTH, {St.TENTH}\n.balign 2\n'
             'hv_s:\n' + hw([v for c in Hb.HV_S for h in c for s in h for v in s]) +

@@ -5,21 +5,21 @@ wheel, and the same picture made here (the emulator test compares the firmware's
 The bar: 400 x 64 in the guide picture's place (its two widgets widened and raised by build.py's DATA), OSD type 11,
 the guide plane's palette (GUI layer 1, palette 62 at 0x614a67f0). That plane shows 128 colours from one palette with
 13 free entries (camera, 2026-12-14: an index of 128 or more wraps to its low 7 bits), too few for a colour a step.
-hsl-swatches: the swatch and every step of H, S and L are windows (HOLE, written transparent through the camera's
-band) onto Picture Mode's full-colour view, where hvbars.s paints each one its colour (rgba: the camera's engine as
-LookLab models it, with the other two values as set) as the camera's wheel is drawn.
+hsl-swatches: the swatch is palette entry SW, set to its colour by hvbars.s (hv_sw) with each new bar, so it changes
+with the picture; each slider is a window (HOLE, written transparent through the camera's band) onto Picture Mode's
+full-colour view, where hvbars.s paints a gradient through its steps' colours (rgba: the camera's engine as LookLab
+models it, with the other two values as set) as the camera's wheel is drawn.
 
 Left to right, every part centred on the bar's middle row line (owner: "they arent inline vertically with the color
-square"): the swatch, then H, S and L, each its value ("H+2", the page's white-boxed) and a 150 x 34 slider of 11 bands, one a
-step, with a caret above and below over the value's band.
+square"): the swatch, then H, S and L, each its value ("H+2", the page's white-boxed) and a 150 x 34 gradient through its
+11 steps' colours, each at the middle of its band (GW / 11 columns), with a caret above and below at the value's.
 
 Each row of the bar is 7 parts, each a fixed row of tokens (hb_rows / hb_tok): the swatch column (hb_swr; its colour
 rows hb_gid[0]), then per field its text part (hb_tx) and its slider part (gradient rows hb_gid[1 + f], other rows the
 caret table hb_mk). hbar.s does exactly what stream() does.
 
 usage: mkhbar.py OUT.inc [--preview PNG]"""
-import argparse
-import struct, colorsys
+import argparse, colorsys, struct
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
@@ -58,11 +58,11 @@ CAMERA_HINT = True                    # #159 (owner, 2026-12-13: the H/S/L and S
                                       # the camera's own font (rowtitle.s), its place here left clear; the INFO key stays
 KEYW = 66                             # the guide's INFO key part (rgbpics.info_key: the key and its rim)
 GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW - 1) >> 4) & 63, 11])
-GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
 SLOT0, NSLOT = 108, 13                # palette 62's unused entries 108..120 (stock 0x01010101)
 FREE_STOCK = 0x01010101
+SW = SLOT0                            # the swatch's palette entry (hvbars.s hv_sw)
 HOLE = 127                            # palette 62's 0x00000000, written: a window through the camera's band to the
-                                      # Picture Mode view's surface, where hvbars.s paints each step (index 0 is not written)
+                                      # Picture Mode view's surface, where hvbars.s paints the gradients (index 0 is not written)
 PAL_TABLE = 0x614a67f0                # palette 62 (record 0x614a6bf0)
 VIEW_X, VIEW_Y, VIEW_H = 55, 509, 600  # the picture's place on the rear screen (build.py's DATA, 0x61451e50); the view's
                                       # surface height (kind 11: 928 x 600 at 0, 0), taken as the rear screen's pixels 1:1
@@ -111,13 +111,13 @@ HV_DY = [[int(round(lum(c, l))) for l in range(-5, 6)] for c in range(12)]
 
 
 def rgba(c, h, s, l):
-    """the colour hvbars.s paints for slice c with h, s, l (-5..5): RGBA as vgSetColor takes it"""
+    """slice c's colour with h, s, l (-5..5), as hvbars.s hv_pix makes it: RGBA (R in the top byte)"""
     v = [max(0, min(255, x + HV_DY[c][l + 5])) for x in HV_S[c][h + 5][s + 5]]
     return v[0] << 24 | v[1] << 16 | v[2] << 8 | 0xff
 
 
 def hsl_colours(c, h, s, l):
-    """the 34 colours hvbars.s publishes for the bar: the swatch, then each step of H, S and L, the others as set"""
+    """the bar's 34 colours (hvbars.s hv_hsl): the swatch, then each step of H, S and L, the others as set"""
     return ([rgba(c, h, s, l)] + [rgba(c, v, s, l) for v in range(-5, 6)] + [rgba(c, h, v, l) for v in range(-5, 6)] +
             [rgba(c, h, s, v) for v in range(-5, 6)])
 
@@ -232,8 +232,8 @@ def pieces():
 
 
 def row_parts(c, h, s, l, axis, y, P):
-    """Row y of the bar: its 7 parts (1-D arrays). (The colour, slice c, is in the palette entries, not the picture.)"""
-    parts = [sw_fill(HOLE) if SWF0 <= y <= SWF1 else P['swatch'][y]]
+    """Row y of the bar: its 7 parts (1-D arrays). (The colours are hvbars.s's, not in the picture.)"""
+    parts = [sw_fill(SW) if SWF0 <= y <= SWF1 else P['swatch'][y]]
     for f, v in enumerate((h, s, l)):
         parts.append(P['text'][f][int(FIELD_OF_AXIS.get(axis) == f)][v + 5][y])
         parts.append(sl_fill(GRAD) if SLF0 <= y <= SLF1 else P['mark'][v + 5][y])
@@ -380,7 +380,7 @@ def inc(P=None):
     swr = [rid(P['swatch'][y]) for y in range(H)]
     tx = [rid(P['text'][f][a][v][y]) for f in range(3) for a in (0, 1) for v in range(11) for y in range(H)]
     mk = [rid(P['mark'][v][y]) for v in range(11) for y in range(H)]
-    gid = [rid(sw_fill(HOLE))] + [rid(sl_fill(GRAD))] * 3
+    gid = [rid(sw_fill(SW))] + [rid(sl_fill(GRAD))] * 3
     at = 0; rec = []
     for t in toks:
         rec.append(at << 8 | len(t)); at += len(t)
@@ -405,12 +405,9 @@ def inc(P=None):
 
 
 def rects():
-    """the 4 places hvbars.s paints, (x, y, w, h) in the bar (its top left at BARX, PAD in the picture): the swatch, then
-    the 3 sliders' gradients, as the windows in the picture"""
-    out = [(3, SWF0, SWW - 6, SWF1 - SWF0 + 1)]
-    for f in range(3):
-        out.append((SWW + f * (TW + SLW) + TW + GX0, SLF0, GW, SLF1 - SLF0 + 1))
-    return out
+    """the 3 places hvbars.s paints, (x, y, w, h) in the bar (its top left at BARX, PAD in the picture): the sliders'
+    gradients, as the windows in the picture"""
+    return [(SWW + f * (TW + SLW) + TW + GX0, SLF0, GW, SLF1 - SLF0 + 1) for f in range(3)]
 
 
 STOPS = [sum(band_cols(i)) / 2 / GW + 0.5 / GW for i in range(NB)]   # each step's colour at its band's middle (0..1)
@@ -418,10 +415,15 @@ f32 = lambda x: struct.unpack('<I', struct.pack('<f', x))[0]
 F255 = [f32(v / 255) for v in range(256)]                            # hvbars.s: a channel 0..255 -> its float
 
 
+def sw_argb(cols):
+    """the swatch's palette entry (hv_sw) for cols (34 RGBA: the swatch, then each slider's 11 steps)"""
+    return 0xff000000 | cols[0] >> 8
+
+
 def hv_body(cols):
-    """hv_buf's words after the kind and the buffer, for cols (34 RGBA: the swatch, then each slider's 11 steps): the
-    swatch's RGBA, then per slider 11 stops {offset, R, G, B, A} as floats (vgSetParameterfv's COLOR_RAMP_STOPS)"""
-    out = [cols[0]]
+    """hv_buf's words after the kind and the buffer, for cols (34 RGBA: the swatch, then each slider's 11 steps): per
+    slider 11 stops {offset, R, G, B, A} as floats (vgSetParameterfv's COLOR_RAMP_STOPS)"""
+    out = []
     for f in range(3):
         for k in range(NB):
             c = cols[1 + f * NB + k]
@@ -430,17 +432,15 @@ def hv_body(cols):
 
 
 def show(bar, cols, ground=(96, 110, 120)):
-    """the bar as the screen would show it over a plain ground, its windows painted with cols (34 RGBA): the swatch
-    solid, each slider's steps a linear gradient through its band middles (padded at the ends) -> RGB image"""
+    """the bar as the screen would show it over a plain ground, cols (34 RGBA) its colours: the swatch (entry SW) solid,
+    each slider's window a linear gradient through its steps' colours at their band middles (padded at the ends)"""
     pal = {**SHOW, BG: ground, 0: ground, 9: tuple(round(x * 0.47) for x in ground)}
+    pal[SW] = (cols[0] >> 24, cols[0] >> 16 & 255, cols[0] >> 8 & 255)
     rgb = np.array([pal.get(int(v), (255, 0, 255)) for v in bar.flatten()], dtype=np.uint8).reshape(H, W, 3)
     ch = lambda c: np.array([c >> 24, c >> 16 & 255, c >> 8 & 255], dtype=float)
     for i, (x, y, w, h) in enumerate(rects()):
         assert (bar[y:y + h, x:x + w] == HOLE).all()
-        if i == 0:
-            rgb[y:y + h, x:x + w] = ch(cols[0])
-            continue
-        st = [ch(c) for c in cols[1 + (i - 1) * NB:1 + i * NB]]
+        st = [ch(c) for c in cols[1 + i * NB:1 + (i + 1) * NB]]
         for j in range(w):
             t = (j + 0.5) / w
             k = max(0, min(NB - 2, np.searchsorted(STOPS, t) - 1))

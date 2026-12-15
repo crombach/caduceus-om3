@@ -726,8 +726,8 @@ def build(defaults, testfile, out):
         for j in (i, i + 128):
             assert struct.unpack_from('<I', m, o(PAL) + 4 * j)[0] == 0x01010101, j
             struct.pack_into('<I', m, o(PAL) + 4 * j, rgbpics.wheel_argb()[c])
-    # wheel-hsl-view h3: the H / S / L bar writes its colours into the guide plane's palette (GUI layer 1, palette 62:
-    # record 0x614a6bf0 -> 0x614a67f0) at run time (hbar.s hb_spal), at entries 108..120, which nothing else uses
+    # wheel-hsl-view h3: the bars and row pages write their colours into the guide plane's palette (GUI layer 1, palette
+    # 62: record 0x614a6bf0 -> 0x614a67f0) at run time (hvbars.s hv_sw, rowpages.s pg_spal), at entries 108..120, which nothing else uses
     # (0x01010101, not drawn; om-emu: made magenta they changed none of 21 stock screens). Nothing written here.
     import mkhbar
     assert struct.unpack_from('<II', m, o(0x614a6bf0)) == (256, mkhbar.PAL_TABLE)

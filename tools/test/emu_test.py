@@ -504,11 +504,15 @@ PAGE_V = lambda p, v0, v1: (lambda x: f'expect:mem:{GDESC + 2:x}={U16(mkhbar.PW)
                                        f'expect:mem:{GDESC + 12:x}={U32(len(x))} expect:mem:{GDESC:x}+10*={x.hex()}')(
     mkrowpage.stream(p, v0, v1, _PG))
 PAGE_IS = lambda p, s, b: PAGE_V(p, s, b - 1)     # Halation / Film Grain: Strength s, Radius / Size b (1..3)
-# hsl-swatches: what hvbars.s paints in the bar's windows (camera only: om-emu does not run CPU 1's renderer): hv_buf's
-# kind (1 H / S / L, 2 Split toning, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC), the swatch and
-# the sliders' gradient stops (card/mkhbar.py hv_body), from card/mkhbar.py hsl_colours / card/mkstwheel.py split_colours
-HV_IS = lambda kind, cols, stream: (f'expect:mem:{{hv_buf}}={U32(kind)} expect:mem:{{hv_buf}}+4*={stream[:16].hex()} '
-                                    f'expect:mem:{{hv_buf}}+8={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
+# hsl-swatches: the bars' colours (card/mkhbar.py hsl_colours, card/mkstwheel.py split_colours): the swatch in palette 62's
+# entry HB_SLOT0 (hvbars.s hv_sw; on the screen: its middle, rear (177, 545), differs from the bar's ground at (157,
+# 516)), and what hvbars.s paints in the sliders' windows (camera only: om-emu does not run CPU 1's renderer): hv_buf's
+# kind (1 H / S / L, 2 Split toning, 0 nothing), the buffer it goes with (the bar's stream, as in GDESC) and the
+# published stops (card/mkhbar.py hv_body)
+HV_IS = lambda kind, cols, stream: (f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SW:x}={U32(mkhbar.sw_argb(cols))} '
+                                    f'expect:pxdiff:177,545,157,516 '
+                                    f'expect:mem:{{hv_buf}}={U32(kind)} expect:mem:{{hv_buf}}+4*={stream[:16].hex()} '
+                                    f'expect:mem:{{hv_buf}}+8*={"".join(U32(x) for x in mkhbar.hv_body(cols))}')
 HV_HSL = lambda c, h, s, l, axis: HV_IS(1, mkhbar.hsl_colours(c, h, s, l), mkhbar.stream(c, h, s, l, axis, _HB))
 HV_ST = lambda sc, ss, hc, hs, b, mode: HV_IS(2, mkstwheel.split_colours(sc, ss, hc, hs, b, mode),
                                              mkstwheel.stream(sc, ss, hc, hs, b, mode, _ST))
