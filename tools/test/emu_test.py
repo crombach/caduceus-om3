@@ -3385,6 +3385,13 @@ TESTS = {
         Boot(f'{OPEN_WHEEL} {HV_HSL(0, 0, 0, 0, 0)} {PM_MOVE("Color wheel", "Halation")} {HV_OFF} '
              f'{PM_MOVE("Halation", "Color wheel")} {HV_HSL(0, 0, 0, 0, 0)} poweroff'),
     ],
+    # hsl-swatches (owner: the H/S/L and Split Tone hints sat closer to the band than the other pages' titles): the
+    # hints' word and INFO key on the titles' line (docs/DESIGN.md B2), Halation's title rows 460..493: ink there, the
+    # rows under their outline and shadow (to 498: the slash, the key) down to the band (y 510) clear
+    'bar-hints-on-the-titles-line': [
+        Boot(f'{OPEN_WHEEL} expect:ink:140,460,400,493 expect:noink:140,500,400,508 down wait '
+             f'expect:ink:140,460,400,493 expect:noink:140,500,158,508 poweroff'),   # under "S" (the "p" descends)
+    ],
     'halation-and-grain-page-knobs-lime': [
         Boot(f's1 wait wait {OPEN_HALATION} {PAGE_COLOURS(0)} down wait {PAGE_COLOURS(1)} up wait {PAGE_COLOURS(0)} poweroff'),
     ],
