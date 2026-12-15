@@ -470,7 +470,7 @@ WHEEL_PAGE_LABELS = (f'{OPEN_WHEEL} {LABEL_IS("Sat")} info wait {LABEL_IS("Lum")
                      f'info wait {LABEL_IS("Sat")} down wait {LABEL_IS("Tint")} info wait {LABEL_IS("blank")} '   # v0.41-a2: Balance, no "Tint"
                      f'info wait {LABEL_IS("Tint")} up wait {LABEL_IS("Sat")} poweroff')
 # On Saturation, GDESC (a single color) reads "Saturation [INFO]" (wheel-hsl-view: the H / S / L bar in its place) and
-# SDESC (ALL, 175 wide while ours) "Sat. All [INFO]", whether the dial or INFO turned ALL on. Off Saturation, SDESC is
+# SDESC (ALL, 175 wide while ours) "Sat. All [INFO]" (never shown: the dial steps over all colors). Off Saturation, SDESC is
 # the camera's again.
 GDESC, SDESC = 0xa49ecdf8, 0xa49edf88
 # wheel-hsl-view: on the Color (one colour), Hue and Luminance pages GDESC holds the H / S / L bar of the colour under
@@ -558,20 +558,12 @@ SPLIT_STAR, WHEEL_STAR = STAR_BOX('Split toning'), STAR_BOX('Color wheel')
 SPLIT_ROW_STAR = (f'{OPEN_SPLIT} expect:noink:{SPLIT_STAR} main+1 wait expect:ink:{SPLIT_STAR} up wait '
                   f'expect:noink:{WHEEL_STAR} expect:ink:{SPLIT_STAR} main+1 wait expect:ink:{WHEEL_STAR} poweroff')
 # picture-mode p3 (owner, p2 on the camera: "lets just remove the delete key. spinning the wheel does it good
-# enough"): Delete does nothing on the colour wheel, on any page, one colour or all. All colours come and go by the
-# front dial on Saturation (cursor 255 past colour 1, then colour 1 and the H / S / L bar again).
-WHEEL_DELETE_NOTHING = (f'{OPEN_WHEEL} delete wait {AXIS_IS(0)} expect:val:2197=1 sub+1 wait expect:val:2197=255 '
-                        f'delete wait {AXIS_IS(0)} expect:val:2197=255 sub-1 wait expect:val:2197=1 {HBAR_IS(0, 0, 0, 0, 0)} '
+# enough"): Delete does nothing on the colour wheel, on any page. The front dial on Saturation steps from colour 1 to 12
+# and back.
+WHEEL_DELETE_NOTHING = (f'{OPEN_WHEEL} delete wait {AXIS_IS(0)} expect:val:2197=1 sub+1 wait expect:val:2197=12 '
+                        f'delete wait {AXIS_IS(0)} expect:val:2197=12 sub-1 wait expect:val:2197=1 {HBAR_IS(0, 0, 0, 0, 0)} '
                         f'info wait {AXIS_IS(1)} delete wait {AXIS_IS(1)} info wait {AXIS_IS(2)} delete wait {AXIS_IS(2)} '
                         f'expect:val:2197=1 poweroff')
-# INFO with all colours on (from the front dial): all colours off, then the next page, Luminance, with one colour.
-WHEEL_INFO_FROM_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:2197=255 info wait {AXIS_IS(1)} expect:val:2197=1 '
-                       f'{HBAR_IS(0, 0, 0, 0, 1)} poweroff')
-# All colours left on from the colour wheel row: on this row the dial's click (12 writes, one a colour) changes no tint;
-# INFO turns all colours off and stays on Shadows, and the dial sets the tint again.
-SPLIT_ROW_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{2197}=255 down wait {AXIS_IS(5)} main+1 wait '
-                 f'{TINTS_ARE("00000000")} info wait expect:val:{2197}=1 {AXIS_IS(5)} main+1 wait '
-                 f'{TINTS_ARE("00010000")} poweroff')
 # w7: the bar follows the tints and Tone Balance: strength 3 on Shadows' first colour; the front dial to colour 2 and a
 # click there makes it the tint (strength 1); INFO -> Balance: the dial sets Tone Balance (slot +33, P + 65), the
 # tints stay; INFO -> Highlights: strength 2 on colour 2; Tone Balance +1 on the Balance step again; the H / S / L bar is back
@@ -665,8 +657,8 @@ _, SAT_ALL_GUIDE = (len(mkicons.encode11(bytes(a.flatten().tolist()), 175, 50)) 
 SDESC_STOCK_SIZE = 4471
 SDESC_IS = lambda width, size: f'expect:mem:{SDESC + 2:x}={U16(width)} expect:mem:{SDESC + 12:x}={U32(size)}'
 WHEEL_SAT_GUIDES = (f'{OPEN_WHEEL} {HBAR_IS(0, 0, 0, 0, 0)} {SDESC_IS(175, SAT_ALL_GUIDE)} '
-                    f'sub+1 wait expect:val:2197=255 {SDESC_IS(175, SAT_ALL_GUIDE)} sub-1 wait '
-                    f'info wait {SDESC_IS(180, SDESC_STOCK_SIZE)} poweroff')   # h2: all colours from the dial only
+                    f'sub+1 wait expect:val:2197=12 {SDESC_IS(175, SAT_ALL_GUIDE)} sub-1 wait '
+                    f'info wait {SDESC_IS(180, SDESC_STOCK_SIZE)} poweroff')
 # (picture-mode p3: SAT_ALL_GUIDE is "Sat. All" alone, no key: mkguides.build('Sat. All', None))
 # On Hue, ed_get calls the label code (vl_s). Its caller gets a2 back as it was. v0.20..v0.30.3 handed back the call's
 # return address in a2: the call wrote it over ed_get's saved a2.
@@ -674,10 +666,10 @@ WHEEL_READOUT_KEEPS_A2 = f'keep:{{ed_get}}:{{g_ret}}:a2 {OPEN_WHEEL} info wait i
 # The same on Shadows: tn_get calls the label code on its readout.
 TONE_READOUT_KEEPS_A2 = (f'keep:{{tn_get}}:{{t_ret}}:a2 {OPEN_SPLIT} wait '
                          f'{LABEL_IS("Tint")} expect:kept poweroff')
-# The front dial puts all colors (cursor 255) between slices 1 and 12. On Saturation it stops there, as stock. On Hue
-# (as on Lum and Tint) it steps over: 1 -> 12 -> 1.
+# The front dial puts all colors (cursor 255) between slices 1 and 12. On every page, Saturation included, it steps
+# over: 1 -> 12 -> 1. There is no "Sat. All".
 CURSOR = 2197                     # COLOR 1's wheel cursor: slice 1..12, 255 = all colors
-WHEEL_DIAL_SKIPS_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{CURSOR}=255 sub-1 wait expect:val:{CURSOR}=1 '
+WHEEL_DIAL_SKIPS_ALL = (f'{OPEN_WHEEL} sub+1 wait expect:val:{CURSOR}=12 sub-1 wait expect:val:{CURSOR}=1 '
                         f'info wait info wait {LABEL_IS("Hue")} sub+1 wait expect:val:{CURSOR}=12 '
                         f'sub-1 wait expect:val:{CURSOR}=1 poweroff')
 # Left on Hue, the half-press puts the wheel back on Saturation and the camera's "Vivid" back for the other screens.
@@ -3321,9 +3313,6 @@ TESTS = {
     'color-wheel-delete-does-nothing': [
         Boot(WHEEL_DELETE_NOTHING),
     ],
-    'color-wheel-info-from-all-colours-steps-to-luminance': [
-        Boot(WHEEL_INFO_FROM_ALL),
-    ],
     'split-tone-row-opens-the-shadows-wheel': [
         Boot(SPLIT_ROW_OPENS),
     ],
@@ -3335,9 +3324,6 @@ TESTS = {
     ],
     'split-tone-row-star-follows-the-tints': [
         Boot(SPLIT_ROW_STAR),
-    ],
-    'split-tone-row-all-colours-leave-the-tints': [
-        Boot(SPLIT_ROW_ALL),
     ],
     'split-tone-bar-shows-and-sets-the-tints-and-balance': [
         Boot(SPLIT_STRIP),

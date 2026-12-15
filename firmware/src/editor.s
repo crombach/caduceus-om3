@@ -8224,8 +8224,8 @@ e_sall:
 /* ed_l / ed_r <- COLOR1-4 editor records +20 / +24 (stock 0x6122471c / 0x61224c1c: left / right, events 0x9008 /
  * 0x900a, which move the colour cursor; the front dial sends them too; CALLS, d0 event, d1 arg, a0 parent): W_SALL, on
  * Saturation with all colours, nothing (that would leave all colours for the hidden single-colour page) -> d0 1. Else
- * on every page but Saturation, a step that lands on all colours (between slices 1 and 12) takes one step more: all
- * colours means nothing there. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
+ * on every page, a step that lands on all colours (between slices 1 and 12) takes one step more: there is no all
+ * colours choice. The dial reaches all colours only from slices 1 and 12, so only 2197 + k says 255. Anything else: registers as at entry, jmp stock. Frame as ed_info: (4) d1, (8) a1,
  * (12) 2197 + k, (16) value, (20) d0, (24) a0. */
  .macro EDLR stock
  movm [d2,d3,a2,a3],(sp)
@@ -8265,9 +8265,6 @@ e_sall:
  add 2197,d2
  mov d2,(12,sp)
  PVAL 8f
- movbu (AXIS,a2),d0
- cmp 0,d0
- beq 8f                           /* Saturation: all colours stay one step of the dial, as stock */
  mov 2,d3                         /* steps left: on all colours, one more */
 7:
  mov (24,sp),a0
