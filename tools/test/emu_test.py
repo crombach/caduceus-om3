@@ -521,6 +521,27 @@ PAL_IS = lambda c, h: f'expect:mem:{mkhbar.PAL_TABLE + 4 * mkhbar.SLOT0:x}={"".j
 SWATCH_SHOWN = 'expect:pxdiff:177,545,157,516'
 WHEEL_BAR_COLOURS = (f'{OPEN_WHEEL} {PAL_IS(0, 0)} {SWATCH_SHOWN} info wait info wait main+1 wait main+1 wait {PAL_IS(0, 2)} '
                      f'{SWATCH_SHOWN} sub-1 wait {PAL_IS(1, 0)} {SWATCH_SHOWN} poweroff')
+# hsl-swatches: one band a step on every slider of both bars (mkhbar.band), each step's colour its own entry or a
+# dither of two (mkhbar.grad). On the rear screen (the bar's picture 1:1 from (157, 514)) two neighbouring steps with
+# entries of their own differ, and a dithered step draws both of its colours. Slider f's gradient from picture x
+# BARX + SWW + f * (TW + SLW) + TW + GX0.
+_GX = lambda f: 55 + mkhbar.BARX + mkhbar.SWW + f * (mkhbar.TW + mkhbar.SLW) + mkhbar.TW + mkhbar.GX0
+_GY = 509 + mkhbar.PAD + 31                  # the bar's middle row (31, odd: the dither's second row)
+
+
+def _steps_shown(f, at, own, mixed):
+    """pxdiff tokens: steps own[0] / own[1] (entries of their own) differ; step mixed draws two colours"""
+    x0, mid = _GX(f), lambda i: int(mkhbar.band_mid(i))
+    row = mkhbar.grad(at, 31)
+    xs = [x for x in range(mkhbar.GW) if mkhbar.band(x) == mixed]
+    a = next(x for x in xs if row[x] != row[xs[0]])
+    return (f'expect:pxdiff:{x0 + mid(own[0])},{_GY},{x0 + mid(own[1])},{_GY} '
+            f'expect:pxdiff:{x0 + xs[0]},{_GY},{x0 + a},{_GY}')
+
+
+WHEEL_ONE_SWATCH_A_STEP = (f'{OPEN_WHEEL} {_steps_shown(0, mkhbar.HSL_AT[0], (0, 2), 1)} '
+                           f'{_steps_shown(1, mkhbar.HSL_AT[1], (2, 5), 3)} {_steps_shown(2, mkhbar.HSL_AT[2], (0, 5), 2)} poweroff')
+SPLIT_ONE_SWATCH_A_STEP = f'{OPEN_WHEEL} down wait {_steps_shown(1, mkstwheel.GRAD[1], (0, 3), 1)} poweroff'
 # feature/picture-mode (owner: "the info button should cycle through the H/S/L"): INFO steps the HSL pages in the
 # bar's order H -> S -> L (P+AXIS 2 Hue -> 0 Saturation -> 1 Luminance -> 2; h4's order, which was Delete's), one
 # colour kept (cursor 2197 = 1). Delete on another Picture Mode row does nothing (the next INFO on the wheel is a
@@ -3314,6 +3335,9 @@ TESTS = {
     'color-wheel-hsl-bar-sets-its-own-colours': [
         Boot(WHEEL_BAR_COLOURS),
     ],
+    'color-wheel-hsl-bar-one-swatch-a-step': [
+        Boot(WHEEL_ONE_SWATCH_A_STEP),
+    ],
     'color-wheel-info-steps-hue-saturation-luminance': [
         Boot(WHEEL_INFO_STEPS_HSL),
     ],
@@ -3362,6 +3386,9 @@ TESTS = {
     ],
     'split-tone-bar-has-an-info-hint': [
         Boot(SPLIT_INFO_HINT),
+    ],
+    'split-tone-bar-one-swatch-a-step': [
+        Boot(SPLIT_ONE_SWATCH_A_STEP),
     ],
     # menu-order: Halation's and Film Grain's rows open their page (no camera wheel, no "Color" / "Tint", no dial
     # mark): the rear dial steps Strength, the front dial Radius / Size, each on the page at once; INFO changes nothing;

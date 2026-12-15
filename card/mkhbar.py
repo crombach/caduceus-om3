@@ -65,25 +65,92 @@ GHDR = bytes([(PH - 1) & 255, ((PH - 1) >> 8 & 3) | (((PW - 1) & 15) << 4), ((PW
 GREY, BLACK, WHITE = 64, 7, 10        # palette 62: 0xff808080, 0xff000000, 0xfffefefe
 SLOT0, NSLOT = 108, 13                # palette 62's unused entries 108..120 (stock 0x01010101)
 FREE_STOCK = 0x01010101
-SW, S_SL, L_SL, H_SL = 108, (109, 110, 111), (112, 113, 114, 115), (116, 117, 118, 119, 120)
-H_OFF = (-4, -2, 0, 2, 4)             # the H bands' values (x DEG)
+SW = 108                              # the colour under the cursor: the swatch, and S's and L's step 0
+H_AN, S_AN, L_AN = (-5, -3, -1, 1, 3, 5), (-5, -3, 2, 5), (-5, 5)   # each slider's steps with an entry of their own
+H_SL = tuple(range(109, 115)); S_SL = tuple(range(115, 119)); L_SL = (119, 120)
 PAL_TABLE = 0x614a67f0                # palette 62 (record 0x614a6bf0)
+
+# The camera's own colour engine as LookLab models it (webapp/src/preview.ts OM3_CAL, fitted to OM-3 colour-checker
+# shots): per slice the saturation gain up / down, the hue degrees a step for camera Hue - / +, the luminance scale.
+GAIN_POS = (306, 171, 618, 256, 517, 32, 622, 428, 724, 254, 250, 812)
+GAIN_NEG = (988, 327, 1032, 493, 560, 186, 568, 474, 980, 389, 233, 498)
+HUE_DOWN = (19.3, 6.5, 10.1, 5.5, 7.4, 0.0, 7.5, 6.4, 19.0, 12.6, 0.0, 3.6)
+HUE_UP = (17.2, 6.7, 13.7, 5.5, 11.9, 0.1, 7.1, 7.7, 21.2, 6.4, 2.9, 5.5)
+HUE_MIN = 1.0                         # a fitted hue step under this: no chart patch moved; DEG is used instead
+L_LUT = (-300, -250, -200, -150, -100, -50, -25, 0, 25, 50, 100, 150, 200, 250, 300)
+LIGHT, SAT_SCALE = 2.44, 1.5
+BASE_S, BASE_V = 0.75, 0.85           # each slice's colour before its sliders: its hue, a typical strong colour
+TILE = ((0, 6, 2, 8, 4, 10), (9, 3, 11, 5, 7, 1))   # the gradients' dither: a mix's second colour where TILE < 12 x its share
+CELL_W = 2                            # the dither's cells: 2 px wide, 1 row (1 px cells overflow HB_BUF's 16 KB)
+NB = 11                               # one band a step
 
 
 def hsv(h, s=1.0, v=1.0):
     return tuple(round(255 * x) for x in colorsys.hsv_to_rgb((h % 360) / 360, s, v))
 
 
-def colours(c, h):
-    """slice c, its Hue value h -> the 13 colours (r, g, b) of entries 108..120."""
-    t = hsv(HUE[c] - DEG * h)
-    out = [t]
-    out += [tuple(round(128 * (1 - k) + x * k) for x in t) for k in (0.25, 0.5, 0.75)]
-    out += [tuple(round(x * k / 3) for x in t) for k in (1, 2)]
-    out += [tuple(round(x + (255 - x) * k / 3) for x in t) for k in (1, 2)]
-    out += [hsv(HUE[c] - DEG * v) for v in H_OFF]
-    assert len(out) == NSLOT
+def step_colour(c, h, s, l):
+    """slice c's colour with Hue h, Saturation s, Luminance l (-5..5), as the camera's engine turns it: sRGB 0..1."""
+    r, g, b = colorsys.hsv_to_rgb(HUE[c] / 360, BASE_S, BASE_V)
+    y = 0.299 * r + 0.587 * g + 0.114 * b
+    cb = -0.168736 * r - 0.331264 * g + 0.5 * b
+    cr = 0.5 * r - 0.418688 * g - 0.081312 * b
+    y += L_LUT[l + 7] * LIGHT / 4096 * min(1, np.hypot(cb, cr) / 0.25)
+    d = (HUE_DOWN if h <= 0 else HUE_UP)[c]
+    a = np.radians(-h * (d if d >= HUE_MIN else DEG))
+    m = min(3, max(0, 1 + s * (GAIN_POS if s >= 0 else GAIN_NEG)[c] / 5 * SAT_SCALE / 1000))
+    cb, cr = m * (cb * np.cos(a) - cr * np.sin(a)), m * (cb * np.sin(a) + cr * np.cos(a))
+    return np.clip([y + 1.402 * cr, y - 0.344136 * cb - 0.714136 * cr, y + 1.772 * cb], 0, 1)
+
+
+def _lin(x):
+    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+
+
+def _enc(x):
+    x = np.clip(x, 0, 1)
+    return np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)
+
+
+def mixes(at):
+    """a slider's entries {step index 0..10: palette entry} -> per step its {entry: share}: the entry of its own, or
+    the two around it mixed in twelfths (the dither TILE's 12 cells)"""
+    out = []
+    for i in range(NB):
+        if i in at:
+            out.append({at[i]: 1.0}); continue
+        a = max(p for p in at if p < i); b = min(p for p in at if p > i)
+        k = round((i - a) / (b - a) * 12)
+        assert 0 < k < 12
+        out.append({at[a]: 1 - k / 12, at[b]: k / 12})
     return out
+
+
+def fit(steps, fixed):
+    """steps: [(mixes(..)'s list, the 11 target colours sRGB 0..1)] for one or more sliders; fixed: {entry: sRGB 0..1}
+    -> {entry: (r, g, b) 0..255} for the fixed and the free entries the mixes use, the free ones fitted by least squares
+    in linear light (the eye mixes a dither's light) so that every step's mix comes out as its own colour."""
+    from scipy.optimize import lsq_linear
+    rows = [w for m, _ in steps for w in m]; tg = np.array([t for _, ts in steps for t in ts])
+    free = sorted({e for w in rows for e in w} - set(fixed))
+    A = np.array([[w.get(e, 0) for e in free] for w in rows])
+    P = {e: _lin(np.asarray(v, dtype=float)) for e, v in fixed.items()}
+    t = _lin(tg) - np.array([sum((x * P[e] for e, x in w.items() if e in P), np.zeros(3)) for w in rows])
+    X = np.array([lsq_linear(A, t[:, ch], bounds=(0, 1)).x for ch in range(3)]).T
+    P.update(zip(free, X))
+    return {e: tuple(int(round(255 * x)) for x in _enc(v)) for e, v in P.items()}
+
+
+HSL_AT = ({i + 5: e for i, e in zip(H_AN, H_SL)}, {**{i + 5: e for i, e in zip(S_AN, S_SL)}, 5: SW},
+          {**{i + 5: e for i, e in zip(L_AN, L_SL)}, 5: SW})
+
+
+def colours(c, h):
+    """slice c, its Hue value h -> the 13 colours (r, g, b) of entries 108..120: SW the colour itself, the others fitted
+    so that each step of H (S, L 0), S and L (H h) shows the colour the camera makes of it."""
+    tg = [[step_colour(c, *((v, 0, 0), (h, v, 0), (h, 0, v))[f]) for v in range(-5, 6)] for f in range(3)]
+    p = fit([(mixes(HSL_AT[f]), tg[f]) for f in range(3)], {SW: step_colour(c, h, 0, 0)})
+    return [p[SLOT0 + i] for i in range(NSLOT)]
 
 
 def argb(c, h):
@@ -93,14 +160,25 @@ def argb(c, h):
 SHOW = {7: (0, 0, 0), 10: (254, 254, 254), 11: (170, 170, 170), 12: (85, 85, 85), 64: (128, 128, 128)}
 
 
-def vx(v):
-    """value v (-5..5) -> its gradient column (0..GW-1)"""
-    return round((v + 5) * (GW - 1) / 10)
+def band(x):
+    """gradient column x -> its step's index (0..10)"""
+    return x * NB // GW
 
 
-GH = [H_SL[x * 5 // GW] for x in range(GW)]
-GS = [(GREY, *S_SL, SW)[x * 5 // GW] for x in range(GW)]
-GL = [(BLACK, L_SL[0], L_SL[1], SW, L_SL[2], L_SL[3], WHITE)[x * 7 // GW] for x in range(GW)]
+def band_mid(i):
+    """step index i (0..10) -> the middle of its band, in gradient columns (a pixel's middle at + 0.5)"""
+    xs = [x for x in range(GW) if band(x) == i]
+    return (xs[0] + xs[-1] + 1) / 2
+
+
+def grad(at, y):
+    """a slider's gradient row y (its entries at as mixes): per column its step's mix, dithered with TILE"""
+    w = mixes(at); out = []
+    for x in range(GW):
+        m = sorted(w[band(x)].items())
+        e = m[-1][0] if len(m) == 1 or TILE[y % 2][x // CELL_W % 6] < round(12 * m[-1][1]) else m[0][0]
+        out.append(e)
+    return out
 
 
 def _fit(cap):
@@ -151,7 +229,7 @@ def mark_part(v):
     """SLW x H: the slider column's rows other than the gradient's, with a white caret above (pointing down) and below
     (pointing up) at value v's column, mirror images about the middle row line."""
     out = slider_frame()
-    cx = GX0 + vx(v) + 0.5
+    cx = GX0 + band_mid(v + 5)
     S = 4
     im = Image.new('L', (SLW * S, H * S), 0)
     ImageDraw.Draw(im).polygon([((cx - 5) * S, 5 * S), ((cx + 5) * S, 5 * S), (cx * S, 11.5 * S)], fill=255)
@@ -198,9 +276,9 @@ def pieces():
 def row_parts(c, h, s, l, axis, y, P):
     """Row y of the bar: its 7 parts (1-D arrays). (The colour, slice c, is in the palette entries, not the picture.)"""
     parts = [sw_fill(SW) if SWF0 <= y <= SWF1 else P['swatch'][y]]
-    for f, (v, g) in enumerate(((h, GH), (s, GS), (l, GL))):
+    for f, v in enumerate((h, s, l)):
         parts.append(P['text'][f][int(FIELD_OF_AXIS.get(axis) == f)][v + 5][y])
-        parts.append(sl_fill(g) if SLF0 <= y <= SLF1 else P['mark'][v + 5][y])
+        parts.append(sl_fill(grad(HSL_AT[f], y)) if SLF0 <= y <= SLF1 else P['mark'][v + 5][y])
     return parts
 
 
@@ -333,7 +411,7 @@ def inc(P=None):
     """hbar.inc for hbar.s (.ext15). hb_rows: each distinct row part, u32 = its first token's index << 8 | its count;
     hb_tok: their tokens (u16). hb_swr: the swatch column's rows (u16 row indices; its colour rows unused), hb_tx: 66
     text parts (f * 22 + framed * 11 + v + 5) x H rows, hb_mk: 11 slider parts (v + 5) x H rows (the gradient's rows
-    unused), hb_gid: the rows of the swatch's colour and of the H, S, L gradients (4 u16). hb_pal: per slice c and Hue
+    unused), hb_gid: the rows of the swatch's colour and of the H, S, L gradients on even rows, then on odd rows (7 u16). hb_pal: per slice c and Hue
     value h (c * 11 + h + 5) the 13 colours (ARGB) of entries 108..120. HB_WORST: the longest stream (each part at its
     longest)."""
     P = P or pieces()
@@ -345,21 +423,20 @@ def inc(P=None):
     swr = [rid(P['swatch'][y]) for y in range(H)]
     tx = [rid(P['text'][f][a][v][y]) for f in range(3) for a in (0, 1) for v in range(11) for y in range(H)]
     mk = [rid(P['mark'][v][y]) for v in range(11) for y in range(H)]
-    gid = [rid(sw_fill(SW)), rid(sl_fill(GH)), rid(sl_fill(GS)), rid(sl_fill(GL))]
+    gid = [rid(sw_fill(SW))] + [rid(sl_fill(grad(HSL_AT[f], y))) for y in (0, 1) for f in range(3)]
     at = 0; rec = []
     for t in toks:
         rec.append(at << 8 | len(t)); at += len(t)
     assert max(len(t) for t in toks) < 256 and at < 1 << 24 and len(rows) < 65536
     n = 0
     L = lambda a: len(row_tokens(a))
-    gmax = [len(toks[g]) for g in gid]
     for y in range(H):
-        n += gmax[0] if SWF0 <= y <= SWF1 else L(P['swatch'][y])
+        n += len(toks[gid[0]]) if SWF0 <= y <= SWF1 else L(P['swatch'][y])
         for f in range(3):
             n += max(L(P['text'][f][a][v][y]) for a in (0, 1) for v in range(11))
-            n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
+            n += len(toks[gid[1 + f + 3 * (y % 2)]]) if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
         n += len(pad_tokens()) + len(padl_tokens())
-    worst = len(pack([0] * (n + len(hint_tokens()))))
+    worst = len(pack([0] * (n + len(hint_tokens()) + len(bottom_tokens()))))
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     return (f'.set HB_WORST, {worst}\n.set HB_HDR, {int.from_bytes(GHDR, "little"):#x}\n.set HB_H, {H}\n.set HB_PH, {PH}\n.set HB_PAD, {PAD}\n'
             f'.set HB_SLOT0, {SLOT0}\n.set HB_NSLOT, {NSLOT}\n.set HB_PALT, {PAL_TABLE + 4 * SLOT0:#x}\n'

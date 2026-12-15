@@ -23,17 +23,24 @@ import mkhbar
 import numpy as np
 from PIL import Image, ImageDraw
 from mkguides import raster, edge
-from mkhbar import (hsv, HUE, BG, W, H, TW, GW, GREY, SLOT0, NSLOT, SHOW, CAP, MID2,
+from mkhbar import (hsv, HUE, BG, W, H, TW, GW, GREY, SLOT0, NSLOT, SHOW, CAP, MID2, fit, grad, mixes,
                     row_tokens, pack, mark_part, swatch_rows, sw_fill, sl_fill, _fit, SWF0, SWF1, SLF0, SLF1)
 
 LETTERS = 'SBH'                           # the fields left to right: Shadows, Balance, Highlights
 FIELD_OF_MODE = {0: 0, 2: 1, 1: 2}        # the page (0 Shadows, 1 Highlights, 2 Balance) -> its field
 SC, S_SL, HC, H_SL = 108, (109, 110, 111), 112, (113, 114, 115)
 B_SL, SWC = (116, 117, GREY, 119, 120), 118
-GS_ = [(GREY, *S_SL, SC)[x * 5 // GW] for x in range(GW)]
-GB_ = [B_SL[x * 5 // GW] for x in range(GW)]
-GH_ = [(GREY, *H_SL, HC)[x * 5 // GW] for x in range(GW)]
-GRAD = (GS_, GB_, GH_)
+DARK, LIGHT = 12, 11                      # palette 62's greys 0x555555 and 0xaaaaaa: the S and H sliders' step 0
+ST_AN = (4, 7, 10)                        # the S and H sliders' strengths with an entry of their own (S_SL, H_SL)
+B_AN = (0, 3, 5, 7, 10)                   # Balance's steps (-5..5 as 0..10) with one (B_SL)
+GRAD = ({0: DARK, **dict(zip(ST_AN, S_SL))}, dict(zip(B_AN, B_SL)), {0: LIGHT, **dict(zip(ST_AN, H_SL))})
+# The camera's split toning as LookLab models it (webapp/src/split.ts): it bends the R, G, B curves by K a step
+# (SPLIT_K, a look's half steps: the camera's step is half of one), weighted by the curve's place (u r^2 in the
+# shadows, u^2 r in the highlights), times OM3_CAL.split.
+SPLIT_K = ((7, 7, -57), (26, -4, -47), (37, -12, -33), (43, -18, -18), (39, -26, 29), (17, -19, 53),
+           (-11, -5, 56), (-33, 9, 39), (-43, 18, 18), (-45, 24, -5), (-36, 25, -36), (-13, 17, -55))
+SPLIT_SCALE = 1.05
+ROLE_WORDS = 16                           # st_ctab: words a colour (11 used)
 NONE = 12                                 # "no tint" (strength 0): grey
 HINT = 'Split Tone'                       # v0.41-a4 / a5 (owner, a3 on the camera: "a title like the added to H/S/L
                                           # wheel to the Split Tone ... something like Split Tone Info"; on a4's "S/B/H":
@@ -45,21 +52,41 @@ def tint(c):
     return (128, 128, 128) if c == NONE else hsv(HUE[c])
 
 
+def toned(c, grey, n):
+    """grey (0..1) toned by colour c (NONE: none) at strength n (0..10), as the camera bends its curves: sRGB 0..1"""
+    t = grey * 4095; r = 4095 - t
+    w = t * r / 4096 * r / 4096 if grey < 0.5 else t * t / 4096 * r / 4096
+    k = (0, 0, 0) if c == NONE else SPLIT_K[c]
+    return np.clip([grey + x * n / 2 * SPLIT_SCALE * w / 256 / 4095 for x in k], 0, 1)
+
+
 def role(c):
-    """colour c (0..11, NONE) -> its 8 colours (r, g, b): full, 25 / 50 / 75 % over grey, dark, middle (the shadow
-    side of Balance), light, lighter (the highlight side)."""
+    """colour c (0..11, NONE) -> its words' colours (r, g, b): full; the S slider's ST_AN entries (the shadows' grey
+    toned); dark, middle (the shadow side of Balance), light, lighter (the highlight side); the H slider's ST_AN
+    entries (the highlights' grey toned). The S and H entries are fitted so that every strength's mix (mkhbar.fit) is
+    the camera's colour."""
     t = tint(c)
-    out = [t] + [tuple(round(128 * (1 - k) + x * k) for x in t) for k in (0.25, 0.5, 0.75)]
-    out += [tuple(round(x * 0.42) for x in t), tuple(round(x * 0.72) for x in t)]
-    out += [tuple(round(x + (255 - x) * k) for x in t) for k in (0.3, 0.62)]
+    out = [t]
+    for grey, side, at in ((1 / 3, 0, GRAD[0]), (2 / 3, 2, GRAD[2])):
+        p = fit([(mixes(at), [toned(c, grey, n) for n in range(11)])], {at[0]: np.full(3, grey)})
+        out.append([p[at[n]] for n in ST_AN])
+    out = [t, *out[1], tuple(round(x * 0.42) for x in t), tuple(round(x * 0.72) for x in t),
+           *[tuple(round(x + (255 - x) * k) for x in t) for k in (0.3, 0.62)], *out[2]]
+    assert len(out) == 11
     return out
+
+
+def ctab_words(c):
+    """colour c's st_ctab words: its roles (ARGB), then 0 to ROLE_WORDS"""
+    w = [0xff000000 | r << 16 | g << 8 | b for r, g, b in role(c)]
+    return w + [0] * (ROLE_WORDS - len(w))
 
 
 def colours(sc, ss, hc, hs, mode):
     """the 13 colours of entries 108..120."""
     s = role(sc if ss else NONE); h = role(hc if hs else NONE)
     sw = s[0] if mode == 0 else h[0] if mode == 1 else (128, 128, 128)
-    out = [s[0], *s[1:4], h[0], *h[1:4], s[4], s[5], sw, h[6], h[7]]
+    out = [s[0], *s[1:4], h[0], *h[8:11], s[4], s[5], sw, h[6], h[7]]
     assert len(out) == NSLOT
     return out
 
@@ -120,7 +147,7 @@ def row_parts(ss, hs, b, mode, y, P):
     boxed = FIELD_OF_MODE[mode]
     for f, v in enumerate(values(ss, b, hs)):
         parts.append(P['text'][f][int(boxed == f)][v][y])
-        parts.append(sl_fill(GRAD[f]) if SLF0 <= y <= SLF1 else P['mark'][v][y])
+        parts.append(sl_fill(grad(GRAD[f], y)) if SLF0 <= y <= SLF1 else P['mark'][v][y])
     return parts
 
 
@@ -146,7 +173,8 @@ def stream(sc, ss, hc, hs, b, mode, P=None):
 def inc(P=None):
     """stwheel.inc for stwheel.s (.ext15), as mkhbar.inc: st_rows / st_tok (each distinct row part), st_swr (the swatch
     column's rows), st_tx (66 text parts: f * 22 + boxed * 11 + v, x H rows), st_mk (11 slider parts, x H rows),
-    st_gid (the swatch's colour row, the three gradient rows); st_ctab: per colour 0..12 its 8 role colours (ARGB)."""
+    st_gid (the swatch's colour row, the three gradient rows on even rows, then on odd rows); st_ctab: per colour 0..12
+    its role colours (ARGB) in ROLE_WORDS words."""
     P = P or pieces()
     rows = {}; toks = []
     def rid(a):
@@ -156,7 +184,7 @@ def inc(P=None):
     swr = [rid(P['swatch'][y]) for y in range(H)]
     tx = [rid(P['text'][f][a][v][y]) for f in range(3) for a in (0, 1) for v in range(11) for y in range(H)]
     mk = [rid(P['mark'][v][y]) for v in range(11) for y in range(H)]
-    gid = [rid(sw_fill(SWC))] + [rid(sl_fill(g)) for g in GRAD]
+    gid = [rid(sw_fill(SWC))] + [rid(sl_fill(grad(g, y))) for y in (0, 1) for g in GRAD]
     at = 0; rec = []
     for t in toks:
         rec.append(at << 8 | len(t)); at += len(t)
@@ -168,10 +196,10 @@ def inc(P=None):
         n += gmax[0] if SWF0 <= y <= SWF1 else L(P['swatch'][y])
         for f in range(3):
             n += max(L(P['text'][f][a][v][y]) for a in (0, 1) for v in range(11))
-            n += gmax[1 + f] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
+            n += gmax[1 + f + 3 * (y % 2)] if SLF0 <= y <= SLF1 else max(L(P['mark'][v][y]) for v in range(11))
         n += len(mkhbar.pad_tokens()) + len(mkhbar.padl_tokens())
-    worst = len(pack([0] * (n + len(mkhbar.hint_tokens(HINT)))))
-    argb_ = lambda c: [0xff000000 | r << 16 | g << 8 | b for r, g, b in role(c)]
+    worst = len(pack([0] * (n + len(mkhbar.hint_tokens(HINT)) + len(mkhbar.bottom_tokens()))))
+    argb_ = ctab_words
     hw = lambda xs: ''.join(' .short ' + ','.join(str(x) for x in xs[i:i + 16]) + '\n' for i in range(0, len(xs), 16))
     return (f'.set ST_WORST, {worst}\n.set ST_NONE, {NONE}\n'
             '.balign 4\nst_rows:\n' + ''.join(f' .long {r}\n' for r in rec) +

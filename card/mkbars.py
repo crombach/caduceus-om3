@@ -53,8 +53,8 @@ def inc():
     clrt = tid(np.zeros(Hb.PW, dtype=np.uint8))          # menu-order: a clear row under the bar (Hb.BOT of them)
     swr = [tid(PH['swatch'][y]) for y in range(H)]
     mk = [tid(PH['mark'][v][y]) for v in range(11) for y in range(H)]
-    hgid = [tid(sw_fill(Hb.SW)), tid(sl_fill(Hb.GH)), tid(sl_fill(Hb.GS)), tid(sl_fill(Hb.GL))]
-    sgid = [tid(sw_fill(St.SWC))] + [tid(sl_fill(g)) for g in St.GRAD]
+    hgid = [tid(sw_fill(Hb.SW))] + [tid(sl_fill(Hb.grad(Hb.HSL_AT[f], y))) for y in (0, 1) for f in range(3)]   # even rows, odd rows
+    sgid = [tid(sw_fill(St.SWC))] + [tid(sl_fill(Hb.grad(g, y))) for y in (0, 1) for g in St.GRAD]
     # v0.41-a4: the two hints (H / S / L bar "H/S/L [INFO]", Split toning bar "Split Tone [INFO]") as parts: per bar
     # a clear left and right part (one pool entry each) and its word's rows; the INFO key's rows shared (hint_rows)
     hk = [tid(r) for r in Hb.hint_key()]
@@ -111,10 +111,9 @@ def inc():
             'hb_tx:\n' + hw(htx) + 'st_tx:\n' + hw(stx) +
             'hb_pal:\n' + ''.join(' .byte ' + ','.join(f'{x & 255},{x >> 8 & 255},{x >> 16 & 255}' for x in Hb.argb(c, h)) + '\n'
                                   for c in range(12) for h in range(-5, 6)) +
-            # v0.41-a5: st_ctab in .ext13 (owner: "yes to split tone"; .ext15 had no room for "Split Tone [INFO]")
-            '.pushsection .ext13,"ax"\n.balign 4\nst_ctab:\n' +
-            ''.join(' .long ' + ','.join(f'{0xff000000 | r << 16 | g << 8 | b:#010x}' for r, g, b in St.role(c)) + '\n'
-                    for c in range(13)) + '.popsection\n' +
+            # st_ctab: in .ext13 since v0.41-a5, back here at ROLE_WORDS words a colour (hsl-swatches: .ext13 had 192 B)
+            '.balign 4\nst_ctab:\n' + ''.join(' .long ' + ','.join(f'{x:#010x}' for x in St.ctab_words(c)) + '\n'
+                                              for c in range(13)) +
             'bar_cmap:\n' + bw(cols) + 'bar_pool:\n' + bw(list(pool)) + '.balign 4\n')
 
 

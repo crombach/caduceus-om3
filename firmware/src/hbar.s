@@ -568,7 +568,11 @@ hb_join:
  bcs 21f
  cmp HB_SLF1,d1
  bhi 21f
- mov (44,sp),d0                   /* a gradient row: hb_gid's entry 1 + f */
+ mov (44,sp),d0                   /* a gradient row: hb_gid's entry 1 + f, on odd rows 4 + f (the dither's */
+ btst 1,d1                        /* two rows, mkhbar.grad) */
+ beq 25f
+ add 3,d0
+25:
  add d0,d0
  mov (8,sp),a0
  add d0,a0

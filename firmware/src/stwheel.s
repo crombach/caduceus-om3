@@ -16,7 +16,7 @@
  * points GDESC at it and writes its 13 colours into palette 62's entries 108..120 (the bar's slots; each one's new
  * picture makes the other's key stale: hb_key, st_key). hb_gsel gives GDESC back to the camera on any page change. */
 .section .ext11,"ax"                /* (feature/menu-order: from .ext15, for room there) */
-                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab (in .ext13 since v0.41-a5); the
+                                  /* (its tables: bars.inc, in hbar.s: ST_WORST, ST_NONE, st_gid, st_tx, st_ctab; the
                                    * swatch column and the slider marks are the H / S / L bar's, hb_swr / hb_mk) */
 .set ST_F, 48                     /* st_rd's frame */
  .balign 4
@@ -372,16 +372,16 @@ st_rd:
  mov (16,sp),a1
  ret [d2,d3,a2,a3],ST_F
 
-/* st_spal: `call st_spal,[d2,d3,a2,a3],20`: the bar's 13 colours (mkstwheel.colours, from st_ctab: per colour 8 words
- * full, 25 / 50 / 75 % over grey, dark, middle, light, lighter) into palette 62's entries 108..120, in its table and on
+/* st_spal: `call st_spal,[d2,d3,a2,a3],20`: the bar's 13 colours (mkstwheel.colours, from st_ctab: per colour 16 words
+ * full, the S slider's 3, dark, middle, light, lighter, the H slider's 3) into palette 62's entries 108..120, in its table and on
  * the screen (GPISetPalette), as hb_spal. Uses d0, d1, a0, a1, mdr. */
 st_spal:
  movbu (st_v),d0                  /* a0 = the Shadows colour's words, a1 = the table's 108.. */
- asl 5,d0
+ asl 6,d0
  add st_ctab,d0
  mov d0,a0
  mov HB_PALT,a1
- mov (a0),d0                      /* 108..111: S full, over grey */
+ mov (a0),d0                      /* 108..111: S full, the S slider's 3 */
  mov d0,(a1)
  mov (4,a0),d0
  mov d0,(4,a1)
@@ -397,27 +397,27 @@ st_spal:
  mov (a0),d0
  cmp 0,d1
  beq 1f
- mov (ST_NONE * 32 + st_ctab),d0
+ mov (ST_NONE * 64 + st_ctab),d0
  cmp 2,d1
  beq 1f
  movbu (st_v + 1),d0
- asl 5,d0
+ asl 6,d0
  add st_ctab,d0
  mov d0,a0
  mov (a0),d0
 1:
  mov d0,(40,a1)
  movbu (st_v + 1),d0              /* the Highlights colour's words */
- asl 5,d0
+ asl 6,d0
  add st_ctab,d0
  mov d0,a0
- mov (a0),d0                      /* 112..115: H full, over grey */
+ mov (a0),d0                      /* 112..115: H full, the H slider's 3 */
  mov d0,(16,a1)
- mov (4,a0),d0
+ mov (32,a0),d0
  mov d0,(20,a1)
- mov (8,a0),d0
+ mov (36,a0),d0
  mov d0,(24,a1)
- mov (12,a0),d0
+ mov (40,a0),d0
  mov d0,(28,a1)
  mov (24,a0),d0                   /* 119, 120: H light, lighter */
  mov d0,(44,a1)
@@ -522,7 +522,11 @@ st_join:
  bcs 21f
  cmp HB_SLF1,d1
  bhi 21f
- mov (44,sp),d0                   /* a gradient row: st_gid's entry 1 + f */
+ mov (44,sp),d0                   /* a gradient row: st_gid's entry 1 + f, on odd rows 4 + f (the dither's */
+ btst 1,d1                        /* two rows, mkhbar.grad) */
+ beq 25f
+ add 3,d0
+25:
  add d0,d0
  mov (8,sp),a0
  add d0,a0
