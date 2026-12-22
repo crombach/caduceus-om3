@@ -32,6 +32,7 @@
  .set HR_E6B, HR_E6 + 2 * HR_MAXC6 /* its broad copy */
  .set HR_LIST, HR_E6B + 2 * HR_MAXC6 /* the band's segments, (first pair, pairs) u16 pairs: GW + 1 <= 513 of them */
  .set HR_END, HR_LIST + 4096
+ .set HR_BW, 0x400                /* the strength word's black and white bit (rz_effx's bit 2, << 8) */
  .set HR_GAIN, 66                 /* Medium's edge glow matched to Bloom's (research tune_one.py) */
 
 /* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, as hl_run (a0 = buffer record), d0 = strength | radius << 8 (the
@@ -40,12 +41,8 @@
  * retired; hl_run is hr_run's fallback). */
  .globl hl_sel
 hl_sel:
- mov hl_cb,a1                     /* black and white (strength word bit 10, rz_effx): a grey glow, no Cb / Cr */
- btst 0x400,d0
- beq 2f
- mov hl_c0,a1
-2:
- mov a1,(hl_cp)
+ mov d0,d2
+ and HR_BW,d2                     /* black and white (rz_effx): kept with this photo's strength word */
  mov d0,d1
  lsr 8,d1
  and 3,d1
@@ -57,15 +54,16 @@ hl_sel:
  bne 1f
  mov 2,d1                         /* menu-order: Bloom retired, a film as built gets Medium (hl_run stays hr_run's fallback) */
 1:
+ asl 8,d1
+ or d1,d2
+ lsr 8,d1
  jmp hr_run
 
-/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3. Nothing global is written before
- * the work area is ours (hr_busy): a second pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
- * alone and takes Bloom. (104,sp) = strength | radius << 8 until then (98 reads it). */
+/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3, d2 = radius << 8 | HR_BW for a grey
+ * glow. Nothing global is written before the work area is ours (hr_busy): a second pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
+ * alone and takes Bloom. (104,sp) = strength | d2 until then (98 reads it). */
 hr_run:
  mov a0,(4,sp)
- mov d1,d2
- asl 8,d2
  or d0,d2
  mov d2,(104,sp)
  cmp 1,d0
@@ -132,6 +130,12 @@ hr_run:
  bset d0,(a0)
  bne 98f
  mov (104,sp),d0
+ mov hl_cb,a1
+ btst HR_BW,d0
+ beq 1f
+ mov hl_c0,a1                     /* a grey glow: no Cb / Cr */
+1:
+ mov a1,(hl_cp)
  and 0xff,d0
  mov d0,(hr_lv)
  mov (12,sp),d0
@@ -150,10 +154,7 @@ hr_run:
  mov d1,(hr_d6)                   /* GW6 | GH6 << 16 */
  mov (104,sp),d0                  /* D for the radius (1..3; anything else: Medium) */
  lsr 8,d0
- cmp 4,d0
- bcs 1f
- mov 2,d0
-1:
+ and 3,d0                         /* not HR_BW */
  cmp 0,d0
  bne 2f
  mov 2,d0
@@ -729,7 +730,7 @@ hr_run:
 98:                               /* Bloom for this photo (the work area is not ours: nothing global written) */
  mov (4,sp),a0
  mov (104,sp),d0
- and 0xff,d0
+ and HR_BW | 0xff,d0
  jmp hl_run
 
 /* hr_pa: `call hr_pa,[d2,d3,a2,a3],24`, a0 = the row's first pair, d0 = pairs, a2 / a3 = this row's Ef / Qf cells

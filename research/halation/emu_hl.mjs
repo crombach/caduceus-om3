@@ -43,6 +43,21 @@ const STUB = 0xa7f00000, REC = STUB + 0x100, FRAME = 0xa8000000, GUARD = 0x1000;
 dd.write(spec.flush, Uint8Array.from([0xdf, 0xc0, 0x10]));                       // ret [d2,d3],16
 const stub = (fn, frm) => dd.write(STUB, Uint8Array.from([0xdd, ...u32b((fn - STUB) | 0), 0xf0, frm, 0xcb, 0xcb]));   // call hl_run,[d2,d3,a2,a3],124 (or fn, frame)
 const RET = STUB + 7;
+// A case's second {at, d0, in, out, W, H, pitch, level}: the first time the case's call reaches `at` with that d0, a second
+// photo's hl_sel (spec.hl_run) runs to its end on its own frame and stack, as from another task. Its result: o.second.
+const STUB2 = STUB + 0x40, REC2 = STUB + 0x140, FRAME2 = 0xa9000000, SP2 = SP - 0x1000;
+const record = (bus, c) => { const r = new Uint8Array(24); r.set(u32b(bus), 0);
+  r.set([0x02, 0x0c, (c.pitch >> 1) & 255, c.pitch >> 9, c.W & 255, c.W >> 8, c.H & 255, c.H >> 8], 16); return r; };
+function secondPhoto(c, max) {
+  const back = dd.m.getRegs().slice(), frame = new Uint8Array(fs.readFileSync(c.in)), was = rd(FRAME2, frame.length);
+  dd.write(FRAME2, frame); dd.write(REC2, record(FRAME2, c));
+  dd.write(STUB2, Uint8Array.from([0xdd, ...u32b((spec.hl_run - STUB2) | 0), 0xf0, 124, 0xcb, 0xcb]));
+  const r = back.slice(); r[0] = c.level; r[4] = REC2; r[8] = SP2; r[9] = STUB2; dd.m.setRegs(r);
+  let k = 0;
+  for (; k < max && (dd.m.getRegs()[9] >>> 0) !== STUB2 + 7; k++) dd.m.step();
+  fs.writeFileSync(c.out, rd(FRAME2, frame.length)); dd.write(FRAME2, was); dd.m.setRegs(back);
+  return { done: k < max, steps: k };
+}
 // speed-1 (2026-11-19): with spec.malloc / spec.free, every block malloc hands out during the case (its a0 at the
 // return) must be given back to free exactly once (hl_run's grids come from hl_ga / hl_gf: aligned, through the cached
 // alias, malloc's own pointer kept before each)
@@ -56,9 +71,7 @@ for (const cs of spec.cases) {
   const before = rd(FRAME, frame.length + GUARD);
   if (before.some((x) => x !== 0)) throw new Error(`${cs.name}: DRAM at ${FRAME.toString(16)} is in use`);
   dd.write(FRAME, frame); dd.write(FRAME + frame.length, guard);
-  const rec = new Uint8Array(24); rec.set(u32b(FRAME), 0);
-  rec.set([0x02, 0x0c, (cs.pitch >> 1) & 255, cs.pitch >> 9, cs.W & 255, cs.W >> 8, cs.H & 255, cs.H >> 8], 16);
-  dd.write(REC, rec);
+  dd.write(REC, record(FRAME, cs));
   const pokes = (cs.pokes || []).map(([a, hex]) => [a, rd(a, hex.length / 2)]);   // crop round 7: e.g. Image Aspect
   for (const [a, hex] of cs.pokes || []) dd.write(a, Uint8Array.from(Buffer.from(hex, 'hex')));
   const r = saved.slice(); r[14] = 0;
@@ -80,10 +93,12 @@ for (const cs of spec.cases) {
       else if (w.addr < SP - 0x1000 || w.addr >= SP + 0x100) cost[read ? 'heapRead' : 'heapWrite']++;
     } });
   }
+  let second = null;
   let n = 0, flushes = 0, locks = 0, inLock = -1, maxLock = 0, lockSum = 0, lockAt = 0;
   for (;;) {
     const pc = dd.m.getRegs()[9] >>> 0;
     if (pc === RET || n >= max) break;
+    if (cs.second && !second && pc === cs.second.at && dd.m.getRegs()[0] === cs.second.d0) second = secondPhoto(cs.second, max);
     if (spec.malloc) {
       if (pc === spec.malloc) { const ra = lab.sim.u32(((dd.m.getRegs()[8] >>> 0) + 4) >>> 0) >>> 0; mrets.set(ra, (mrets.get(ra) || 0) + 1); }
       else if (pc === spec.free) freed.push(dd.m.getRegs()[4] >>> 0);
@@ -104,6 +119,7 @@ for (const cs of spec.cases) {
     guard: Buffer.from(rd(FRAME + frame.length, GUARD)).equals(Buffer.from(guard)) };
   fs.writeFileSync(cs.out, rd(FRAME, frame.length));
   if (cost) o.cost = cost;
+  if (cs.second) o.second = second;
   if (prof) o.profile = Object.fromEntries([...prof].map(([k, v]) => [k.toString(16), v]));
   dd.write(FRAME, before);
   for (const [a, old] of pokes) dd.write(a, old);
