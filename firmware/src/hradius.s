@@ -580,6 +580,25 @@ hr_run:
  inc4 a1
  add -1,d1
  bne 47b
+ mov (pc_n),d0                    /* test build: the ways by turns */
+ inc d0
+ mov d0,(pc_n)
+ mov (pc_w),d1
+ cmp 0,d1
+ beq 48f
+ mov d1,d0
+ inc d0
+48:
+ and 1,d0
+ mov d0,(pc_eng)
+ mov pc_t + 32,a0
+ cmp 0,d0
+ beq 49f
+ add 48,a0
+49:
+ mov (a0),d0
+ inc d0
+ mov d0,(a0)
 
  /* ---- C. bands of rows that share their cell rows: the top rows (y < 8: cell row 0 alone), then per cell row r0
   * the rows 8 + 16 r0 .. + 15 (r0 and r0 + 1, wy = (y - 8) & 15), then the last rows (cell row GH - 1 alone) */
@@ -633,6 +652,14 @@ hr_run:
  mov 1,d0
 55:
  mov d0,(68,sp)
+ mov (pc_eng),d0
+ cmp 0,d0
+ beq 56f
+ mov sp,a0
+ call hr_eg,[d2,d3,a2,a3],52
+ cmp 0,d0
+ bne 56f
+ jmp 50b
 56:
  mov (92,sp),d1                   /* this group: min(K, the band's rows left) */
  mov (52,sp),d0
@@ -643,6 +670,8 @@ hr_run:
  mov d1,d0
 57:
  mov d0,(76,sp)
+ mov (USCLK),d0
+ mov d0,(pc_ts)
 58:
  mov (76,sp),d1                   /* rows y .. y + K - 1: (K - 1) pitch + 4 pairs bytes */
  add -1,d1
@@ -678,6 +707,10 @@ hr_run:
 61:
  mov d1,(60,sp)
  mov d0,(64,sp)
+ PCT 0, 0
+ mov (76,sp),d1
+ mov sp,a2
+ PCG 0
 62:
  clr d2                           /* wy x 4: ((y - 8) & 15) x 4 in a band of two cell rows, else 0 (hr_row's lerp is /64) */
  mov (84,sp),d0
@@ -702,13 +735,16 @@ hr_run:
  add -1,d0
  mov d0,(76,sp)
  bne 62b
+ PCT 0, 1
  mov (60,sp),d0
  cmp 0,d0
  beq 65f
  call FLUSH,[d2,d3],16
 65:
+ PCT 0, 2
  mov (56,sp),d0
  call UNLOCK,[d2],8
+ PCT 0, 3
  bra 67f
 66:                               /* a row across the window's edge: left as it is (as hl_run) */
  mov (56,sp),d0
@@ -718,6 +754,7 @@ hr_run:
  mov d0,(52,sp)
 67:
  call hl_yld,[d2,d3,a2,a3],20
+ PCT 0, 4
  mov (52,sp),d0
  mov (92,sp),d1
  cmp d1,d0
@@ -925,6 +962,8 @@ hr_bd:
 hr_dtab:                          /* D by radius: round(256 exp(-16 ln 10 / R)), R = 32, 64, 128 px */
  .long 144, 81, 144, 192
 hr_lv:
+ .long 0
+pc_eng:                           /* test build: this photo's rows go through the engine */
  .long 0
 hr_d:
  .long 0

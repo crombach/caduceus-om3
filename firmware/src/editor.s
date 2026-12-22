@@ -13805,6 +13805,7 @@ lg_sum:
  mov (tg_spv),d0
  call lg_h,[],0
  call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
+ call pc_log,[d2,d3,a2,a3],20
  LGS lg_y0                        /* now: mode, exposure, WB, picture, screen */
  call lg_new,[],0
  movbu (14,a3),d0
@@ -25288,6 +25289,7 @@ bb_l:
  .include "newfilms.s"            /* #86: a new film set made again in every mode (ext13) */
 
  .include "playfilm.s"            /* #93: playback labels a photo by the film in its own Exif (ext13) */
+ .include "hengine.s"             /* Halation Radius: rows through the image processor, test build (ext15) */
  .include "hradius.s"             /* Halation Radius: Tight / Medium / Wide beside Bloom (ext14) */
  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */

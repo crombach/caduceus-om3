@@ -32,6 +32,7 @@ def main():
     ap.add_argument('--busy', action='store_true', help='hr_busy set: every radius must give Bloom (the fallback)')
     ap.add_argument('--own', type=int, help="a fixed-radius test build: hr_rad left as the build has it, expected this radius")
     ap.add_argument('--arg', action='store_true', help='radius in the strength word (bits 8..9), as xb_gs passes it; hr_rad 0')
+    ap.add_argument('--engine', choices=['works', 'fails'], help='pass C by the image processor (a stand-in): it copies, or returns an error')
     a = ap.parse_args()
     if a.own is not None:
         a.radii = [a.own]
@@ -51,7 +52,9 @@ def main():
             expect[k] = (e.tobytes(), st)
             cases.append({'name': k, 'in': str(out / f'{n}.in'), 'out': str(out / f'{k}.out'), 'W': W, 'H': H,
                           'pitch': pitch, 'level': level | (r << 8 if a.arg else 0),
-                          'pokes': ([] if a.own is not None else [[sy['hr_rad'], '00' if a.arg else f'{r:02x}']]) + [[sy['hr_busy'], '01' if a.busy else '00']]})
+                          'pokes': ([] if a.own is not None else [[sy['hr_rad'], '00' if a.arg else f'{r:02x}']]) + [[sy['hr_busy'], '01' if a.busy else '00']]
+                          + ([[sy['pc_w'], '02000000' if a.engine else '01000000']] if 'pc_w' in sy else []),
+                          **({'engine': a.engine} if a.engine else {})})
     def run(group):
         spec = out / f'spec-{group[0]["name"]}.json'; res = out / f'res-{group[0]["name"]}.json'
         spec.write_text(json.dumps({'hl_run': sy['hl_sel'], 'flush': 0x60070e69, 'lock': 0x60075f73,
