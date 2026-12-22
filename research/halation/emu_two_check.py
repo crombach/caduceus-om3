@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Two photos' Halation at the same moment in om-emu: each keeps its own glow, grey for black and white, else color.
+"""Two photos' Halation at the same moment in om-emu: each keeps its own glow, gray for black and white, else color.
 
     OM3_EMU=... OM3_CARD=... python3 research/halation/emu_two_check.py BUILD_DIR [--out DIR] [--card CARD]
 
 The first photo's pass runs up to the end of its map. There a second photo's pass runs to its end, as from another task,
 then the first goes on. Both must equal their models. `radius`: the first has the work area, the second takes Bloom.
-`bloom`: the area is taken, both take Bloom. A grey glow is the model's brightness with the photo's own Cb / Cr.
+`bloom`: the area is taken, both take Bloom. A gray glow is the model's brightness with the photo's own Cb / Cr.
 """
 import argparse, json, os, pathlib, subprocess, sys, tempfile
 import numpy as np
@@ -15,13 +15,13 @@ sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parents[1] / 'tools/t
 import emu_check, hr_model, model
 from emu_test import elf_symbols
 
-FRAME, MEDIUM, GREY, MAP_DONE = 'small5', 2, 0x400, 2      # MAP_DONE: hl_tk's d0 once the map is made
+FRAME, MEDIUM, GRAY, MAP_DONE = 'small5', 2, 0x400, 2      # MAP_DONE: hl_tk's d0 once the map is made
 
 
-def expected(buf, W, H, pitch, level, bloom, grey):
+def expected(buf, W, H, pitch, level, bloom, gray):
     e = buf.copy()
     model.halate(e, W, H, pitch, level) if bloom else hr_model.halate(e, W, H, pitch, level, MEDIUM)
-    if grey:
+    if gray:
         e.reshape(-1)[1::2] = buf.reshape(-1)[1::2]
     return e.tobytes()
 
@@ -40,15 +40,15 @@ def main():
     buf = np.ascontiguousarray(buf, np.uint8)
     (out / 'in').write_bytes(buf.tobytes())
     size = {'in': str(out / 'in'), 'W': W, 'H': H, 'pitch': pitch}
-    word = lambda grey: level | MEDIUM << 8 | (GREY if grey else 0)
+    word = lambda gray: level | MEDIUM << 8 | (GRAY if gray else 0)
     cases, want = [], {}
     for first in ('radius', 'bloom'):
-        for grey in (False, True):
-            n = f'{first}-{"grey" if grey else "color"}-first'
-            cases.append({'name': n, **size, 'out': str(out / f'{n}.1'), 'level': word(grey), 'max': 20000000,
+        for gray in (False, True):
+            n = f'{first}-{"gray" if gray else "color"}-first'
+            cases.append({'name': n, **size, 'out': str(out / f'{n}.1'), 'level': word(gray), 'max': 20000000,
                           'pokes': [[sym['hr_busy'], '01' if first == 'bloom' else '00']],
-                          'second': {**size, 'at': sym['hl_tk'], 'd0': MAP_DONE, 'out': str(out / f'{n}.2'), 'level': word(not grey)}})
-            want[n] = (expected(buf, W, H, pitch, level, first == 'bloom', grey), expected(buf, W, H, pitch, level, True, not grey))
+                          'second': {**size, 'at': sym['hl_tk'], 'd0': MAP_DONE, 'out': str(out / f'{n}.2'), 'level': word(not gray)}})
+            want[n] = (expected(buf, W, H, pitch, level, first == 'bloom', gray), expected(buf, W, H, pitch, level, True, not gray))
     (out / 'spec.json').write_text(json.dumps({'hl_run': sym['hl_sel'], 'flush': sym['FLUSH'], 'lock': sym['LOCK'],
                                                'unlock': sym['UNLOCK'], 'cases': cases}))
     r = subprocess.run(['node', HERE / 'emu_hl.mjs', os.environ['OM3_EMU'], a.build / 'main.bin', a.card, out / 'spec.json',

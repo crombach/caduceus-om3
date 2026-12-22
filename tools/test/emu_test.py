@@ -34,7 +34,7 @@ STACKING = 'focus-stacking-allows-unlisted-lenses-keeps-exclusions'
 # h7 (faster halation, 2026-11-16): the halation pass called directly on test frames must give every byte of
 # research/halation/model.py (research/halation/emu_check.py). Small frames, about 10 s.
 HALATION = 'halation-matches-the-model'
-HALATIONTWO = 'halation-grey-stays-with-its-photo'
+HALATIONTWO = 'halation-gray-stays-with-its-photo'
 HALATION_CASES = ['fade3', 'odd2', 'small5', 'min5', 'w68', 'odd131', 'clamp5', 'random3', 'day5', 'dark5']
 HALATION_CHECK = REPO / 'research/halation/emu_check.py'
 HALATIONTWO_CHECK = REPO / 'research/halation/emu_two_check.py'

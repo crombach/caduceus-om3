@@ -18637,7 +18637,7 @@ dg_sbe:
  .set HL_XB, 64 + 512             /* speed-1: hl_row's context (in mem1, just before the band's list): 64 B of values,
                                      then this photo's copy of hl_cb / hl_cr */
 
-/* hl_run: `call hl_run,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength 1..5, + 0x400 for a grey glow
+/* hl_run: `call hl_run,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength 1..5, + 0x400 for a gray glow
  * (124 = 16 for the saved registers + 108 of locals; a callee's frame is likewise 16 + its locals).
  * Locals: (0) call slot, (4) rec, (8) gmax, (12) W, then GW | GH << 16, (16) H, (20) pitch, (24) bus, (28) pairs,
  * (32) GW, (36) GH, (40) mem1 = E then G (u16 GW x GH), (44) the band's list ((first pair, pairs) u16 pairs, in mem1
@@ -18741,7 +18741,7 @@ hl_run:
  mov (104,sp),d0
  btst 0x400,d0
  beq 5f
- mov hl_c0,a1                     /* a grey glow: no Cb / Cr */
+ mov hl_c0,a1                     /* a gray glow: no Cb / Cr */
 5:
  mov a1,(a0)
  mov d2,d0

@@ -59,7 +59,7 @@ hl_sel:
  lsr 8,d1
  jmp hr_run
 
-/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3, d2 = radius << 8 | HR_BW for a grey
+/* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3, d2 = radius << 8 | HR_BW for a gray
  * glow. Nothing global is written before the work area is ours (hr_busy): a second pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
  * alone and takes Bloom. (104,sp) = strength | d2 until then (98 reads it). */
 hr_run:
@@ -133,7 +133,7 @@ hr_run:
  mov hl_cb,a1
  btst HR_BW,d0
  beq 1f
- mov hl_c0,a1                     /* a grey glow: no Cb / Cr */
+ mov hl_c0,a1                     /* a gray glow: no Cb / Cr */
 1:
  mov a1,(hl_cp)
  and 0xff,d0
