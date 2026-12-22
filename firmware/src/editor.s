@@ -12571,6 +12571,10 @@ pt_us:                            /* the last one's passes (us) */
  .long 0
 pt_mx:                            /* the longest (us) */
  .long 0
+pt_mn:                            /* its number, counted as pt_n */
+ .long 0
+pt_gn:                            /* photos with the CPU grain (no texture) */
+ .long 0
 
 /* ---- glow-shots-2 (2026-11-19; cad: "glow is faster, but halation still seems very slow"). glow-shots-1 on the camera:
  * our passes 1361 / 1742 ms a photo (Halation alone, indoors), and in Single the presses during them took no shot,
@@ -12754,7 +12758,7 @@ hl_tn:                            /* photos timed */
  .long 0
 hl_spv:                           /* speed-1: the stack address seen by the last hl_run / tg_fill (debug log) */
  .long 0
-hl_cp:                            /* the colour table hl_run / hr_run add (hl_sel: hl_cb, or hl_c0 for black and white) */
+hl_cp:                            /* the colour table hr_run's photo adds (hl_cb, or hl_c0 for black and white); hr_busy guards it */
  .long hl_cb
 tg_spv:
  .long 0
@@ -13777,6 +13781,12 @@ lg_sum:
  LGS gs1_t2
  mov (pt_mx),d0
  call lg_ums,[],0
+ LGD
+ LGS gs1_t7
+ mov (pt_mn),d0
+ LGD
+ LGS gs1_t8
+ mov (pt_gn),d0
  LGD
  LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
  mov (hl_ma),d0
@@ -15756,6 +15766,10 @@ gs1_t5:
  .asciz "; photos with our passes (Halation, Border, CPU grain) "
 gs1_t6:
  .asciz ", last "
+gs1_t7:
+ .asciz " (photo "
+gs1_t8:
+ .asciz "), CPU grain on "
 gs2_t1:                           /* glow-shots-2 */
  .asciz "; Halation's last photo: pass A "
 gs2_t2:
@@ -18643,8 +18657,8 @@ dg_sbe:
  .set HL_XB, 64 + 512             /* speed-1: hl_row's context (in mem1, just before the band's list): 64 B of values,
                                      then this photo's copy of hl_cb / hl_cr */
 
-/* hl_run: `call hl_run,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength 1..5 (124 = 16 for the saved registers
- * + 108 of locals; a callee's frame is likewise 16 + its locals).
+/* hl_run: `call hl_run,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength 1..5, + 0x400 for a gray glow
+ * (124 = 16 for the saved registers + 108 of locals; a callee's frame is likewise 16 + its locals).
  * Locals: (0) call slot, (4) rec, (8) gmax, (12) W, then GW | GH << 16, (16) H, (20) pitch, (24) bus, (28) pairs,
  * (32) GW, (36) GH, (40) mem1 = E then G (u16 GW x GH), (44) the band's list ((first pair, pairs) u16 pairs, in mem1
  * after the grid: the old blur temp and two lines, max(GW, GH) + 2 + 2 GW u16), (48) pass A's rows per lock, then
@@ -18657,6 +18671,8 @@ hl_run:
  mov a0,(4,sp)
  mov sp,a1                        /* speed-1: this task's stack address, for the debug log */
  mov a1,(hl_spv)
+ mov d0,(104,sp)                  /* the black and white bit, until mem1 is there */
+ and 0xff,d0
  cmp 1,d0
  bcs 99f
  cmp 5,d0
@@ -18739,6 +18755,15 @@ hl_run:
  and -4,d0
  add HL_XB,d0
  mov d0,(44,sp)                   /* the list (hl_row's context, 4-byte aligned, just before it) */
+ add -HL_XB,d0                    /* this photo's color table, in the context's first word until hl_bd fills it */
+ mov d0,a0
+ mov hl_cb,a1
+ mov (104,sp),d0
+ btst 0x400,d0
+ beq 5f
+ mov hl_c0,a1                     /* a gray glow: no Cb / Cr */
+5:
+ mov a1,(a0)
  mov d2,d0
  call hl_ga,[d2],8                /* Q / w grid */
  cmp 0,a0
@@ -19070,7 +19095,7 @@ hl_run:
  bcs 90f                          /* no g >= 2 anywhere: nothing changes (h7; was: all g = 0) */
  mov (44,sp),a0                   /* speed-1: hl_cb / hl_cr (512 B) into hl_row's context, before the list */
  add -512,a0
- mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
+ mov (512 - HL_XB,a0),a1          /* hl_cb, or hl_c0's zeros for black and white */
  mov 128,d1
 47:
  mov (a1),d0

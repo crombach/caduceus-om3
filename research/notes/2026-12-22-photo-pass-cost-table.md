@@ -6,7 +6,7 @@ branch: feature/photo-perf
 issues: [217]
 ---
 
-## A cost table for the passes on a photo, and the camera's copy engine as a plain call (emulator and analysis only)
+## Photo pass cost table and copy engine calls (emulator)
 - **Tool:** `research/perf/photo_perf.py BUILD` calls Halation, the Border and the grain tile directly in om-emu. It
   counts instructions, bytes read from and written to the picture, FLUSH and LOCK calls, and the longest lock.
   `emu_hl.mjs` counts the bytes with watchpoints (`spec.cost`). The call's own stack is left out.

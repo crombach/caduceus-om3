@@ -34,8 +34,10 @@ STACKING = 'focus-stacking-allows-unlisted-lenses-keeps-exclusions'
 # h7 (faster halation, 2026-11-16): the halation pass called directly on test frames must give every byte of
 # research/halation/model.py (research/halation/emu_check.py). Small frames, about 10 s.
 HALATION = 'halation-matches-the-model'
+HALATIONTWO = 'halation-gray-stays-with-its-photo'
 HALATION_CASES = ['fade3', 'odd2', 'small5', 'min5', 'w68', 'odd131', 'clamp5', 'random3', 'day5', 'dark5']
 HALATION_CHECK = REPO / 'research/halation/emu_check.py'
+HALATIONTWO_CHECK = REPO / 'research/halation/emu_two_check.py'
 # borders (2026-11-16): the border pass (editor.s bd_run) called directly on test frames must give every byte of
 # research/border/model.py (research/border/emu_check.py). Small frames, a few seconds.
 BORDER = 'border-matches-the-model'
@@ -1607,7 +1609,7 @@ def log_written_off_the_shutter_task(hits):
 # background write is timed in the writer's task.
 SHOT_TIMING_LINE = (r'^Shot timing \(ms\): our code at shutter events last \d+, longest \d+ \(event \d+\); '
                     r'log file writes last \d+, longest \d+; photos with our passes \(Halation, Border, CPU grain\) '
-                    r'0, last 0, longest 0; Halation\'s last photo: pass A 0, map 0, pass C 0, pauses for the camera 0 '
+                    r'0, last 0, longest 0 \(photo 0\), CPU grain on 0; Halation\'s last photo: pass A 0, map 0, pass C 0, pauses for the camera 0 '
                     r'\(0 ms\); stacks at Halation [0-9A-Fa-f]{8}, grain tile [0-9A-Fa-f]{8}; Halation\'s longest photo 0 '
                     r'\(pass A 0, map 0, pass C 0, pauses for the camera 0 \(0 ms\)\); longest single pause 0 ms$')
 SHOT_TIMING = ('lg_write', 'lg_ptm', 'lg_wkw', 'lg_ums')
@@ -4025,6 +4027,19 @@ def run_halation(emu, build, out, card):
     return HALATION, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_check.py exit {r.returncode} (check.log)']
 
 
+def run_halationtwo(emu, build, out, card):
+    """Two photos' Halation at the same moment (research/halation/emu_two_check.py): a black and white one and a color
+    one each keep their own glow, whichever comes first, on Radius and on Bloom."""
+    d = out / HALATIONTWO
+    r = subprocess.run([sys.executable, HALATIONTWO_CHECK, build, '--out', d, '--card', card], capture_output=True, text=True,
+                       timeout=BOOT_TIMEOUT_S, env={**os.environ, 'OM3_EMU': emu})
+    d.mkdir(parents=True, exist_ok=True)
+    (d / 'check.log').write_text(r.stdout + r.stderr)
+    if r.returncode == 0:
+        return HALATIONTWO, []
+    return HALATIONTWO, [l for l in r.stdout.splitlines() if l.startswith('DIFF')] or [f'emu_two_check.py exit {r.returncode} (check.log)']
+
+
 def run_border(emu, build, out, card):
     """bd_run on research/border/emu_check.py's default cases in om-emu: bit-exact with the model, registers and sp
     back, nothing past the frame, levels 0 and 6 untouched."""
@@ -5666,6 +5681,37 @@ def run_artbkt(emu, build, out, card0):
     return ARTBKT, errors
 
 
+# #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
+# xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+# object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
+GRAINJOB = 'grain-stays-with-its-photo-in-a-burst'
+GRAINJOB_CASES = [   # name, the job's texture object, xb_tx as another photo left it, CPU grain wanted
+    ('texture-and-the-next-photo-set-up', 0x60000000, 0, False), ('texture', 0x60000000, 2, False),
+    ('no-texture-and-another-photo-has-one', 0, 2, True), ('no-texture', 0, 0, True)]
+
+
+def run_grainjob(emu, build, out, card0):
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x}"
+    grain = 'P+32+53'                                        # COLOR 1's Film Grain level
+    spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+             'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
+                     ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
+             'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
+    d = out / GRAINJOB
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return GRAINJOB, [res]
+    sp = int(json.loads((d / 'out.json').read_text())['SP'], 16)
+    errors = []
+    for name, _, _, cpu_grain in GRAINJOB_CASES:
+        got = int(res[name]['regs']['sp'], 16)
+        if res[name]['steps'] >= 20000 or got != (sp - 44 if cpu_grain else sp):
+            errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
+    return GRAINJOB, errors
+
+
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
 # gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
 # crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
@@ -5838,8 +5884,8 @@ def run_swbw(emu, build, out, card0):
 
 
 # Black and white: Halation glows grey. COLOR 1 set to B&W Red on the row, then rz_effx (the code block's RZ_EFF) on
-# COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off; hl_sel with
-# that bit points hl_cp at hl_c0 (all zero: no Cb / Cr added), without it at hl_cb (strength 0: hl_run returns at once).
+# COLOR 1's slot gives radius 0 | 4 (bit 10 of hl_sel's strength word) and 0 after the row is back to Off. What that bit
+# does to the glow: HALATIONTWO.
 HLBW = 'channel-swap-bw-halation-grey'
 
 
@@ -5850,23 +5896,17 @@ def run_hlbw(emu, build, out, card0):
     call = lambda fn, mask, imm: [['B', 'dd'], ['B+1', f'={fn:#x}-B'], ['B+5', f'{mask:02x}{imm:02x}']]
     rz = lambda n: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'mem': call(sym['rz_effx'], 0xe0, 16),
                     'regs': {'a0': 'P+32'}}
-    sel = lambda n, d0: {'name': n, 'pc': 'B', 'stop': ['B+7'], 'max': 2000, 'mem': call(sym['hl_sel'], 0xf0, 124),
-                         'regs': {'d0': str(d0), 'a0': 'B+0x100'}, 'read': [[f"{sym['hl_cp']:#x}", 4]]}
     d = out / HLBW
     d.mkdir(parents=True, exist_ok=True)
     (d / 'bw').mkdir(exist_ok=True)
     res = run_ncall(emu, build, d / 'bw', card0, f's1 wait wait {OPEN_SWAP}' + ' right wait' * 9 + ' menu wait wait s1 wait wait ncall',
-                    [rz('rz-bw-red'), sel('sel-grey', 0x400), sel('sel-colour', 0)])
+                    [rz('rz-bw-red')])
     if isinstance(res, str):
         return HLBW, [res]
     errors = []
     got = lambda r: int(r['regs']['d0'], 16)
     if got(res['rz-bw-red']) != 4:
         errors.append(f"rz_effx on COLOR 1 at B&W Red: {got(res['rz-bw-red'])}, not 4 (radius 0 | black and white)")
-    for n, want in (('sel-grey', 'hl_c0'), ('sel-colour', 'hl_cb')):
-        cp = int.from_bytes(bytes.fromhex(res[n]['mem'][0]), 'little')
-        if cp != sym[want]:
-            errors.append(f'{n}: hl_cp {cp:#x}, not {want} {sym[want]:#x}')
     (d / 'off').mkdir(exist_ok=True)
     res = run_ncall(emu, build, d / 'off', card0, 's1 wait wait ncall', [rz('rz-off')])
     if isinstance(res, str):
@@ -6123,14 +6163,14 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, HALATIONTWO, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6171,7 +6211,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, HALATIONTWO, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6196,6 +6236,8 @@ def main():
                 return run_stacking(emu, build, d, card0)
             if n == HALATION:
                 return run_halation(emu, build, d, card0)
+            if n == HALATIONTWO:
+                return run_halationtwo(emu, build, d, card0)
             if n == BORDER:
                 return run_border(emu, build, d, card0)
             if n == SHADING:
