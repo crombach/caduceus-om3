@@ -36,7 +36,7 @@ def gy():
 
 
 def check_fast_path():
-    """The conditions under which h7's shortcuts give the model's bytes exactly (editor.s hl_sp / hl_row):
+    """The conditions under which h7's shortcuts give the model's bytes exactly (editor.s HLPS / HLROW):
     one-sided chroma clamps, g <= 1 changes nothing, g, w and c stay below 256, no 32-bit overflow."""
     gmax = max(GMAX.values())
     assert KCB <= 0 <= KCR, 'Cb only falls and Cr only rises: one clamp each'

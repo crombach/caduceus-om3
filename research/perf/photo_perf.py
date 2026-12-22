@@ -95,9 +95,9 @@ def measure(build, card, out, big=False, only=None, jobs=5):
             (out / name.replace('/', '-')).with_suffix(ext).unlink()
         if not (o['done'] and o['regsBack'] and o['guard']):
             raise RuntimeError(f'{name}: did not come back clean: {o}')
-        c, e = o['cost'], o.get('engine', {'copy': [], 'fill': [], 'locked': 0})
-        if e['locked']:
-            raise RuntimeError(f'{name}: the image processor was called with LOCK held')
+        c, e = o['cost'], o.get('engine', {'copy': [], 'fill': [], 'high': 0, 'locked': 0})
+        if e['locked'] or e['high']:
+            raise RuntimeError(f'{name}: the image processor was called with LOCK held or a wrong address: {e}')
         result[name] = {**{k: o[k] for k in ('steps', 'flushes', 'locks', 'maxLock')}, 'picRead': c['picRead'],
                         'picWrite': c['picWrite'], 'engine': sum(e['copy'] + e['fill']), 'heap': c['heapRead'] + c['heapWrite'],
                         'stack': c['stack']}

@@ -14,7 +14,8 @@
 // to the call's own stack, which is cached on the camera}.
 // A case's engine 'works' / 'fails': the camera's copy (0x604b0d0b) and fill (0x604b0d41), which om-emu has no image
 // processor for, replaced by a stand-in that does the work and returns 0, or does nothing and returns 1. Its result:
-// o.engine {copy, fill: the bytes of each call, locked: calls with LOCK held, which the camera must never see}.
+// o.engine {copy, fill: the bytes of each call, high: calls whose upper address
+// words are not 0, locked: calls with LOCK held, which the camera must never see}.
 const [EMU, IMAGE, CARD, SPEC, OUT] = process.argv.slice(2);
 const fs = await import('node:fs');
 const { createHash } = await import('node:crypto');
@@ -71,6 +72,7 @@ function engineCall(pc, r, works, log) {
   const n = r[0] >>> 0, to = r[4] >>> 0;
   if (works && pc === ENG_CP) dd.write(to, rd(lab.sim.u32(((r[8] >>> 0) + 68) >>> 0) >>> 0, n));
   else if (works) dd.write(to, new Uint8Array(n).map((_, i) => r[1] >>> (8 * (i & 3)) & 255));
+  if (r[5] || (pc === ENG_CP && lab.sim.u32(((r[8] >>> 0) + 72) >>> 0))) log.high++;
   log[pc === ENG_CP ? 'copy' : 'fill'].push(n);
 }
 const limit0 = CPU.limit; CPU.limit = 0;   // no insn limit while the cases run (restored after)
@@ -86,7 +88,7 @@ for (const cs of spec.cases) {
   dd.write(REC, record(FRAME, cs));
   const pokes = (cs.pokes || []).map(([a, hex]) => [a, rd(a, hex.length / 2)]);   // crop round 7: e.g. Image Aspect
   for (const [a, hex] of cs.pokes || []) dd.write(a, Uint8Array.from(Buffer.from(hex, 'hex')));
-  const engine = cs.engine ? { copy: [], fill: [], locked: 0 } : null;
+  const engine = cs.engine ? { copy: [], fill: [], high: 0, locked: 0 } : null;
   if (engine) for (const [a, ret] of Object.entries(ENG_RET)) {
     const code = [0x80, cs.engine === 'works' ? 0 : 1, ...ret];                     // mov 0 or 1,d0; ret
     pokes.push([Number(a), rd(Number(a), code.length)]); dd.write(Number(a), Uint8Array.from(code));

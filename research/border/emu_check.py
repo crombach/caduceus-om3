@@ -111,7 +111,7 @@ def main():
         fills = 2 * (status == 'on' and cs['pitch'] == 2 * cs['W'] == 2 * model.crop_area(cs['W'], cs['H'], int(cs['pokes'][0][1], 16))[2])
         eng = o['engine']                         # the top and the bottom filled in one go when the rows have no gap
         good = (o['done'] and o['regsBack'] and o['guard'] and diff.size == 0 and len(eng['fill']) == fills
-                and not eng['copy'] and not eng['locked'])
+                and not eng['copy'] and not eng['high'] and not eng['locked'])
         bad += not good
         where = '' if not diff.size else f' first at row {diff[0] // cs["pitch"]} byte {diff[0] % cs["pitch"]}'
         cw, ch = model.crop_area(cs['W'], cs['H'], int(cs['pokes'][0][1], 16))[2:]

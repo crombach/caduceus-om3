@@ -751,8 +751,7 @@ hr_pa:
  mov d0,a1
 1:
  mov a1,d0
- mov a0,d1
- sub d1,d0                        /* bytes left in the row */
+ sub a0,d0                        /* bytes left in the row */
  beq 9f
  clr d2                           /* Y0 >> 2 sum */
  clr d3                           /* excess sum */

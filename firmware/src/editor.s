@@ -9422,7 +9422,7 @@ tg_fill:
  mov d0,(tg_nf)
 84:
  mov a3,a0
- call tg_dup,[d2,d3,a2,a3],28
+ call tg_dup,[d2,d3,a2,a3],32
  cmp 0,d0
  beq 85f
 80:
@@ -9579,7 +9579,6 @@ tg_bnd:
  mul d1,d0
  add d0,a0
  mov (CX_W,a3),a1
- clr d0
  call tg_rc,[d2,d3,a2,a3],16
  mov (16,sp),d0
  call tg_cl,[d2,d3,a2,a3],20
@@ -10441,7 +10440,7 @@ tg_cp:
  * going on), d1 = its offset (both multiples of 4), a2 = weights (c | s << 16, one a byte), d2 = groups (4 bytes).
  * Each byte: clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), n = the row's byte,
  * mid 48 (even bytes: Y) / 128 (odd: Cb, Cr); offsets round the row. Locals: (4) the row, (8) the source, (12) the
- * row's offset, (16) the source's, (20) groups left, (28) pixels left in the group. */
+ * row's offset, (16) the source's, (20) groups left. */
  .macro TGJB q, mid
  mov (a2),d1
  inc4 a2
@@ -10473,17 +10472,10 @@ tg_jn:
  mov (8,sp),a1
  mov (16,sp),d0
  add d0,a1
- mov 2,d0
- mov d0,(28,sp)
-3:
  TGJB 0, 48
  TGJB 1, 128
- add 2,a0
- add 2,a1
- mov (28,sp),d0
- add -1,d0
- mov d0,(28,sp)
- bne 3b
+ TGJB 2, 48
+ TGJB 3, 128
  mov (12,sp),d0
  add 4,d0
  cmp TG_ROWB,d0
@@ -10670,9 +10662,9 @@ tg_rc:
  bne 1b
  ret [d2,d3,a2,a3],16
 
-/* tg_dup: `call tg_dup,[d2,d3,a2,a3],28`, a0 = the context, no lock held: rows 768..1535 = rows 0..767 (already out of
+/* tg_dup: `call tg_dup,[d2,d3,a2,a3],32`, a0 = the context, no lock held: rows 768..1535 = rows 0..767 (already out of
  * the cache), by the image processor's copy: 1.5 ms on the camera, where the CPU takes 23 ms. An error there: the CPU
- * copies, 8 rows a lock. -> d0 = 0 done, 1 failed. Locals: (4) (8) the source's bus address, (12) the row. */
+ * copies, 8 rows a lock; a tile across the window's edge then fails (no grain). -> d0 = 0 done, 1 failed. Locals: (4) (8) the source's bus address, (12) the row. */
 tg_dup:
  mov a0,a3
  mov (CX_BUS,a3),d0
@@ -10715,7 +10707,7 @@ tg_dup:
  bcs 1b
  clr d0
 9:
- ret [d2,d3,a2,a3],28
+ ret [d2,d3,a2,a3],32
 
  .balign 4
 tg_sb:                            /* this tile's seed */
@@ -18642,7 +18634,7 @@ dg_sbe:
  *      g >= 2 (hl_bd); per row their ends lerped (hl_row), then only the pairs from the first to the last g >= 2
  *      (g is monotonic along a segment), 8 pairs a loop turn, g and w in one accumulator, the chroma change by table
  *      (hl_cb / hl_cr: one clamp each, Cb only falls, Cr only rises), g KY once per pair and Y left out while
- *      g < GY (hl_sp).
+ *      g < GY (HLPS).
  *   Several rows per lock (and per FLUSH): as many as an estimate of the work keeps under HL_LOCKN instructions with
  *   interrupts masked (the old pass reached ~133 K on one 20 MP row). A group across the window's edge is retried one
  *   row at a time; the one row across it is left as it is, as before. */
@@ -18652,7 +18644,7 @@ dg_sbe:
  .set HL_LOCKN, 120000            /* h7: instructions under one lock, at most (by the estimate) */
  .set HL_PA_PAIR, 10              /* h7: pass A's estimate per pair and per cell (the slow path included) */
  .set HL_PA_CELL, 20
- .set HL_C_PAIR, 44               /* h7: pass C's estimate per pair, per segment and per row (hl_sp, hl_row) */
+ .set HL_C_PAIR, 44               /* h7: pass C's estimate per pair, per segment and per row (hl_row, hr_row) */
  .set HL_C_SEG, 120
  .set HL_C_ROW, 100
  .set HL_XB, 64 + 512             /* speed-1: hl_row's context (in mem1, just before the band's list): 64 B of values,
@@ -19266,8 +19258,8 @@ hl_run:
 
 /* hl_pa (h7, pass A): `call hl_pa,[d2,d3,a2,a3],24`, a0 = the row's first pair, d0 = pairs, a2 / a3 = this row's E / Q
  * cells (u16): per cell (32 pairs, fewer in the last column) E += sum of max(0, Y0 - HL_T), Q += sum of Y0 >> 2.
- * A full cell: four runs of eight Y0, each ORed and compared once; hl_x8 only when the OR is above HL_T.
- * Locals (0) call slot (hl_x8), (4) the row's end. */
+ * A full cell: four runs of eight Y0, each ORed and compared once; hl_x8s only when the OR is above HL_T.
+ * a1 = the row's end. */
  .macro HLA8S o                    /* eight pairs at \o: d2 += Y0 >> 2; their OR in d1 */
  clr d1
  .irp k, 0, 4, 8, 12, 16, 20, 24, 28
@@ -19279,7 +19271,7 @@ hl_run:
  cmp HL_T,d1
  bls 96f
  .if \o
- add \o,a0                       /* speed-1: hl_x8 reads through a0 (a1 holds the row's end) */
+ add \o,a0                       /* speed-1: hl_x8s reads through a0 (a1 holds the row's end) */
  .endif
  call hl_x8s,[],0
  .if \o
