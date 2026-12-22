@@ -9261,8 +9261,8 @@ fd_lo:                            /* #91: the last photo's Low ISO Processing as
  * makes P rows of that (period P). When the whole tile is in one bus window segment (tg_op) P = 128 and tg_str makes
  * rows 128..767 from 16 strips of 12 blocks (40 rows x 128 px) of those rows at random places, some upside down, the
  * joins crossfaded: fewer repeats than g3's full-width strips. Otherwise P = 768 (the whole tile that way, rows by
- * tg_put). tg_bad = 1 when anything fails (the code block then gives the texture no weight: no grain rather than a
- * wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
+ * tg_put). Rows 768..1535 are a copy (tg_dup). tg_bad = 1 when anything fails (the code block then gives the texture
+ * no weight: no grain rather than a wrong one). Time (ms) -> tg_ms, count tg_n, the fast way tg_nf.
  * Locals: (0) call slot, (4) bus, (8) work (malloc), (12) the parameter table (tg_g4p / tg_g4bw), (16) start, (20)
  * failed. The rest in the work buffer (GW_X). */
  .set TG_ROWB, 3072
@@ -9412,7 +9412,7 @@ tg_fill:
  bne 80f
  mov (CX_FAST,a3),d0
  cmp 0,d0
- beq 85f
+ beq 84f
  mov a3,a0
  call tg_str,[d2,d3,a2,a3],40
  cmp 0,d0
@@ -9420,7 +9420,11 @@ tg_fill:
  mov (tg_nf),d0
  inc d0
  mov d0,(tg_nf)
- bra 85f
+84:
+ mov a3,a0
+ call tg_dup,[d2,d3,a2,a3],28
+ cmp 0,d0
+ beq 85f
 80:
  mov 1,d0
  mov d0,(20,sp)
@@ -9456,8 +9460,8 @@ tg_fill:
  * filtered noise. Random bytes per plane row r: tg_seed(r, plane) as xorshift32 words, word g = pixels 4g, 4g + 1,
  * 4g + 2, 4g + 3 from its bytes 0, 2, 1, 3. Y: V = the vertical sum over rows y .. y + T - 1 (tg_vt; the ring keeps
  * T - 1 rows), then the horizontal one (tg_hy) into W's row; Cb / Cr likewise on every row (grain colour, 2026-11-19:
- * full height, so no 2-row steps; 768 samples a row, own taps, Cr its own K), period P. The row to tile rows y and
- * y + 768: fast, one lock (tg_rc); else tg_put twice.
+ * full height, so no 2-row steps; 768 samples a row, own taps, Cr its own K), period P. The row to tile row y: fast,
+ * tg_rc; else tg_put.
  * -> d0 = 0 done, 1 failed. Locals: (4) y, (8) T, (12) plane, (16) token / bus. a3 = the context, a2 its size's row. */
 tg_bnd:
  mov a0,a3
@@ -9561,7 +9565,7 @@ tg_bnd:
  mov d0,(12,sp)
  cmp 3,d0
  bcs 12b
-20:                               /* the row to tile rows y and y + 768 */
+20:                               /* the row to tile row y (tg_dup makes row y + 768) */
  mov (CX_FAST,a3),d0
  cmp 0,d0
  beq 22f
@@ -9587,13 +9591,6 @@ tg_bnd:
  mov (CX_BUS,a3),d1
  add d1,d0
  mov d0,(16,sp)
- mov (CX_W,a3),a0
- mov TG_ROWB,d1
- call tg_put,[d2,d3,a2,a3],40
- cmp 0,d0
- bne 79f
- mov (16,sp),d0
- add TG_HALF,d0
  mov (CX_W,a3),a0
  mov TG_ROWB,d1
  call tg_put,[d2,d3,a2,a3],40
@@ -9946,8 +9943,8 @@ tg_hc:
  TGH tg_h6c, 6, 4, 0
 
 .section .ext13,"ax"               /* g4: the strips (ext12 is full; the GX4-proven reserve) */
-/* tg_str: `call tg_str,[d2,d3,a2,a3],40`, a0 = the context (the band in tile rows 0..127): tile rows 128..767 (and
- * 896..1535) from G4_NST strips of G4_H rows (tg_tab, tg_cmp); a strip's first Bh rows crossfaded (tg_bl, weights
+/* tg_str: `call tg_str,[d2,d3,a2,a3],40`, a0 = the context (the band in tile rows 0..127): tile rows 128..767
+ * from G4_NST strips of G4_H rows (tg_tab, tg_cmp); a strip's first Bh rows crossfaded (tg_bl, weights
  * GP_WH) from the strip before going on (strip 0: the band going on, its rows 0..); then rows 0..Bh - 1 from the last
  * strip going on (the tile's wrap; in order, reading the tile as it is then). A crossfaded row is made in the work
  * buffer (the new row n in W2 = W + 3072, the one going on p in W) and blended once into the tile (speed, 2026-11-19). A lock (tg_lk .. tg_ul) for each
@@ -9991,7 +9988,6 @@ tg_str:
  add GW_V,a0
  mov (CX_TA,a3),a1
  mov (8,sp),d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -10005,7 +10001,6 @@ tg_str:
  clr d0
  clr d1
  mov TG_ROWB,d2
- clr d3
  call tg_cp,[d2,d3,a2,a3],44
  bra 13f
 12:
@@ -10013,7 +10008,6 @@ tg_str:
  mov (CX_TB,a3),a1
  mov (8,sp),d0
  add G4_H,d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -10050,7 +10044,6 @@ tg_str:
  mov d0,a0
  mov (CX_TA,a3),a1
  mov (8,sp),d0
- mov 1,d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -10088,7 +10081,6 @@ tg_str:
  mov (CX_TA,a3),a1
  mov (8,sp),d0
  add G4_H,d0
- clr d1
  mov a3,a2
  call tg_cmp,[d2,d3,a2,a3],56
  mov (CX_PAR,a3),a2
@@ -10101,7 +10093,6 @@ tg_str:
  clr d0
  clr d1
  mov TG_ROWB,d2
- clr d3
  call tg_cp,[d2,d3,a2,a3],44
  mov (8,sp),d0
  asl2 d0
@@ -10127,7 +10118,7 @@ tg_str:
 /* tg_bl: `call tg_bl,[d2,d3,a2,a3],24`, a0 = a tile row (cached view), a1 = W (p, the row going on; n, the new row,
  * at a1 + 3072), d1 = weights c | s << 16: out = clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), mid 48 for Y
  * (even bytes), 128 for Cb / Cr (odd), computed as clamp((c p + s n + K) >> 8), K = mid 256 + 128 - mid (c + s);
- * written at a0 and a0 + TG_HALF. 4 bytes a turn, about 38 K instructions (was 58 K). Locals: (4) p's end. */
+ * written at a0. 4 bytes a turn, about 38 K instructions (was 58 K). Locals: (4) p's end. */
  .macro TGCL r                     /* clamp to 0..255: one compare when it is in range (speed, 2026-11-19) */
  cmp 255,\r
  bls 9f
@@ -10178,9 +10169,8 @@ tg_bl:
  TGBB 1, a2
  TGBB 2, a3
  TGBB 3, a2
- mov (a1),d0                      /* speed-1: two word stores through the window (were eight byte stores) */
+ mov (a1),d0                      /* speed-1: one word store through the window */
  mov d0,(a0)
- mov d0,(TG_HALF,a0)
  add 4,a1
  add 4,a0
  mov (4,sp),d0
@@ -10298,15 +10288,14 @@ tg_br:
  ret [d2],8
 
 /* tg_cmp: `call tg_cmp,[d2,d3,a2,a3],56`, a0 = the row to make (a tile row in the cached view, or W's row), a1 = a
- * strip table, a2 = the context (CX_VW: the tile's view), d0 = strip row i (G4_H.. = the strip going on), d1 = 1:
- * also write it 768 rows down. Block j: its band row (tg_br) from byte Dj + sxb, 256 B to byte Dj (tg_cp); its first
+ * strip table, a2 = the context (CX_VW: the tile's view), d0 = strip row i (G4_H.. = the strip going on).
+ * Block j: its band row (tg_br) from byte Dj + sxb, 256 B to byte Dj (tg_cp); its first
  * G groups crossfaded from block j - 1 going on (tg_jn). Locals: (4) the row, (8) the entry, (12) the context, (16) i,
- * (20) both halves, (24) j, (28) the block before's band row, (32) its sxb, (36) this block's band row. */
+ * (24) j, (28) the block before's band row, (32) its sxb, (36) this block's band row. */
 tg_cmp:
  mov a0,(4,sp)
  mov a2,(12,sp)
  mov d0,(16,sp)
- mov d1,(20,sp)
  mov a1,(8,sp)
  mov a1,a0                        /* the block before block 0: block 11 */
  add G4_LAST,a0
@@ -10336,7 +10325,6 @@ tg_cmp:
 2:
  mov (4,sp),a0
  mov 256,d2
- mov (20,sp),d3
  call tg_cp,[d2,d3,a2,a3],44
  mov (12,sp),a2                   /* its start, crossfaded */
  mov (CX_PAR,a2),a3
@@ -10354,7 +10342,6 @@ tg_cmp:
 4:
  mov (4,sp),a0
  mov (28,sp),a1
- mov (20,sp),d3
  call tg_jn,[d2,d3,a2,a3],44
 3:
  mov (36,sp),d0
@@ -10372,7 +10359,7 @@ tg_cmp:
  ret [d2,d3,a2,a3],56
 
 /* tg_cp: `call tg_cp,[d2,d3,a2,a3],44`, a0 = a row, d0 = its byte offset, a1 = the source row, d1 = its offset,
- * d2 = bytes, d3 = 1: also 768 rows down: row[(d0 + b) mod 3072] = source[(d1 + b) mod 3072] for b < d2 (all multiples
+ * d2 = bytes: row[(d0 + b) mod 3072] = source[(d1 + b) mod 3072] for b < d2 (all multiples
  * of 4). Locals: (4) the row, (8) the source, (12) its offset, (16) left, (20) the row's offset, (24) this piece. */
 tg_cp:
  mov a0,(4,sp)
@@ -10402,30 +10389,20 @@ tg_cp:
  mov (4,sp),a0
  mov (20,sp),d0
  add d0,a0
- mov a0,a2                        /* the second write: 768 rows down, or the same place again */
- cmp 0,d3
- beq 4f
- add TG_HALF,a2
-4:
  mov d2,d1                        /* 16 bytes a turn, then the last 0..3 words */
  lsr 4,d1
  beq 51f
 5:
  mov (a1),d0
  mov d0,(a0)
- mov d0,(a2)
  mov (4,a1),d0
  mov d0,(4,a0)
- mov d0,(4,a2)
  mov (8,a1),d0
  mov d0,(8,a0)
- mov d0,(8,a2)
  mov (12,a1),d0
  mov d0,(12,a0)
- mov d0,(12,a2)
  add 16,a1
  add 16,a0
- add 16,a2
  add -1,d1
  bne 5b
 51:
@@ -10436,9 +10413,7 @@ tg_cp:
  mov (a1),d0
  inc4 a1
  mov d0,(a0)
- mov d0,(a2)
  inc4 a0
- inc4 a2
  add -4,d1
  bne 52b
 53:
@@ -10463,10 +10438,10 @@ tg_cp:
  ret [d2,d3,a2,a3],44
 
 /* tg_jn: `call tg_jn,[d2,d3,a2,a3],44`, a0 = a row, d0 = its byte offset, a1 = the source row (p: the block before
- * going on), d1 = its offset (both multiples of 4), a2 = weights (c | s << 16, one a byte), d2 = groups (4 bytes),
- * d3 = 1: also 768 rows down. Each byte: clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), n = the row's byte,
+ * going on), d1 = its offset (both multiples of 4), a2 = weights (c | s << 16, one a byte), d2 = groups (4 bytes).
+ * Each byte: clamp(mid + ((c (p - mid) + s (n - mid) + 128) >> 8)), n = the row's byte,
  * mid 48 (even bytes: Y) / 128 (odd: Cb, Cr); offsets round the row. Locals: (4) the row, (8) the source, (12) the
- * row's offset, (16) the source's, (20) groups left, (24) both halves, (28) pixels left in the group. */
+ * row's offset, (16) the source's, (20) groups left, (28) pixels left in the group. */
  .macro TGJB q, mid
  mov (a2),d1
  inc4 a2
@@ -10484,7 +10459,6 @@ tg_cp:
  asr 8,d0
  TGCL d0
  movbu d0,(\q,a0)
- movbu d0,(\q,a3)
  .endm
 tg_jn:
  mov a0,(4,sp)
@@ -10492,17 +10466,10 @@ tg_jn:
  mov d0,(12,sp)
  mov d1,(16,sp)
  mov d2,(20,sp)
- mov d3,(24,sp)
 1:
  mov (4,sp),a0
  mov (12,sp),d0
  add d0,a0
- mov a0,a3                        /* the second write: 768 rows down, or the same place again */
- mov (24,sp),d0
- cmp 0,d0
- beq 2f
- add TG_HALF,a3
-2:
  mov (8,sp),a1
  mov (16,sp),d0
  add d0,a1
@@ -10513,7 +10480,6 @@ tg_jn:
  TGJB 1, 128
  add 2,a0
  add 2,a1
- add 2,a3
  mov (28,sp),d0
  add -1,d0
  mov d0,(28,sp)
@@ -10686,29 +10652,70 @@ tg_cl:
  call UNLOCK,[d2],8
  ret [d2,d3,a2,a3],20
 
-/* tg_rc: `call tg_rc,[d2,d3,a2,a3],16`, a0 = a tile row (cached view), a1 = the source row: the row written at a0
- * and a0 + TG_HALF (768 rows down), 16 bytes a turn. About 2.9 K instructions (d0, the old shift, is not used: its one
- * caller gave 0). */
+/* tg_rc: `call tg_rc,[d2,d3,a2,a3],16`, a0 = a tile row (cached view), a1 = the source row, 16 bytes a turn. */
 tg_rc:
  mov TG_ROWB / 16,d2
 1:
  mov (a1),d0
  mov d0,(a0)
- mov d0,(TG_HALF,a0)
  mov (4,a1),d0
  mov d0,(4,a0)
- mov d0,(TG_HALF + 4,a0)
  mov (8,a1),d0
  mov d0,(8,a0)
- mov d0,(TG_HALF + 8,a0)
  mov (12,a1),d0
  mov d0,(12,a0)
- mov d0,(TG_HALF + 12,a0)
  add 16,a1
  add 16,a0
  add -1,d2
  bne 1b
  ret [d2,d3,a2,a3],16
+
+/* tg_dup: `call tg_dup,[d2,d3,a2,a3],28`, a0 = the context, no lock held: rows 768..1535 = rows 0..767 (already out of
+ * the cache), by the image processor's copy: 1.5 ms on the camera, where the CPU takes 23 ms. An error there: the CPU
+ * copies, 8 rows a lock. -> d0 = 0 done, 1 failed. Locals: (4) (8) the source's bus address, (12) the row. */
+tg_dup:
+ mov a0,a3
+ mov (CX_BUS,a3),d0
+ mov d0,(4,sp)
+ clr d1
+ mov d1,(8,sp)
+ mov d1,(12,sp)
+ add TG_HALF,d0
+ mov d0,a0
+ mov 0,a1
+ mov TG_HALF,d0
+ call ENG_CP,[d2,a2],64
+ exthu d0
+ cmp 0,d0
+ beq 9f
+1:
+ mov a3,a0
+ call tg_lk,[d2,d3,a2,a3],20
+ cmp 0,d0
+ bne 9f
+2:
+ mov (12,sp),d0
+ call tg_tr,[],0
+ mov d0,a1
+ add TG_HALF,d0
+ mov d0,a0
+ clr d0
+ clr d1
+ mov TG_ROWB,d2
+ call tg_cp,[d2,d3,a2,a3],44
+ mov (12,sp),d0
+ inc d0
+ mov d0,(12,sp)
+ and 7,d0
+ bne 2b
+ mov a3,a0
+ call tg_ul,[d2,d3,a2,a3],20
+ mov (12,sp),d0
+ cmp 768,d0
+ bcs 1b
+ clr d0
+9:
+ ret [d2,d3,a2,a3],28
 
  .balign 4
 tg_sb:                            /* this tile's seed */
@@ -19327,7 +19334,7 @@ hl_pa:
  ret [d2,d3,a2,a3],24
 
 /* hl_x8s (speed-1, Bloom's hl_pa): `call hl_x8s,[],0` (leaf), a0 = eight pairs: d3 += sum of max(0, Y0 - HL_T);
- * d0 used. hl_x8 (v0.40.2's, a1 = eight pairs) stays below for the Halation Radius pass (hradius.s hr_pa). */
+ * d0 used. */
 hl_x8s:
  .irp k, 0, 4, 8, 12, 16, 20, 24, 28
  movbu (\k,a0),d0
@@ -19338,157 +19345,6 @@ hl_x8s:
 95:
  .endr
  retf [],0
-
-/* ---- v0.40.2's HLA8 / hl_x8 / hl_lp / HLP / hl_sp, unchanged: the Halation Radius pass (hradius.s hr_pa, hr_row)
- * calls them as its author wrote it (try/speed-radius, 2026-11-20); Bloom uses speed-1's HLA8S / hl_x8s / HLPS. */
- .macro HLA8 o                    /* eight pairs at \o: d2 += Y0 >> 2; their OR in d1 */
- clr d1
- .irp k, 0, 4, 8, 12, 16, 20, 24, 28
- movbu (\o+\k,a0),d0
- or d0,d1
- lsr 2,d0
- add d0,d2
- .endr
- cmp HL_T,d1
- bls 96f
- mov a0,a1
- add \o,a1
- call hl_x8,[],0
-96:
- .endm
-/* hl_x8: `call hl_x8,[],0` (leaf), a1 = eight pairs: d3 += sum of max(0, Y0 - HL_T); d0 used. */
-hl_x8:
- .irp k, 0, 4, 8, 12, 16, 20, 24, 28
- movbu (\k,a1),d0
- cmp HL_T,d0
- bls 95f
- add -HL_T,d0
- add d0,d3
-95:
- .endr
- retf [],0
-
- .set HR_WY, 12                   /* v0.40.2's hl_row frame: wy and B - A, read by hl_lp (hradius.s hr_row keeps them) */
- .set HR_DB, 16
-/* hl_lp (h7): `call hl_lp,[],0` from hl_row (the call leaves sp as it is, so hl_row's wy and B - A are read through its
- * frame), a0 = A's value (u16) -> d0 = (64 A + (B - A) wy + 32) >> 6, B at a0 + (B - A); d1, d2 used. mul writes
- * MDR, so `ret`, not `retf`. */
-hl_lp:
- movhu (a0),d0
- mov (HR_DB,sp),d1
- movhu (d1,a0),d1
- sub d0,d1
- mov (HR_WY,sp),d2
- mul d2,d1
- asl 6,d0
- add d1,d0
- add 32,d0
- lsr 6,d0
- ret [],0
-
-/* hl_sp (h7): `call hl_sp,[d2,d3,a2,a3],28`, a0 = first pair, d0 = pairs >= 1, d2 = acc = (32 w + 16) << 16 |
- * (32 g + 16) at the first pair, d3 = its step per pair ((dw << 16) + dg; both parts of acc stay in 0..8191). Per
- * pair g = (acc & 0xffe0) >> 5, w = acc >> 21. The leading pairs with g <= 1 are skipped, and the segment ends at the
- * next g <= 1 (g is monotonic along it). Locals (0) call slot, (4) the end, (8) the end of the 8-pair runs. */
- .macro HLP o                     /* one pair at \o (a0 + \o): g >= 2 or out to 9f; a1 = hl_cb */
- mov a2,d0
- and 0xffe0,d0                    /* 32 g */
- cmp 64,d0
- bcc 94f
- jmp 9f                           /* g <= 1: this pair and the rest of the segment stay as they are */
-94:
- mov a2,d1
- lsr 21,d1                        /* w */
- mul d0,d1
- lsr 13,d1                        /* c = (g w) >> 8 */
- movbu (d1,a1),d2                 /* Cb += (c HL_KCB) >> 8 (<= 0): - hl_cb[c], clamped at 0 */
- movbu (\o+1,a0),d3
- sub d2,d3
- bcc 97f
- clr d3
-97:
- movbu d3,(\o+1,a0)
- add 256,d1
- movbu (d1,a1),d2                 /* Cr += (c HL_KCR) >> 8 (>= 0): hl_cr[c], clamped at 255 */
- movbu (\o+3,a0),d3
- add d2,d3
- cmp 255,d3
- bls 98f
- mov 255,d3
-98:
- movbu d3,(\o+3,a0)
- cmp HL_GY32,d0
- bcs 99f                          /* g < GY: ((255 - Y) g HL_KY) >> 16 = 0 */
- mov HL_KY,d2
- mul d2,d0                        /* 32 g HL_KY */
- movbu (\o,a0),d2                 /* Y0 += ((255 - Y0) 32 g HL_KY) >> 21 */
- mov d2,d3
- xor 255,d3
- mul d0,d3
- lsr 21,d3
- add d3,d2
- movbu d2,(\o,a0)
- movbu (\o+2,a0),d2               /* Y1 */
- mov d2,d3
- xor 255,d3
- mul d0,d3
- lsr 21,d3
- add d3,d2
- movbu d2,(\o+2,a0)
-99:
- add a3,a2
- .endm
-hl_sp:
- mov d2,a2
- mov d3,a3
-1:                                /* leading pairs with g <= 1 (a rising segment's start) */
- mov a2,d1
- and 0xffc0,d1
- bne 2f
- add a3,a2
- add 4,a0
- add -1,d0
- bne 1b
- bra 9f
-2:
- mov (hl_cp),a1                   /* black and white: hl_c0's zeros (hl_sel) */
- asl2 d0
- mov a0,d1
- add d0,d1
- mov d1,(4,sp)
- and -32,d0
- beq 5f                           /* fewer than 8 pairs */
- mov a0,d1
- add d0,d1
- mov d1,(8,sp)
-3:
- HLP 0
- HLP 4
- HLP 8
- HLP 12
- HLP 16
- HLP 20
- HLP 24
- HLP 28
- add 32,a0
- mov (8,sp),d0
- cmp d0,a0
- beq 5f
- jmp 3b
-5:
- mov (4,sp),d0
- cmp d0,a0
- beq 9f
-6:
- HLP 0
- add 4,a0
- mov (4,sp),d0
- cmp d0,a0
- beq 9f
- jmp 6b
-9:
- ret [d2,d3,a2,a3],28
-
 
 /* hl_bd (h7): `call hl_bd,[d2,d3,a2,a3],28`, a0 = hl_run's frame: the band's segments that can glow, as (first pair,
  * pairs) u16 pairs in the list (44), their number in (100), an estimate of a row's instructions in (88). Segment
@@ -19640,9 +19496,7 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
  mov a2,d0
  and 0xffe0,d0                    /* 32 g */
  cmp 64,d0
- bcc 94f
- jmp 9f                           /* g <= 1: this pair and the rest of the segment stay as they are */
-94:
+ bcs 92f                          /* g <= 1: this pair and the rest of the segment stay as they are */
  mov a2,d1
  lsr 21,d1                        /* w */
  mul d0,d1
@@ -19666,6 +19520,8 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
 98:
  movbu d3,(\o+3,a0)
  bra 99f
+92:
+ jmp 9f
 95:
  movbu d3,(HX_T + 1,a1)           /* the new bytes staged in the context (cached), then one store to the photo */
  add 256,d1
@@ -19698,7 +19554,7 @@ hl_bd:                            /* speed-1: hl_run's frame values (the uncache
 99:
  add a3,a2
  .endm
-hl_row:
+ .macro HLROW half, log, mul       /* a cell column's pairs: half of them, their log2; mul 1: the step x 4 */
  mov (44,a1),d3
  add -512,d3                      /* the table copy (a1 from here on) */
  mov d3,a2
@@ -19730,8 +19586,8 @@ hl_row:
  mov a0,(HX_LST,a1)
  mov d0,(HX_NP,a1)
  mov d3,(HX_FP,a1)
- add 16,d3
- lsr 5,d3                         /* j */
+ add \half,d3
+ lsr \log,d3                      /* j */
  mov (HX_PJ,a1),d0
  inc d0
  cmp d0,d3
@@ -19793,6 +19649,9 @@ hl_row:
  mov (HX_AG,a1),d1
  sub d1,d0
  add d0,d3
+ .if \mul
+ asl2 d3                          /* 8 pairs a cell: four times the step */
+ .endif
  asl 5,d2
  add 16,d2
  asl 16,d2
@@ -19861,6 +19720,12 @@ hl_row:
  jmp 1b
 29:
  ret [d2,d3,a2,a3],72
+ .endm
+hl_row:
+ HLROW 16, 5, 0
+/* hr_row: hl_row on the Halation Radius pass's 16 px cells (hradius.s): the same call, d2 = wy x 4. */
+hr_row:
+ HLROW 4, 3, 1
 .section .ext12,"ax"
 
 /* hl_div: `call hl_div,[d2,d3,a2,a3],20`, d0 / d1 (unsigned, d1 > 0) -> d0, shift and subtract. */
@@ -20200,6 +20065,31 @@ bd_run:
  sub d0,d1
 12:
  mov d1,(36,sp)
+ mov (68,sp),d0                   /* bands 0 and 2 of a photo as wide as its rows in memory: one run of bytes, which the */
+ cmp 1,d0                         /* image processor fills (3 MB in about 2 ms). An error there: the CPU writes it */
+ beq 16f
+ mov (8,sp),d0
+ asl2 d0
+ mov (16,sp),d3
+ cmp d3,d0
+ bne 16f
+ mov (32,sp),d0                   /* from row y, its rows x pitch bytes */
+ sub d0,d1
+ mul d3,d1
+ mul d3,d0
+ mov (20,sp),d3
+ add d3,d0
+ mov d0,a0
+ mov 0,a1
+ mov d1,d0
+ mov d2,d1
+ call ENG_FL,[d2,d3,a2,a3],136
+ exthu d0
+ cmp 0,d0
+ bne 16f
+ mov (36,sp),d0
+ mov d0,(32,sp)
+16:
  mov (40,sp),d0                   /* K = max(1, BD_LOCKN / (BD_PAIR (a + P - b) + BD_ROW)) */
  mov (8,sp),d1
  add d1,d0

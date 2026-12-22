@@ -114,6 +114,8 @@ SECTIONS {
   .ext16        0x60a8f800 : { *(.ext16) }   /* #104 framing-lines-3: section 4's gap, GX5-proven (camera 2026-11-27); build.py raises s4's end word */
 }
 color_builder = 0x60518381;
+ENG_CP        = 0x604b0d0b;   /* the image processor's copy (tg_dup) */
+ENG_FL        = 0x604b0d41;   /* ... its fill (bd_run) */
 PA_START      = 0x6108dcc7;   /* peaking from the menu, "stays on" (peakhooks.s): the GUI's MF Assist start (d0 kind) */
 PA_END        = 0x6108dda6;   /* ... its end */
 PA_DMODE      = 0x61087e84;   /* ... the display mode read */

@@ -10,7 +10,11 @@
 // LOCK calls and the most instructions run between a LOCK and its UNLOCK are counted. OUT: per case the steps,
 // whether the callee-saved registers and sp came back, the guard, the counts, and (PROFILE=1) steps per pc.
 // spec.cost (research/perf/photo_perf.py): each case's result also has cost {picRead, picWrite: bytes of the picture (the
-// frame, or the case's pic [lo, hi)), heapRead, heapWrite: other uncached accesses, the call's own stack left out}.
+// frame, or the case's pic [lo, hi)), heapRead, heapWrite: other uncached accesses, stack: accesses
+// to the call's own stack, which is cached on the camera}.
+// A case's engine 'works' / 'fails': the camera's copy (0x604b0d0b) and fill (0x604b0d41), which om-emu has no image
+// processor for, replaced by a stand-in that does the work and returns 0, or does nothing and returns 1. Its result:
+// o.engine {copy, fill: the bytes of each call, locked: calls with LOCK held, which the camera must never see}.
 const [EMU, IMAGE, CARD, SPEC, OUT] = process.argv.slice(2);
 const fs = await import('node:fs');
 const { createHash } = await import('node:crypto');
@@ -61,6 +65,14 @@ function secondPhoto(c, max) {
 // speed-1 (2026-11-19): with spec.malloc / spec.free, every block malloc hands out during the case (its a0 at the
 // return) must be given back to free exactly once (hl_run's grids come from hl_ga / hl_gf: aligned, through the cached
 // alias, malloc's own pointer kept before each)
+const ENG_CP = 0x604b0d0b, ENG_FL = 0x604b0d41;
+const ENG_RET = { [ENG_CP]: [0xdf, 0xa0, 0x40], [ENG_FL]: [0xdf, 0xf0, 0x88] };    // ret [d2,a2],64 / ret [d2,d3,a2,a3],136
+function engineCall(pc, r, works, log) {
+  const n = r[0] >>> 0, to = r[4] >>> 0;
+  if (works && pc === ENG_CP) dd.write(to, rd(lab.sim.u32(((r[8] >>> 0) + 68) >>> 0) >>> 0, n));
+  else if (works) dd.write(to, new Uint8Array(n).map((_, i) => r[1] >>> (8 * (i & 3)) & 255));
+  log[pc === ENG_CP ? 'copy' : 'fill'].push(n);
+}
 const limit0 = CPU.limit; CPU.limit = 0;   // no insn limit while the cases run (restored after)
 const out = [];
 for (const cs of spec.cases) {
@@ -74,6 +86,11 @@ for (const cs of spec.cases) {
   dd.write(REC, record(FRAME, cs));
   const pokes = (cs.pokes || []).map(([a, hex]) => [a, rd(a, hex.length / 2)]);   // crop round 7: e.g. Image Aspect
   for (const [a, hex] of cs.pokes || []) dd.write(a, Uint8Array.from(Buffer.from(hex, 'hex')));
+  const engine = cs.engine ? { copy: [], fill: [], locked: 0 } : null;
+  if (engine) for (const [a, ret] of Object.entries(ENG_RET)) {
+    const code = [0x80, cs.engine === 'works' ? 0 : 1, ...ret];                     // mov 0 or 1,d0; ret
+    pokes.push([Number(a), rd(Number(a), code.length)]); dd.write(Number(a), Uint8Array.from(code));
+  }
   const r = saved.slice(); r[14] = 0;
   r[0] = cs.level; r[1] = 0x11111111; r[2] = 0x22222222; r[3] = 0x33333333; r[4] = REC; r[5] = 0x55555555;
   r[6] = 0x66666666; r[7] = 0x77777777; r[8] = SP; r[9] = STUB; r[11] = 0x12345678;
@@ -81,7 +98,7 @@ for (const cs of spec.cases) {
   const mrets = new Map(), got = [], freed = [];
   const prof = process.env.PROFILE ? new Map() : null;
   const max = cs.max || 2e9;
-  const cost = spec.cost ? { picRead: 0, picWrite: 0, heapRead: 0, heapWrite: 0 } : null;
+  const cost = spec.cost ? { picRead: 0, picWrite: 0, heapRead: 0, heapWrite: 0, stack: 0 } : null;
   if (cost) {
     const [lo, hi] = cs.pic ?? [FRAME, FRAME + frame.length];
     const watch = [{ id: 0, lo, hi, kind: 3, stop: false }];
@@ -91,6 +108,7 @@ for (const cs of spec.cases) {
       const read = w.dir === 'r';
       if (w.addr >= lo && w.addr < hi) cost[read ? 'picRead' : 'picWrite'] += w.size;
       else if (w.addr < SP - 0x1000 || w.addr >= SP + 0x100) cost[read ? 'heapRead' : 'heapWrite']++;
+      else cost.stack++;
     } });
   }
   let second = null;
@@ -103,6 +121,10 @@ for (const cs of spec.cases) {
       if (pc === spec.malloc) { const ra = lab.sim.u32(((dd.m.getRegs()[8] >>> 0) + 4) >>> 0) >>> 0; mrets.set(ra, (mrets.get(ra) || 0) + 1); }
       else if (pc === spec.free) freed.push(dd.m.getRegs()[4] >>> 0);
       else if (mrets.has(pc)) { got.push(dd.m.getRegs()[4] >>> 0); const k = mrets.get(pc) - 1; if (k) mrets.set(pc, k); else mrets.delete(pc); }
+    }
+    if (engine && (pc === ENG_CP || pc === ENG_FL)) {
+      engineCall(pc, dd.m.getRegs(), cs.engine === 'works', engine);
+      if (inLock >= 0) engine.locked++;
     }
     if (pc === spec.flush) flushes++;
     else if (pc === spec.lock) { locks++; inLock = n; }
@@ -119,6 +141,7 @@ for (const cs of spec.cases) {
     guard: Buffer.from(rd(FRAME + frame.length, GUARD)).equals(Buffer.from(guard)) };
   fs.writeFileSync(cs.out, rd(FRAME, frame.length));
   if (cost) o.cost = cost;
+  if (engine) o.engine = engine;
   if (cs.second) o.second = second;
   if (prof) o.profile = Object.fromEntries([...prof].map(([k, v]) => [k.toString(16), v]));
   dd.write(FRAME, before);

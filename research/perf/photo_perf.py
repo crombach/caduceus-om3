@@ -5,8 +5,9 @@
 
 BUILD_DIR is a firmware/build.py --out folder. Halation runs at each radius (hl_sel, and Bloom's hl_run, the fallback),
 the Border (bd_run) white and black, the grain tile (tg_fill) at each size. --big adds the camera-sized frames.
-Columns: instructions, bytes read from and written to the picture (or the tile), other uncached accesses, FLUSH and LOCK
-calls, the most instructions under one lock. These are counts, not time: om-emu has no image processor and no cache.
+Columns: instructions, bytes read from and written to the picture (or the tile) by the CPU, bytes written by the image
+processor (its copy and fill, a stand-in here: about 0.6 us a KB and 75 us a call on the camera), other uncached accesses, stack
+accesses (cached on the camera: the capture task's stack is at 0x62ed....), FLUSH and LOCK calls, the most instructions under one lock. These are counts, not time: om-emu has no image processor and no cache.
 om-emu also reaches the picture without the bus window. `flushes` therefore leaves out the FLUSH that the camera does
 after each lock group. `locks` counts those groups.
 """
@@ -22,7 +23,7 @@ TILE_BUS, TILE_VIEW, TILE_BYTES = 0xb0100000, 0x70100000, 1536 * 3072
 MAX_STEPS = 400000000
 RADII = {'tight': 1, 'medium': 2, 'wide': 3}
 SMALL, BIG = ('small5', 'clamp5', 'day5'), ('big5',)
-FIELDS = ('steps', 'picRead', 'picWrite', 'heap', 'flushes', 'locks', 'maxLock')
+FIELDS = ('steps', 'picRead', 'picWrite', 'engine', 'heap', 'stack', 'flushes', 'locks', 'maxLock')
 
 
 def cases(sym, big=False):
@@ -63,6 +64,8 @@ def measure(build, card, out, big=False, only=None, jobs=5):
         base.with_suffix('.in').write_bytes(bytes(buf))
         case = {'name': name, 'in': f'{base}.in', 'out': f'{base}.out', 'W': W, 'H': H, 'pitch': pitch, 'level': level,
                 'pokes': pokes, 'max': MAX_STEPS, 'fn': fn, 'frame': frame}
+        if not name.startswith('halation'):
+            case['engine'] = 'works'
         if not make:
             case['pic'] = [TILE_VIEW, TILE_VIEW + TILE_BYTES]
         return (W * H * 10 if make else 10000000 * level_size(pokes)), case
@@ -92,9 +95,12 @@ def measure(build, card, out, big=False, only=None, jobs=5):
             (out / name.replace('/', '-')).with_suffix(ext).unlink()
         if not (o['done'] and o['regsBack'] and o['guard']):
             raise RuntimeError(f'{name}: did not come back clean: {o}')
-        c = o['cost']
+        c, e = o['cost'], o.get('engine', {'copy': [], 'fill': [], 'locked': 0})
+        if e['locked']:
+            raise RuntimeError(f'{name}: the image processor was called with LOCK held')
         result[name] = {**{k: o[k] for k in ('steps', 'flushes', 'locks', 'maxLock')}, 'picRead': c['picRead'],
-                        'picWrite': c['picWrite'], 'heap': c['heapRead'] + c['heapWrite']}
+                        'picWrite': c['picWrite'], 'engine': sum(e['copy'] + e['fill']), 'heap': c['heapRead'] + c['heapWrite'],
+                        'stack': c['stack']}
     return result
 
 

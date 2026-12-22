@@ -118,9 +118,14 @@ LV_SITE, LV_SKIP, LV_X = 0x6046b8bb, 0x6046b94f, 0x6046b8ee   # hook_lv (a COLOR
 # tg_fill called directly (FLUSH stubbed) must give every byte of research/grain/tile_model.py: g6_tile (band + blocks)
 # when the whole tile is in one 128 MB window segment (Fine, Medium, Coarse), g6_full (all 768 rows the band's way)
 # when it is across an edge.
+# The tile's lower half is the image processor's copy (0x604b0d0b, tg_dup), which om-emu does not have: ENGINE_COPIES does
+# the copy in its place and returns 0, ENGINE_FAILS returns 1 (the CPU must then make the lower half).
+ENGINE_COPY = 0x604b0d0b
+ENGINE_COPIES, ENGINE_FAILS = '5d44f8c4027551645028ffc9fa00dfa040', '8001dfa040'
 GRAINTILE = 'grain-tile-matches-the-model'
-GRAINTILE_CASES = [('fine-fast', 1, 0xb0100000), ('medium-fast', 2, 0xb0100000), ('coarse-fast', 3, 0xb0100000),
-                   ('medium-across-an-edge', 2, 0xaff00000)]
+GRAINTILE_CASES = [('fine-fast', 1, 0xb0100000, ENGINE_COPIES), ('medium-fast', 2, 0xb0100000, ENGINE_COPIES),
+                   ('coarse-fast', 3, 0xb0100000, ENGINE_COPIES), ('fine-no-engine', 1, 0xb0100000, ENGINE_FAILS),
+                   ('medium-across-an-edge', 2, 0xaff00000, ENGINE_COPIES)]
 REAR_DIAL = 0x9032                               # the rear dial's event (cv_ev); a1 its signed clicks
 # (name, a1): first no clicks (the value as it is), then a fast turn of 3, then one past the range.
 DIAL_CASES = [('as-is', 0), ('up-3', -3), ('down-20', 20)]
@@ -4498,14 +4503,14 @@ def run_graintile(emu, build, out, card0):
     spec = [{'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 100000000,
              'mem': [['B', 'dd'], ['B+1', f"={sym['tg_fill']:#x}-B"], ['B+5', 'f028'],    # call tg_fill,[..],40
                      [f"{sym['FLUSH']:#x}", 'dfc010'], [f"{sym['tg_own']:#x}", f'{w:02x}'],
-                     [f"{sym['tg_bad']:#x}", '00']],
+                     [f"{sym['tg_bad']:#x}", '00'], [hex(ENGINE_COPY), engine]],
              'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [tg, 23]]}
-            for name, w, bus in GRAINTILE_CASES]
+            for name, w, bus, engine in GRAINTILE_CASES]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
     if isinstance(res, str):
         return GRAINTILE, [res]
     errors, nf0 = [], 0
-    for (name, w, bus), o in zip(GRAINTILE_CASES, spec):
+    for (name, w, bus, _), o in zip(GRAINTILE_CASES, spec):
         r = res[name]
         if r['steps'] >= o['max']:
             errors.append(f'{name}: tg_fill did not return (out.json)')
@@ -4544,7 +4549,7 @@ def run_grainbw(emu, build, out, card0):
     spec = [{'name': 'medium-bw', 'pc': 'B', 'stop': ['B+7'], 'max': 100000000,
              'mem': [['B', 'dd'], ['B+1', f"={sym['tg_fill']:#x}-B"], ['B+5', 'f028'],    # call tg_fill,[..],40
                      [f"{sym['FLUSH']:#x}", 'dfc010'], [f"{sym['tg_own']:#x}", f'{2 | 8:02x}'],
-                     [f"{sym['tg_bad']:#x}", '00']],
+                     [f"{sym['tg_bad']:#x}", '00'], [hex(ENGINE_COPY), ENGINE_COPIES]],
              'regs': {'d0': hex(bus)}, 'read': [[hex(bus), 1536 * 3072], [f"{sym['tg_sb']:#x}", 23]]}]
     res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec, timeout=GRAINTILE_TIMEOUT_S)
     if isinstance(res, str):
@@ -4804,19 +4809,19 @@ def run_cost(emu, build, out, card0):
 
 
 # research/perf/photo_perf.py's case -> most instructions, bytes read from and written to the picture (or the tile),
-# FLUSH calls, instructions under one lock: about 3 % over the counts of 2026-12-22. A higher cost needs a reason, not
+# stack accesses, FLUSH calls, instructions under one lock: about 3 % over the counts of 2026-12-22. A higher cost needs a reason, not
 # just a new number.
-PHOTOCOST_FIELDS = ('steps', 'picRead', 'picWrite', 'flushes', 'maxLock')
+PHOTOCOST_FIELDS = ('steps', 'picRead', 'picWrite', 'stack', 'flushes', 'maxLock')
 PHOTOCOST_BUDGET = {
-    'halation/small5/bloom': (333400, 34040, 12930, 3, 60200),
-    'halation/small5/tight': (371900, 23450, 12900, 2, 66600),
-    'halation/small5/medium': (606700, 38770, 28220, 2, 66600),
-    'halation/small5/wide': (1233700, 78830, 68280, 2, 100300),
-    'halation/clamp5/medium': (4273800, 273180, 222430, 2, 100700),
-    'halation/day5/medium': (1280300, 173790, 0, 2, 108300),
-    'border/small/+5': (239300, 0, 224890, 0, 100000),
-    'border/small/-5': (239300, 0, 224890, 0, 100000),
-    'grain/fine': (8815000, 2025070, 4860160, 217, 38800),
+    'halation/small5/bloom': (333500, 34040, 12930, 11120, 3, 60200),
+    'halation/small5/tight': (371400, 23450, 12900, 16800, 3, 66600),
+    'halation/small5/medium': (606200, 38770, 28220, 18600, 3, 66600),
+    'halation/small5/wide': (1231800, 78830, 68280, 22770, 3, 100500),
+    'halation/clamp5/medium': (4256300, 273180, 222430, 67730, 3, 100900),
+    'halation/day5/medium': (1262100, 173790, 0, 46510, 3, 106200),
+    'border/small/+5': (101400, 0, 88830, 6240, 0, 100000),
+    'border/small/-5': (101400, 0, 88830, 6240, 0, 100000),
+    'grain/fine': (8029300, 2025070, 2430080, 534020, 217, 30100),
 }
 
 
