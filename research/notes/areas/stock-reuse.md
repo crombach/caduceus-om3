@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-21
+through: 2026-12-22
 ---
 
 # Stock routines and assets we can reuse
@@ -50,6 +50,10 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
 - LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
+- Image processor copy 0x604b0d0b: `call ..,[d2,a2],64`, d0 bytes, a0 / a1 destination bus address (low / high), (4,sp) / (8,sp) source. Returns a u16, 0 = done. Never with LOCK held: it may sleep. Analysis ([photo cost table](../2026-12-22-photo-pass-cost-table.md)).
+- Image processor fill 0x604b0d41: `call ..,[d2,d3,a2,a3],136`, d0 bytes, d1 a 32-bit pattern, a0 / a1 destination. Same return and rule. Analysis (same entry).
+- Their submitter 0x604b5b44: `call ..,[d2,d3,a2],56`, a0 the request, a1 0. It waits in 0x604b5937, and its slot allocator 0x604b0005 sleeps through 0x60031581. We do not call these. Analysis (same entry).
+- CPU address to bus address 0x60070fd4: `call ..,[d2],4`, d0 in and out, uses d1. Analysis (same entry).
 
 ## Patch sites
 

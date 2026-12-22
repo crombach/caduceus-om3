@@ -9,6 +9,8 @@
 // register forever in om-emu, so it is replaced by `ret [d2,d3],16` (it is camera-proven through xb_grain); FLUSH calls,
 // LOCK calls and the most instructions run between a LOCK and its UNLOCK are counted. OUT: per case the steps,
 // whether the callee-saved registers and sp came back, the guard, the counts, and (PROFILE=1) steps per pc.
+// spec.cost (research/perf/photo_perf.py): each case's result also has cost {picRead, picWrite: bytes of the picture (the
+// frame, or the case's pic [lo, hi)), heapRead, heapWrite: other uncached accesses, the call's own stack left out}.
 const [EMU, IMAGE, CARD, SPEC, OUT] = process.argv.slice(2);
 const fs = await import('node:fs');
 const { createHash } = await import('node:crypto');
@@ -39,9 +41,7 @@ const SP = ((saved[8] - 0x800) & ~3) >>> 0;
 const STUB = 0xa7f00000, REC = STUB + 0x100, FRAME = 0xa8000000, GUARD = 0x1000;   // uncached DRAM, unused in om-emu
 // (checked: every byte there reads 0 before a case; 0xb2000000 and up are not DRAM in om-emu's E147)
 dd.write(spec.flush, Uint8Array.from([0xdf, 0xc0, 0x10]));                       // ret [d2,d3],16
-const FN = spec.fn ?? spec.hl_run, FRM = spec.frame ?? 124;
-const rel = (FN - STUB) | 0;
-dd.write(STUB, Uint8Array.from([0xdd, ...u32b(rel), 0xf0, FRM, 0xcb, 0xcb]));   // call hl_run,[d2,d3,a2,a3],124 (or fn, frame)
+const stub = (fn, frm) => dd.write(STUB, Uint8Array.from([0xdd, ...u32b((fn - STUB) | 0), 0xf0, frm, 0xcb, 0xcb]));   // call hl_run,[d2,d3,a2,a3],124 (or fn, frame)
 const RET = STUB + 7;
 // speed-1 (2026-11-19): with spec.malloc / spec.free, every block malloc hands out during the case (its a0 at the
 // return) must be given back to free exactly once (hl_run's grids come from hl_ga / hl_gf: aligned, through the cached
@@ -49,6 +49,7 @@ const RET = STUB + 7;
 const limit0 = CPU.limit; CPU.limit = 0;   // no insn limit while the cases run (restored after)
 const out = [];
 for (const cs of spec.cases) {
+  stub(cs.fn ?? spec.fn ?? spec.hl_run, cs.frame ?? spec.frame ?? 124);
   const frame = new Uint8Array(fs.readFileSync(cs.in));
   if (frame.length !== cs.H * cs.pitch) throw new Error(`${cs.name}: frame is ${frame.length} bytes, not H x pitch`);
   const guard = new Uint8Array(GUARD).map((_, i) => (i * 37 + 11) & 255);
@@ -67,6 +68,18 @@ for (const cs of spec.cases) {
   const mrets = new Map(), got = [], freed = [];
   const prof = process.env.PROFILE ? new Map() : null;
   const max = cs.max || 2e9;
+  const cost = spec.cost ? { picRead: 0, picWrite: 0, heapRead: 0, heapWrite: 0 } : null;
+  if (cost) {
+    const [lo, hi] = cs.pic ?? [FRAME, FRAME + frame.length];
+    const watch = [{ id: 0, lo, hi, kind: 3, stop: false }];
+    if (lo < 0xa0000000 || lo >= 0xc0000000) watch.push({ id: 1, lo: 0xa0000000, hi: 0xc0000000, kind: 3, stop: false });
+    else watch.push({ id: 1, lo: 0xa0000000, hi: lo, kind: 3, stop: false }, { id: 2, lo: hi, hi: 0xc0000000, kind: 3, stop: false });
+    dd.m.setWatchpoints(watch, { onLog: (w) => {
+      const read = w.dir === 'r';
+      if (w.addr >= lo && w.addr < hi) cost[read ? 'picRead' : 'picWrite'] += w.size;
+      else if (w.addr < SP - 0x1000 || w.addr >= SP + 0x100) cost[read ? 'heapRead' : 'heapWrite']++;
+    } });
+  }
   let n = 0, flushes = 0, locks = 0, inLock = -1, maxLock = 0, lockSum = 0, lockAt = 0;
   for (;;) {
     const pc = dd.m.getRegs()[9] >>> 0;
@@ -83,12 +96,14 @@ for (const cs of spec.cases) {
     dd.m.step(); n++;
     if ((n & 0xfffff) === 0 && (dd.m.lastStop()?.kind ?? 'break') !== 'break') break;   // a fault: reported as not done
   }
+  if (cost) dd.m.setWatchpoints([]);
   const g = dd.m.getRegs();
   const o = { name: cs.name, steps: n, done: (g[9] >>> 0) === RET, flushes, locks, maxLock, maxLockAt: lockAt, lockSum,
     heap: spec.malloc ? { got, freed, same: got.length === freed.length && [...got].sort().join() === [...freed].sort().join() } : null,
     regsBack: g[2] === 0x22222222 && g[3] === 0x33333333 && g[6] === 0x66666666 && g[7] === 0x77777777 && (g[8] >>> 0) === SP,
     guard: Buffer.from(rd(FRAME + frame.length, GUARD)).equals(Buffer.from(guard)) };
   fs.writeFileSync(cs.out, rd(FRAME, frame.length));
+  if (cost) o.cost = cost;
   if (prof) o.profile = Object.fromEntries([...prof].map(([k, v]) => [k.toString(16), v]));
   dd.write(FRAME, before);
   for (const [a, old] of pokes) dd.write(a, old);

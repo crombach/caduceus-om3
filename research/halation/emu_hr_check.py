@@ -46,7 +46,7 @@ def main():
         (out / f'{n}.in').write_bytes(buf.tobytes())
         for r in a.radii:
             e = buf.copy()
-            st = model.halate(e, W, H, pitch, level) if r == 0 or a.busy else hr_model.halate(e, W, H, pitch, level, r)
+            st = model.halate(e, W, H, pitch, level) if a.busy else hr_model.halate(e, W, H, pitch, level, r or 2)   # hl_sel: 0 = Medium
             k = f'{n}.r{r}'
             expect[k] = (e.tobytes(), st)
             cases.append({'name': k, 'in': str(out / f'{n}.in'), 'out': str(out / f'{k}.out'), 'W': W, 'H': H,

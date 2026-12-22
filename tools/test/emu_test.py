@@ -105,6 +105,7 @@ GRAIN_GAINS = {1: (400, 175), 3: (1024, 448), 5: (1536, 672)}   # strength -> te
 GATES = 'live-view-gates-wait-for-section-6'
 CLARITY = 'clarity-and-glow-show-in-live-view'
 COST = 'live-view-cost-within-budget'
+PHOTOCOST = 'photo-cost-within-budget'
 SEC_READY = 0xa32de58c
 SEC_NOT6, SEC_WITH6, SEC_OMEMU = 0x1f, 0x3f, 0x7f     # SEC_OMEMU: the word as om-emu leaves it (S-BOOTSTAGE)
 MX_SITE, MX_ROW = 0x6051485a, 0x605144ef               # hook_mx; the camera's row scaling it calls
@@ -4787,6 +4788,37 @@ def run_cost(emu, build, out, card0):
     return COST, errors
 
 
+# research/perf/photo_perf.py's case -> most instructions, bytes read from and written to the picture (or the tile),
+# FLUSH calls, instructions under one lock: about 3 % over the counts of 2026-12-22. A higher cost needs a reason, not
+# just a new number.
+PHOTOCOST_FIELDS = ('steps', 'picRead', 'picWrite', 'flushes', 'maxLock')
+PHOTOCOST_BUDGET = {
+    'halation/small5/bloom': (333400, 34040, 12930, 3, 60200),
+    'halation/small5/tight': (371900, 23450, 12900, 2, 66600),
+    'halation/small5/medium': (606700, 38770, 28220, 2, 66600),
+    'halation/small5/wide': (1233700, 78830, 68280, 2, 100300),
+    'halation/clamp5/medium': (4273800, 273180, 222430, 2, 100700),
+    'halation/day5/medium': (1280300, 173790, 0, 2, 108300),
+    'border/small/+5': (239300, 0, 224890, 0, 100000),
+    'border/small/-5': (239300, 0, 224890, 0, 100000),
+    'grain/fine': (8815000, 2025070, 4860160, 217, 38800),
+}
+
+
+def run_photocost(emu, build, out, card):
+    """Halation, the Border and the grain tile called directly on small frames (research/perf/photo_perf.py): the counts
+    within PHOTOCOST_BUDGET. Counts, not time."""
+    sys.path.insert(0, str(REPO / 'research/perf'))
+    os.environ['OM3_EMU'] = str(emu)
+    import photo_perf
+    try:
+        res = photo_perf.measure(build, card, out / PHOTOCOST, only=PHOTOCOST_BUDGET, jobs=2)
+    except RuntimeError as e:
+        return PHOTOCOST, [str(e)]
+    return PHOTOCOST, [f'{name}: {res[name][f]} {f}, the budget is {most}' for name, budget in PHOTOCOST_BUDGET.items()
+                       for f, most in zip(PHOTOCOST_FIELDS, budget) if res[name][f] > most]
+
+
 WB_KEYS = {'A-B': 34041, 'G-M': 38521}           # the capture's WB fine-tune reads (wb_get)
 CALL_REGS_D2_D3 = 0xc0                           # a call's register list [d2,d3]
 
@@ -6098,7 +6130,7 @@ DIRECT = {MIXHALF: run_mixhalf, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROP
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', type=pathlib.Path)
-    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
+    ap.add_argument('--only', nargs='+', choices=sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC]))
     ap.add_argument('--jobs', type=lambda v: max(1, int(v)), default=DEFAULT_JOBS)
     ap.add_argument('--out', type=pathlib.Path)
     ap.add_argument('--looks', type=pathlib.Path)
@@ -6139,7 +6171,7 @@ def main():
         fixtures['FILMISO_OUT'].write_bytes(bytes(b))
         fixtures['FILMS_ISO_A'] = d / 'FILMS_ISO_A.BIN'               # FILMISO_A inside FILMS.BIN
         fixtures['FILMS_ISO_A'].write_bytes(mkfilms.build({'LOOKS.BIN': lk, 'FILMISO.BIN': fixtures['FILMISO_A'].read_bytes()}))
-    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
+    names = a.only or sorted([*TESTS, AUDIT, STACKING, HALATION, BORDER, SHADING, SHTAKE, ENGINE, DIAL, VIDEO, GRAINMIX, PHOTOCODE, PHOTOSWAP, CROPHIST, CROPPL, CROPQ, GATES, CLARITY, COST, PHOTOCOST, GRAINTILE, SETTLE, *DIRECT, *STATIC])
     stock = static_check.find_stock(a.stock) if any(n in STATIC for n in names) else None
     runs = [(n, k) for n in names for k in range(1, a.repeat + 1)]
     print(f'{len(names)} tests{f" x {a.repeat}" if a.repeat > 1 else ""} on {build}, results in {out}')
@@ -6194,6 +6226,8 @@ def main():
                 return run_clarity(emu, build, d, card0)
             if n == COST:
                 return run_cost(emu, build, d, card0)
+            if n == PHOTOCOST:
+                return run_photocost(emu, build, d, card0)
             if n == GRAINTILE:
                 return run_graintile(emu, build, d, card0)
             if n == SETTLE:
