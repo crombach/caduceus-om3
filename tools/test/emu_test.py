@@ -1609,7 +1609,7 @@ def log_written_off_the_shutter_task(hits):
 # background write is timed in the writer's task.
 SHOT_TIMING_LINE = (r'^Shot timing \(ms\): our code at shutter events last \d+, longest \d+ \(event \d+\); '
                     r'log file writes last \d+, longest \d+; photos with our passes \(Halation, Border, CPU grain\) '
-                    r'0, last 0, longest 0; Halation\'s last photo: pass A 0, map 0, pass C 0, pauses for the camera 0 '
+                    r'0, last 0, longest 0 \(photo 0\), CPU grain on 0; Halation\'s last photo: pass A 0, map 0, pass C 0, pauses for the camera 0 '
                     r'\(0 ms\); stacks at Halation [0-9A-Fa-f]{8}, grain tile [0-9A-Fa-f]{8}; Halation\'s longest photo 0 '
                     r'\(pass A 0, map 0, pass C 0, pauses for the camera 0 \(0 ms\)\); longest single pause 0 ms$')
 SHOT_TIMING = ('lg_write', 'lg_ptm', 'lg_wkw', 'lg_ums')
@@ -5681,6 +5681,37 @@ def run_artbkt(emu, build, out, card0):
     return ARTBKT, errors
 
 
+# #217 (camera, 2026-12-22): the first photo of a burst got the CPU grain on top of its grain texture and took 4165 ms.
+# xb_gs asked xb_tx, which the next photo's set-up (xb_su) clears. It now asks the photo's own job (job+8324, its texture
+# object). Called as in ARTBKT, COLOR 1 with Grain only: the stock setup alone, or our passes (the CPU grain).
+GRAINJOB = 'grain-stays-with-its-photo-in-a-burst'
+GRAINJOB_CASES = [   # name, the job's texture object, xb_tx as another photo left it, CPU grain wanted
+    ('texture-and-the-next-photo-set-up', 0x60000000, 0, False), ('texture', 0x60000000, 2, False),
+    ('no-texture-and-another-photo-has-one', 0, 2, True), ('no-texture', 0, 0, True)]
+
+
+def run_grainjob(emu, build, out, card0):
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    at = lambda name: f"W(P+{sym['XPTR']})+{xb[name] - 0x10000000:#x}"
+    grain = 'P+32+53'                                        # COLOR 1's Film Grain level
+    spec = [{'name': name, 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+             'mem': [['B', 'fcff'], ['B+2', f"=({at('xb_gs')})-B"], ['B+0x3000+5352', '=11'], ['B+0x3000+8324', f'={texture}'],
+                     ['B+0x100+10276', '=B+0x3000'], [at('xb_tx'), f'{tx:02x}'], [grain, '05']],
+             'restore': [[grain, '00'], [at('xb_tx'), '00']]} for name, texture, tx, _ in GRAINJOB_CASES]
+    d = out / GRAINJOB
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return GRAINJOB, [res]
+    sp = int(json.loads((d / 'out.json').read_text())['SP'], 16)
+    errors = []
+    for name, _, _, cpu_grain in GRAINJOB_CASES:
+        got = int(res[name]['regs']['sp'], 16)
+        if res[name]['steps'] >= 20000 or got != (sp - 44 if cpu_grain else sp):
+            errors.append(f"{name}: want {'the CPU grain' if cpu_grain else 'no CPU grain'} (sp {got:x}, at the call {sp:x})")
+    return GRAINJOB, errors
+
+
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
 # gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
 # crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
@@ -6132,7 +6163,7 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, CROPEL: run_cropel, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, CROPEARLY: run_cropearly, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook}
 
 

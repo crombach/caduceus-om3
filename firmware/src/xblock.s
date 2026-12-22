@@ -682,7 +682,9 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  movbu (53,a1),d0                 /* Grain 1..3 (older 4, 5 -> 3) */
  cmp 0,d0
  beq 91f
- movbu (xb_tx),d1                 /* ft7: this still has a texture (development or conversion pass): no CPU grain */
+ mov (4,sp),a0                    /* this photo's own texture (its job + 8324): no CPU grain. Not xb_tx: the next */
+ mov (10276,a0),a0                /* photo's set-up clears it while this one is still being made (#217) */
+ mov (8324,a0),d1
  cmp 0,d1
  bne 91f
  cmp 3,d0
@@ -749,6 +751,9 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp 0,d0
  beq 15f
  mov a1,a0
+ mov (PT_GN),d1                   /* CPU grain runs, for the debug log */
+ inc d1
+ mov d1,(PT_GN)
  call xb_grain,[d2,d3,a2,a3],128
 15:
  .if XB_H0
@@ -798,6 +803,8 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  cmp d1,d2
  bls 21f
  mov d2,(PT_MX)
+ mov (PT_N),d1
+ mov d1,(PT_MN)                   /* which photo that was */
 21:
  mov (12,sp),d0
  ret [d2,d3,a2,a3],44

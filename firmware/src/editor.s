@@ -12566,6 +12566,10 @@ pt_us:                            /* the last one's passes (us) */
  .long 0
 pt_mx:                            /* the longest (us) */
  .long 0
+pt_mn:                            /* its number, counted as pt_n */
+ .long 0
+pt_gn:                            /* photos with the CPU grain (no texture) */
+ .long 0
 
 /* ---- glow-shots-2 (2026-11-19; cad: "glow is faster, but halation still seems very slow"). glow-shots-1 on the camera:
  * our passes 1361 / 1742 ms a photo (Halation alone, indoors), and in Single the presses during them took no shot,
@@ -13772,6 +13776,12 @@ lg_sum:
  LGS gs1_t2
  mov (pt_mx),d0
  call lg_ums,[],0
+ LGD
+ LGS gs1_t7
+ mov (pt_mn),d0
+ LGD
+ LGS gs1_t8
+ mov (pt_gn),d0
  LGD
  LGS gs2_t1                       /* glow-shots-2: Halation's last photo, per pass */
  mov (hl_ma),d0
@@ -15750,6 +15760,10 @@ gs1_t5:
  .asciz "; photos with our passes (Halation, Border, CPU grain) "
 gs1_t6:
  .asciz ", last "
+gs1_t7:
+ .asciz " (photo "
+gs1_t8:
+ .asciz "), CPU grain on "
 gs2_t1:                           /* glow-shots-2 */
  .asciz "; Halation's last photo: pass A "
 gs2_t2:
