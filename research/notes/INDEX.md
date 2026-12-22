@@ -7,9 +7,10 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (79), buttons-dials (28), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (34), halation (21), looklab (31), menus (71), misc (2), performance (14), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), stock-reuse (2), tone-colour (93), tooling (14), video (3)
+Areas: borders (21), bugs (79), buttons-dials (28), code-space (22), crop (29), custom-modes (15), debug-log (7), film-rolls (24), films (62), grain (35), halation (22), looklab (31), menus (71), misc (2), performance (15), releases (82), screen-info (13), shading (6), split-tone (23), start-up (16), stock-reuse (2), tone-colour (93), tooling (14), video (3)
 
 - 2026-12-22 emulator performance,halation,grain,stock-reuse [A cost table for the passes on a photo, and the camera's copy engine as a plain call (emulator and analysis only)](2026-12-22-photo-pass-cost-table.md)
+- 2026-12-22 emulator performance,grain,halation [A probe build that times the camera's copy engine against the CPU (camera test pending)](2026-12-22-copy-engine-probe-build.md)
 - 2026-12-21 emulator film-rolls,stock-reuse [Film Rolls taken out of main: the firmware, its card file, its tests and LookLab's part (emulator only, camera test pending)](2026-12-21-film-rolls-taken-out-of-main.md)
 - 2026-12-19 camera-tested tone-colour,video,performance [Live view keeps its finished tone tables, and shows Clarity (camera-tested, SD card build)](2026-12-19-live-view-keeps-its-tone-tables.md)
 - 2026-12-19 emulator bugs,tone-colour,menus,tooling [A restart at a half-press from the Color Mix page (open), and the camera's curve page flashing there (fixed, emulator only)](2026-12-19-half-press-restart-from-the-color-mix-page.md)

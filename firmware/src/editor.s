@@ -9140,6 +9140,11 @@ tr_ld2:                           /* 0x604ce6c9's frame: the builder's (4,sp) / 
  cmp 0,d1
  bne 2f
  call tg_fill,[d2,d3,a2,a3],40
+ movbu (tg_bad),d0                /* engprobe */
+ cmp 0,d0
+ bne 3f
+ mov (28,sp),d0
+ call pb_tile,[d2,d3,a2,a3],24
  bra 3f
 2:
  mov 1,d0
@@ -13796,6 +13801,7 @@ lg_sum:
  mov (tg_spv),d0
  call lg_h,[],0
  call lg_hlx,[d2,d3,a2,a3],20     /* r4: Halation's longest photo and longest single pause */
+ call pb_log,[d2,d3,a2,a3],20     /* engprobe */
  LGS lg_y0                        /* now: mode, exposure, WB, picture, screen */
  call lg_new,[],0
  movbu (14,a3),d0
@@ -25389,6 +25395,7 @@ bb_l:
  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
  .include "stwheel.s"             /* split-tone strip w1: two small wheels and Balance on the Split toning row (ext11) */
+ .include "engprobe.s"            /* #217: the copy engine probe, never for a release (ext15) */
  .include "splitrow.s"            /* the Split toning row: the Shadows / Highlights wheels on their own row (ext15) */
  .include "rowpages.s"            /* menu-order: the row pages (Halation, Film Grain, Corrections, Glow / Clarity), all values at once (ext11) */
  .include "hvbars.s"              /* hsl-swatches: the two bars' colours painted on Picture Mode's view (ext15, hook at 0x61050bbb) */

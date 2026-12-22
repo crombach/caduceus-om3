@@ -9,6 +9,7 @@
 // register forever in om-emu, so it is replaced by `ret [d2,d3],16` (it is camera-proven through xb_grain); FLUSH calls,
 // LOCK calls and the most instructions run between a LOCK and its UNLOCK are counted. OUT: per case the steps,
 // whether the callee-saved registers and sp came back, the guard, the counts, and (PROFILE=1) steps per pc.
+// A case's peek [[address, bytes], ...]: that memory after the call, as hex, in its result's peek.
 // spec.cost (research/perf/photo_perf.py): each case's result also has cost {picRead, picWrite: bytes of the picture (the
 // frame, or the case's pic [lo, hi)), heapRead, heapWrite: other uncached accesses, the call's own stack left out}.
 const [EMU, IMAGE, CARD, SPEC, OUT] = process.argv.slice(2);
@@ -104,6 +105,7 @@ for (const cs of spec.cases) {
     guard: Buffer.from(rd(FRAME + frame.length, GUARD)).equals(Buffer.from(guard)) };
   fs.writeFileSync(cs.out, rd(FRAME, frame.length));
   if (cost) o.cost = cost;
+  if (cs.peek) o.peek = cs.peek.map(([a, n]) => Buffer.from(rd(a, n)).toString('hex'));
   if (prof) o.profile = Object.fromEntries([...prof].map(([k, v]) => [k.toString(16), v]));
   dd.write(FRAME, before);
   for (const [a, old] of pokes) dd.write(a, old);
