@@ -7,8 +7,9 @@ Made by `python3 research/tools/notes.py index`: do not edit. One line per entry
 
 Read an area's summary first: [`areas/AREA.md`](areas/), what is true now, linked to the entries.
 
-Areas: borders (21), bugs (81), buttons-dials (28), code-space (23), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (63), grain (33), halation (20), looklab (32), menus (71), misc (2), performance (14), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (94), tooling (14), video (4)
+Areas: borders (21), bugs (81), buttons-dials (28), code-space (24), crop (46), custom-modes (15), debug-log (8), film-rolls (24), films (64), grain (33), halation (20), looklab (32), menus (72), misc (2), performance (14), releases (82), screen-info (14), shading (6), split-tone (23), start-up (23), stock-reuse (1), tone-colour (94), tooling (14), video (4)
 
+- 2026-12-23 emulator films,menus,code-space [Single film files: the camera's own file list, menu list and confirmation page work for us (emulator only)](2026-12-23-single-film-files-stock-files-and-pages.md)
 - 2026-12-23 analysis films,tone-colour,looklab [Pro 400H and NPS 160 regraded with the measured color model (camera model, not camera-tested)](2026-12-23-pro-400h-and-nps-160-regraded.md)
 - 2026-12-23 camera-tested crop [The stock reads of Image Aspect that were wrong at 5:4, XPan and 21:9, fixed (#220)](2026-12-23-image-aspect-reads-fixed-at-the-crops.md)
 - 2026-12-23 emulator crop [Every place in the stock firmware that reads Image Aspect, checked for 5:4, XPan and 21:9 (#220)](2026-12-23-every-place-that-reads-image-aspect.md)

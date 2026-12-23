@@ -24,12 +24,17 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 ## Menus and row pages
 - Wheel screen constructor 0x61176e92, vtable 0x61452398, pointer list 0x60377954 + 4k (12 slots, none free). Analysis ([row page titles](../2026-12-13-row-page-titles-in-camera-font.md)).
 - Label widget 0x6128b0fd (record type 4 uses the string getter). Analysis.
-- GUI variable setter 0x610cd5c4. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
+- GUI variable setter 0x610cd5c4: `call ..,[d2,a2],16`, d0 the variable, d1 its bytes, a0 the data, a1 0 for a new page or 1 to update the page on the screen. Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
 - WB menu, WB row on the left 0x611d1efd: 12 stock bytes hooked to `fw_ttl` (the '*' follows our film shift). Camera-tested ([WB '*'](../2026-12-18-wb-star-on-a-film-means-changed.md)).
+- Show a panel 0x61296e8e: `call ..,[d2,d3,a2,a3],80`, d0 the panel, d1 1. From Picture Mode's event handler, panel 387 is the camera's confirmation page (variables 200 and 206), 330 its seven-row menu list (200, 190, 187, 283), and 500 Picture Mode again. Emulator ([single film files](../2026-12-23-single-film-files-stock-files-and-pages.md)).
+- Confirmation page class 0x611eeb32 and its table of 67 screens 0x61562fa0. Analysis (same entry).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
 
 ## Files and card
 - fopen 0x608d4d22, fclose 0x608d4d2b, fseek 0x608d4fb1 (2 SET, 0 CUR, 1 END), ftell 0x608d4f47, fread 0x608d4eb7, fwrite 0x608d4da9. Camera-tested ([proven on the camera](../2026-11-04-proven-on-the-camera.md)). The camera's fopen "w" does not truncate ([curves build](../2026-11-15-per-film-r-g-b-tone-curves-build.md)).
+- Find first 0x608d6284: `call ..,[d2,a2,a3],32`, a0 the path with a pattern, a1 a 280-byte record (+0 attributes, +16 size, +24 the long name), returns d0 a handle or -1. Find next 0x608d6323: `[d2,a2,a3],16`, d0 the handle, a0 the record, returns 0 or -1 at the end. Find close 0x608d6389: `[d2,a2],12`, d0 the handle. Emulator ([single film files](../2026-12-23-single-film-files-stock-files-and-pages.md)).
+- Make a folder 0x608d518a: `call ..,[d2,a2,a3],28`, a0 the path, d0 0, returns 0 when done. Delete a file 0x608d50ef: `[d2,a2,a3],24`, a0 the path, returns 0 when done. Emulator (same entry).
+- fopen takes 8.3 names only: a long name fails to open or create. Emulator (same entry).
 - malloc 0x60024068 (pools up to 192 / 2112 / 16448 B, larger returns 0), free 0x6002409a. Camera-tested (same entry).
 - Card gate: media word 0x603692f8 == 0xF000, get_tid 0x6003193e. Camera-tested (same entry).
 
@@ -48,7 +53,7 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - GPISetPalette 0x610f717b: d0 the first entry, d1 how many, a0 a layer object ((72) gives the layer number), a1 the ARGB words, `calls`. The curve pages' 256 entries are at 0x614a5fe0, their record at 0x614a63e0. Emulator ([menu before the hooks](../2026-12-19-half-press-restart-from-the-color-mix-page.md)).
 - GUI message builder 0x610f48c3: `call ..,[d2,d3,a2,a3],44`, d0 the event, d1 its parameter, a0 = a1 = 0, (4,sp) where the 7 words go. Sender 0x610f48ef: `call ..,[d2,d3,a2,a3],24`, d0 0, the 7 words at (4,sp). Emulator (same entry).
 - GUI state dispatcher 0x610f5f88: the next state in d0 at 0x610f6016 (0x0403 the control panel, 0x0418 Picture Mode). It frees and makes the screens. Emulator (same entry).
-- Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1; we do not call it). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
+- Panel asked for last, u16 0x6037a360: cleared at 0x611d04ec, Picture Mode's update shows its panel (500) anew through ShowPanelEx 0x61296e8e (d0 the panel, d1 1). The screen's constructor 0x611c76db sets the number to the panel on the screen. Emulator (same entry).
 - Data cache write back and empty 0x60070e69: `call ..,[d2,d3],16`, no arguments, this CPU only. It leaves the instruction cache alone, and no stock routine empties that after start-up. Emulator (same entry).
 - LOCK 0x60075f73 / UNLOCK 0x60075fbc: `call ..,[d2],8`. Emulator (same entry).
 

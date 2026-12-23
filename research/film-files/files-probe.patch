@@ -1,0 +1,150 @@
+diff --git a/firmware/src/curvesfile.inc b/firmware/src/curvesfile.inc
+index cf96255b..516407a3 100644
+--- a/firmware/src/curvesfile.inc
++++ b/firmware/src/curvesfile.inc
+@@ -714,6 +714,7 @@ ck_card:
+  bne 9f                           /* no card yet: the next shutter event tries again */
+  clr d0
+  movbu d0,(ck_cd)
++ call ffp,[d2,d3,a2,a3],24        /* #232 probe */
+  mov ck_path,a0
+  mov gd_mode,a1
+  call fopen,[],4
+diff --git a/firmware/src/editor.ld b/firmware/src/editor.ld
+index 10c1f183..8e57ddf9 100644
+--- a/firmware/src/editor.ld
++++ b/firmware/src/editor.ld
+@@ -256,6 +256,12 @@ LS_RGB        = 0x6128f685;   /* ... the Dial Function screen's ring set-up, aft
+ DS_OBJ        = 0x610c86ae;   /* an object's instance (a0 its descriptor), as the lever handler uses it */
+ FD2_BACK      = 0x60558046;   /* #91: after its call at 0x60558041 */
+ OS_FOPEN      = 0x608d4d22;
++UNLK          = 0x608d50ef;
++FFIRST        = 0x608d6284;
++FNEXT         = 0x608d6323;
++FCLOSEF       = 0x608d6389;
++MKDIR         = 0x608d518a;
++FFCLK         = 0x60023c05;
+ OS_FCLOSE     = 0x608d4d2b;
+ OS_FSEEK      = 0x608d4fb1;
+ OS_FTELL      = 0x608d4f47;
+diff --git a/firmware/src/editor.s b/firmware/src/editor.s
+index 0cfd5230..033800e2 100644
+--- a/firmware/src/editor.s
++++ b/firmware/src/editor.s
+@@ -25385,6 +25385,7 @@ bb_l:
+  .include "hrrow.s"               /* Halation Radius: its row on COLOR 1-4 (ext14) */
+  .include "isocard.s"             /* Film ISO: CODE.BIN's loader and stubs, the no-card-file fallback (ext11, ext12) */
+  .include "filmsfile.s"           /* FILMS.BIN, the films' card files in one (ext12) */
++ .include "ffprobe.s"             /* #232 probe (ext15) */
+  .include "peakhp.s"              /* peaking from the menu: the routines in the shooting sequence (ext16) */
+  .include "peakmenu.s"            /* peaking from the menu: the MF Assist rows, the hooks, PEAK, stays on (ext16) */
+  .include "hbar.s"                /* wheel-hsl-view: the H / S / L bar under the colour wheel (ext15) */
+diff --git a/firmware/src/ffprobe.s b/firmware/src/ffprobe.s
+new file mode 100644
+index 00000000..07d9a00a
+--- /dev/null
++++ b/firmware/src/ffprobe.s
+@@ -0,0 +1,103 @@
++/* #232 probe: list C:\OM3MOD\FILMS with the stock find routines, once, at the first half-press with a card. Not for release. */
++ .set FF_N, 24
++.section .ext15,"ax"
++ .balign 4
++ff_pat: .asciz "C:\\OM3MOD\\FILMS\\*.FLM"
++ff_t1: .asciz "C:\\OM3MOD\\FILMS\\velvia.flm"
++ff_t2: .asciz "C:\\OM3MOD\\FILMS\\KODAKP~1.FLM"
++ff_t3: .asciz "C:\\OM3MOD\\FILMS\\NoSpaceLong.FLM"
++ff_t4: .asciz "C:\\OM3MOD\\FILMS\\MYFILM.FLM"
++ff_t5: .asciz "C:\\OM3MOD\\FILMS\\GOLD200.FLM"
++ff_long: .asciz "C:\\OM3MOD\\FILMS\\Kodak Portra 400 Custom.FLM"
++ff_new: .asciz "C:\\OM3MOD\\FILMS\\My Saved Film Name.FLM"
++ff_dir: .asciz "C:\\OM3MOD\\NEWDIR"
++ff_out: .asciz "C:\\OM3MOD\\FFPROBE.BIN"
++ff_r: .asciz "r"
++ff_w: .asciz "w"
++ .balign 4
++ff_tab:
++ .long ff_t1, ff_r, ff_t2, ff_r, ff_long, ff_r, ff_t3, ff_r, ff_t3, ff_w, ff_t4, ff_w, ff_t4, ff_r, 0
++ff_buf:                           /* +0 'FFPB', +4 handle, +8 count, +12 last next result, +16 close result, +20 / +24 clock
++                                   * before / after, +28 long-name open, +32 long-name create, +36 mkdir, +40.. text read; +64 records of 280 B */
++ .ascii "FFPB"
++ .space 60 + 280 * FF_N
++ff_bend:
++ .balign 4
++.globl ffp
++ffp:                              /* `call ffp,[d2,d3,a2,a3],24` */
++ call FFCLK,[],4
++ mov d0,(ff_buf + 20)
++ mov ff_pat,a0
++ mov ff_buf + 64,a1
++ call FFIRST,[d2,a2,a3],32
++ mov d0,(ff_buf + 4)
++ mov d0,d2
++ cmp -1,d0
++ beq 3f
++ clr d3
++ mov ff_buf + 64,a3
++1:
++ inc d3
++ mov d3,(ff_buf + 8)
++ cmp FF_N,d3
++ beq 2f
++ add 280,a3
++ mov d2,d0
++ mov a3,a0
++ call FNEXT,[d2,a2,a3],16
++ mov d0,(ff_buf + 12)
++ cmp 0,d0
++ beq 1b
++2:
++ mov d2,d0
++ call FCLOSEF,[d2,a2],12
++ mov d0,(ff_buf + 16)
++3:
++ call FFCLK,[],4
++ mov d0,(ff_buf + 24)
++ mov ff_tab,a3
++ mov ff_buf + 28,d3
++1:
++ mov (a3),a0
++ cmp 0,a0
++ beq 5f
++ mov (4,a3),a1
++ call OS_FOPEN,[],4
++ mov d3,a1
++ mov a0,(a1)
++ add 4,d3
++ add 8,a3
++ cmp 0,a0
++ beq 1b
++ mov a0,a2
++ mov (-4,a3),d0
++ cmp ff_w,d0
++ bne 4f
++ mov ff_pat,a0
++ mov 1,d0
++ mov 20,d1
++ mov a2,a1
++ call fwrite,[d2,d3,a2,a3],24
++4:
++ mov a2,a0
++ call OS_FCLOSE,[d2,a2,a3],16
++ bra 1b
++5:
++ mov ff_t5,a0
++ call UNLK,[d2,a2,a3],24
++ mov d0,(ff_buf + 60)
++ mov ff_out,a0
++ mov ff_w,a1
++ call OS_FOPEN,[],4
++ cmp 0,a0
++ beq 6f
++ mov a0,a2
++ mov ff_buf,a0
++ mov 1,d0
++ mov ff_bend - ff_buf,d1
++ mov a2,a1
++ call fwrite,[d2,d3,a2,a3],24
++ mov a2,a0
++ call OS_FCLOSE,[d2,a2,a3],16
++6:
++ ret [d2,d3,a2,a3],24

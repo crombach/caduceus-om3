@@ -131,6 +131,7 @@ or change the paths to yours.
 | `halation/` | live | `model.py`, the exact model of `hl_run`; `hr_model.py`, Halation Radius; `emu_check.py` + `emu_hl.mjs` and `emu_hr_check.py` run the pass in om-emu and check every byte against the models (`--profile`: instruction counts per function). |
 | `shading/` | live | `emu_check.py`: the gentler Shading vignette (`vg_run`) against `firmware/shading.py`, in om-emu. |
 | `splittone/` | live | `curves.py` (the camera's RGB gamma curves and their grey tints), `model.py` (our split-tone curves and preview), `probe_test.py`, `mk_ncall_sel.py`, `copier_test.py`, `stage_test.py` (emulator runs of the stock selector, copier and stage via `ncall`). |
+| `film-files/` | live | Probes for single film files on the SD card (#232): the camera's own file list, menu list and confirmation page. See its README. |
 | `film-grading/` | live | Film looks graded on the camera (2026-11-11): the measured slider response, the camera model and the solver behind `webapp/scripts/films.py` `GRADED`. See its README. |
 | [`sl-steps/`](sl-steps/README.md) | live | The camera's 12 colours and Lightroom's sliders, measured: the model behind LookLab's Lightroom profiles, presets and imports, and the tools to check them again. |
 | `showcase/` | live | Makes the tour's pictures (`make.sh`). See its README. |
