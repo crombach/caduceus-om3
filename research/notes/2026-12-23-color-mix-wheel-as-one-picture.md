@@ -35,7 +35,8 @@ issues: [234]
   degrees, a rim 9.5 pixels wide, opaque and in the full hues, and a shadow 8 pixels wide. The dividers are gray 100, 2 pixels wide,
   86 % opaque, as the camera's ticks, and so are the start rings. This replaced the round rim and lines in white on black. The camera's sprite 350 measures: corners at
   radius 148, a rim about 11 pixels wide, a black shadow from about alpha 90 of 255 to 0 over 11 pixels.
-- **The camera's wheel's size and paler colors** (emulator only so far): on the camera (`out-mix-wheel24`) our wheel looked slightly
+- **The camera's wheel's size and paler colors** (camera-tested, `out-mix-wheel26`, SD card build, package sha256
+  d6da7f2308bb670838e6fa72284e643917f4b82524df2d1195b61b98e8be810e, no issues, also beside Color Channels and Color Filter): on the camera (`out-mix-wheel24`) our wheel looked slightly
   larger than the color wheel. Both have their center at x 694 (viewfinder 614), y 300: the renderer draws sprite 350, 312 x 312, at the center - 156 x
   the horizontal scale, y 144 (0x61050d46..0x61050dbf). Measured in the sprite: corners at radius 148.5, the middle of a side at 143.5, a rim 10.3
   pixels wide, a shadow of alpha 71, 48, 23, 8 of 255 at 1.5, 3.5, 5.5 and 7.5 pixels out. `MX_RIM` and `MX_SHADOW` now give the same. The
