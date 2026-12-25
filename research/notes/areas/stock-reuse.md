@@ -93,6 +93,8 @@ Image Aspect is setting 269 (1 4:3, 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9;
 - Frames and places by ratio: focus stacking's frame style 0x61238902 and its rectangle lookup 0x6117df23 (table 0x603781d4, 10 x {u16 style, i16 x0, y0, x1, y1}, count at 0x6117df60), Magnify's place after AF 0x60c0dfa0 (jump table 0x60e905e4, cases 0x60c0e22a / 0x60c0e283; its read at 0x60c0e18e, call 0x60c0e191; hands over to 0x60c16495). Emulator ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - Subject detection hands its frames over with its ratio (mdet_laf_dl_get_subject_detect_frame 0x6087256d; knows 1, 2, 3, 4, 9, 10 only).
 - Tried and dropped: holding the SD card build's start at the start-up task's live view call 0x60215b60 until the card code is in (`feature/sd-load-wait`): it reorders the camera's own start-up.
+- The photo's own aspect (read only): the capture record's u8 +37774. Written for a shot at 0x603e7c1f (key 12417), for RAW Data Edit / JPEG Edit at 0x618e4953 and then 0x618e5827 (key 57185, function 0x618e580d). The camera computes the photo's sizes from it (0x618e24d1). `cr_asp` reads it. Analysis ([photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
+- From the still job S to the capture record (read only): S+4 the callback, S+8 its context, context +20 the record (the parameters are copied to S+4 at 0x604b391a). It holds for the callbacks 0x60554a65 (set at 0x60553aa9) and 0x605522ea (set at 0x6054f6e1). Analysis (same entry).
 
 ## Patch sites
 

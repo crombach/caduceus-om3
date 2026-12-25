@@ -20,7 +20,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / 'firmware'))
 sys.path.insert(0, str(REPO / 'tools' / 'test'))
 import shading  # noqa: E402
-from emu_test import elf_symbols  # noqa: E402
+from emu_test import elf_symbols, photo_aspect_pokes  # noqa: E402
 
 DRIVER = REPO / 'research' / 'halation' / 'emu_hl.mjs'
 FRAME = 104                    # vg_run's `call vg_run,[d2,d3,a2,a3],104`
@@ -57,6 +57,8 @@ CASES = {   # name: (W, H, pad pixels, level[, Image Aspect: 5 / 6 / 7 = 5:4 / X
     'r169+4': (1024, 768, 8, 4, 3),
     'r11-1': (640, 480, 0, -1, 4),
     'r34+5': (640, 480, 16, 5, 9),
+    'dev219-3': (640, 480, 16, -3, 6, 7),   # #214: a RAW developed to 21:9 / 3:4 with the camera at XPan / 4:3
+    'dev34+5': (640, 480, 16, 5, 1, 9),
     'big-5': (5184, 3888, 0, -5),         # camera-sized (20 MP): for the counts, not in the default run
     'big+3': (5184, 3888, 0, 3),
     'big169-5': (5184, 3888, 0, -5, 3),
@@ -79,17 +81,18 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     names = a.only or [n for n in CASES if n not in BIG]
     cases, expect = [], {}
+    syms = elf_symbols(build / 'p.elf')
     for i, n in enumerate(names):
         W, H, pad, level, *crop = CASES[n]
-        crop = crop[0] if crop else 1
+        camera, own = (*crop, *(1, None)[len(crop):])
+        crop = own or camera
         buf, W, H, pitch = frame(W, H, pad, 300 + i)
         (out / f'{n}.in').write_bytes(buf.tobytes())
         e = buf.copy()
         status = shading.vignette(e, W, H, pitch, level, crop)
         expect[n] = (e.tobytes(), status)
         cases.append({'name': n, 'in': str(out / f'{n}.in'), 'out': str(out / f'{n}.out'), 'W': W, 'H': H,
-                      'pitch': pitch, 'level': level, 'pokes': [[CR_A1, f'{crop:02x}']]})
-    syms = elf_symbols(build / 'p.elf')
+                      'pitch': pitch, 'level': level, 'pokes': [[CR_A1, f'{camera:02x}'], *photo_aspect_pokes(syms, own)]})
     spec = out / 'spec.json'
     spec.write_text(json.dumps({'fn': syms['vg_run'], 'frame': FRAME, 'flush': syms['FLUSH'], 'lock': syms['LOCK'],
                                 'unlock': syms['UNLOCK'], 'cases': cases}))

@@ -1,6 +1,6 @@
 ---
 area: borders
-through: 2026-12-22
+through: 2026-12-24
 ---
 
 # Borders
@@ -12,6 +12,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - `bd_run` paints the border on the finished picture through the Soft Focus route (flag 0x80). B = max(1, S 983 L >> 16), S the photo's short side (camera-tested, [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md)).
 - The image processor fills the top and the bottom when the photo is as wide as its rows in memory. The CPU paints the sides, and everything after an engine error (emulator, [less CPU work](../2026-12-22-photo-passes-with-less-cpu-work.md)).
 - The border follows the camera's own ratios and the crops: `cr_bdc` cuts the painted area to the photo's ratio (camera-tested, [own ratios](../2026-11-18-the-border-at-the-camera-s-own-ratios.md)).
+- The ratio is the photo's own, from its capture record (`cr_asp`), so a RAW developed to another aspect gets its border at that aspect's edges. Image Aspect is the fallback (emulator, camera test pending, [photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
 - The border reaches past a crop's cut sides by up to 32 px, so the JPEG's 1600 px preview is bordered to its edges too (camera-tested, [test 5](../2026-11-18-v0-41-dev-test-4-on-the-camera-test-5-the.md)).
 - Black borders go through the Soft Focus route like white ones (`xb_cap` checks Border != 0) (camera-tested, [test 4](../2026-11-18-v0-41-dev-test-3-on-the-camera-test-4-black.md)).
 - The dials step the Border bar as they step Contrast (`rv_chk` sets the control's +152 = 1) (camera-tested, [dial direction](../2026-11-18-border-row-the-dials-step-it-the-wrong-way.md)).
@@ -29,6 +30,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 |---|---|---|---|
 | `bd_run`, the photo border | editor.s `.ext12`, run by the block's `xb_gs` | camera-tested | [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md) |
 | `cr_bdc`, `cr_bdt`, the ratio and crop cut | editor.s | camera-tested | [own ratios](../2026-11-18-the-border-at-the-camera-s-own-ratios.md) |
+| `cr_asp`, `cr_job`: the aspect of the photo `xb_gs` works on | crop.s | emulator | [photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md) |
 | Border row: FR_IT 5381, FRB 0x7eb0, class 10 | editor.s | camera-tested | [black borders](../2026-11-18-black-borders-one-border-row-5-5.md) |
 | `bl_gv` (grid read hooks `hook_bga`..`hook_bgd`), `bl_tail` (`hook_blk` 0x611c7922) | editor.s | camera-tested | [preview](../2026-11-17-border-preview-in-live-view-a-frame-line-on.md) |
 | `bl_binit`, `bl_band` (`.hook_band` 0x610f66d3, 7 B), `bz_lv4`, `bz_nol`, `bz_ring` | editor.s | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
@@ -54,6 +56,7 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - Not the GUI state alone to tell the screen: the rear super control panel and Device Connection open at live view's own 0x0108. The first #207 build allowed the state's parent 1 and kept a band on Device Connection, pink in the menu color (camera, [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md)).
 
 ## Open
+- The border and Shading on a RAW developed to another aspect, #214: camera check pending ([photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
 - Grid lines scaled into the band, and the black band without its gray line: camera check pending ([flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
 - The band on the COLOR / FILM page at viewfinder Styles 1 / 2: camera check pending ([Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md)).
 - The band on v0.41-beta9 moved `dg_rix` to scratch RAM: the Picture Mode diagrams and Halation Radius need a camera check ([code space](../2026-12-09-border-band-on-v0-41-beta9-code-space.md)).
@@ -71,3 +74,4 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 - `2026-12-10` The Style 3 flicker gone on the camera. The gray line removed and the grid lines scaled into the picture inside the band ([flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md)).
 - `2026-12-18` The band kept off screens without the live picture, #207 ([#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md)).
 - `2026-12-22` #217: the image processor fills the top and the bottom ([less CPU work](../2026-12-22-photo-passes-with-less-cpu-work.md)).
+- `2026-12-24` #214: the border takes the photo's own aspect ([photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).

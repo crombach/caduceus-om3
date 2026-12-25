@@ -4287,6 +4287,23 @@ def make_fixtures(out, looks):
     return paths
 
 
+CR_CALLBACKS = (0x60554a65, 0x605522ea)                  # crop.s CR_CB1 / CR_CB2
+CR_CAPA = 37774                                          # the photo's aspect in its capture record
+
+
+def photo_aspect_pokes(sym, aspect):
+    """Pokes ([address, hex]) that give crop.s cr_asp a photo with its own aspect (#214), None for no photo: the job, its
+    context and the end of its capture record lie in cr_xbuf (80 B, used only while a JPEG's XMP is written)."""
+    if 'cr_job' not in sym:                              # a build without the fix
+        return []
+    word = lambda v: struct.pack('<I', v & 0xffffffff).hex()
+    job, ctx, byte = sym['cr_xbuf'], sym['cr_xbuf'] + 16, sym['cr_xbuf'] + 60
+    if aspect is None:
+        return [[sym['cr_job'], word(0)]]
+    return [[sym['cr_job'], word(job)], [job + 4, word(CR_CALLBACKS[0])], [job + 8, word(ctx)],
+            [ctx + 20, word(byte - CR_CAPA)], [byte, f'{aspect:02x}']]
+
+
 def elf_symbols(path):
     """name -> address, from an ELF32 little-endian file's symbol tables."""
     b = path.read_bytes()
@@ -4512,9 +4529,10 @@ def run_halationnoglow(emu, build, out, card):
 
 def run_halationborder(emu, build, out, card):
     """A photo with a Border: the same picture once the Border is on it, and no glow drawn below it. In a crop, whose
-    Border is elsewhere, the whole glow."""
+    Border is elsewhere, the whole glow; so too for a RAW developed to a crop with the camera at 4:3 (#214)."""
     frames = ['--arg', '--radii', '3', '--only', 'small5', 'odd131']
-    return run_hr_checks(HALATIONBORDER, [[*frames, '--border', '5'], [*frames, '--border', '-1'], [*frames, '--border', '5', '--crop', '4']],
+    return run_hr_checks(HALATIONBORDER, [[*frames, '--border', '5'], [*frames, '--border', '-1'], [*frames, '--border', '5', '--crop', '4'],
+                                          [*frames, '--border', '5', '--crop', '1', '--photo', '9']],
                          emu, build, out, card)
 
 
@@ -6209,6 +6227,54 @@ def run_grainjob(emu, build, out, card0):
     return GRAINJOB, errors
 
 
+# #214 (camera, 2026-12-18): a RAW shot at XPan and developed to 21:9 got its Border at XPan's edges: cr_bdc took
+# Image Aspect, not the photo's aspect. xb_gs is called on a fake job as in GRAINJOB (stopped at the stock setup), then
+# cr_bdc (Border and Shading) sizes a 5184 x 3888 buffer with the camera at XPan.
+PHOTOASPECT = 'border-area-takes-the-photos-own-aspect'
+PHOTOASPECT_CAMERA = 6                                    # Image Aspect: XPan
+PHOTOASPECT_CASES = [   # name, the job's callback, a context, a capture record, the photo's aspect, the aspect wanted
+    ('raw-developed-to-21-9', CR_CALLBACKS[0], True, True, 7, 7), ('raw-developed-to-4-3', CR_CALLBACKS[0], True, True, 1, 1),
+    ('other-callback-3-4', CR_CALLBACKS[1], True, True, 9, 9), ('shot-at-xpan', CR_CALLBACKS[0], True, True, 6, 6),
+    ('unknown-callback', 0x60554a60, True, True, 7, PHOTOASPECT_CAMERA), ('no-context', CR_CALLBACKS[0], False, True, 7, PHOTOASPECT_CAMERA),
+    ('no-record', CR_CALLBACKS[0], True, False, 7, PHOTOASPECT_CAMERA)]
+
+
+def run_photoaspect(emu, build, out, card0):
+    sys.path.insert(0, str(REPO / 'research' / 'border'))
+    import model
+    sym, xb = elf_symbols(build / 'p.elf'), elf_symbols(build / 'xb10000000.elf')
+    xb_gs = f"W(P+{sym['XPTR']})+{xb['xb_gs'] - 0x10000000:#x}"
+    grain, W, H, bus = 'P+32+53', 5184, 3888, 0x1000000
+    half = lambda *v: struct.pack(f'<{len(v)}I', *v).hex()
+    spec = []
+    for name, callback, context, record, aspect, _ in PHOTOASPECT_CASES:
+        job = [['B+0x3000+5352', '=11'], ['B+0x100+10276', '=B+0x3000'], ['B+0x104', f'={callback:#x}'],
+               ['B+0x108', '=B+0x200' if context else '=0'], ['B+0x214', f'=B+0x300-{CR_CAPA}' if record else '=0'],
+               ['B+0x300', f'{aspect:02x}'], [f'{CROPXMP_A1:#x}', f'{PHOTOASPECT_CAMERA:02x}']]
+        spec += [{'name': f'{name}-job', 'pc': 'B', 'stop': [f'{ARTBKT_SF_ENT:#x}'], 'max': 20000, 'regs': {'a0': 'B+0x100'},
+                  'mem': [['B', 'fcff'], ['B+2', f'=({xb_gs})-B'], [grain, '05'], *job], 'restore': [[grain, '00']]},
+                 {'name': name, 'pc': 'B', 'stop': ['B+7'], 'max': 20000, 'regs': {'a0': 'B+0x400', 'd0': W},
+                  'mem': [['B', 'dd'], ['B+1', '=(B+0x10)-B'], ['B+5', 'f01c'], ['B+0x10', 'dc'],
+                          ['B+0x11', f"={sym['cr_bdc']:#x}-(B+0x10)"], ['B+0x408', half(W // 2, H, 2 * W, bus)], *job],
+                  'read': [['B+0x408', 16]], 'restore': [[f'{CROPXMP_A1:#x}', '01']]}]
+    d = out / PHOTOASPECT
+    d.mkdir(parents=True, exist_ok=True)
+    res = run_ncall(emu, build, d, card0, 's1 wait wait ncall', spec)
+    if isinstance(res, str):
+        return PHOTOASPECT, [res]
+    errors = []
+    for name, _, _, _, _, want in PHOTOASPECT_CASES:
+        r = res[name]
+        if res[f'{name}-job']['steps'] >= 20000 or r['steps'] >= 20000:
+            errors.append(f'{name}: xb_gs or cr_bdc did not end (out.json)')
+            continue
+        x0, y0, Wc, Hc = model.crop_area(W, H, want)
+        got = (int(r['regs']['d0'], 16), *struct.unpack('<4I', bytes.fromhex(r['mem'][0])))
+        if got != (Wc, Wc // 2, Hc, 2 * W, bus + y0 * 2 * W + 4 * x0):
+            errors.append(f'{name}: the area is {got[0]} x {got[2]}, not {Wc} x {Hc}, or not in its place {got}')
+    return PHOTOASPECT, errors
+
+
 # #31 fl7: fnl_el (the Fn lever's settings at the GUI's first state change, the end of start-up) called directly as
 # gx_map calls it. om-emu sets the photo / movie switch only after its start-up has passed that state change (as for
 # crop.s cr_el, #83), so a boot cannot show a start-up in video. It goes on to fnl_go (stopped there, not run) only in
@@ -7079,7 +7145,7 @@ def run_mixhalf(emu, build, out, card0):
 
 DIRECT = {MIXHALF: run_mixhalf, SDEARLY: run_sdearly, AKHALF: run_akhalf, LBL: run_lbl, SUBJ: run_subj, BOXROW: run_boxrow, RAWEDIT: run_rawedit, CROPXMP: run_cropxmp, HVVIEW: run_hvview, WB: run_wb, HL: run_hl, LIVE: run_livelook, LIVETONE: run_livetone, CROPSAVE: run_cropsave, HLYIELD: run_hlyield,
           PBFILM: run_pbfilm, HLRZPICS: run_hlrzpics, FDDRIVE: run_fddrive,
-          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
+          ARTBKT: run_artbkt, GRAINJOB: run_grainjob, PHOTOASPECT: run_photoaspect, FNLEL: run_fnlel, ARRD: run_arrd, SWBW: run_swbw, LVCODE: run_lvcode, HLBW: run_hlbw, GRAINBW: run_grainbw,
           SWBWPICS: run_swbwpics, CELLOPAQUE: run_cellopaque, XMPFMT: run_xmpfmt, XMPHOOK: run_xmphook,
           CROPREAD: run_cropread}
 

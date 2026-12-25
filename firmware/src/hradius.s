@@ -216,7 +216,7 @@ hr_wdl:                           /* the sleep (tests stop here) */
  lsr 12,d1
  and 7,d1
  beq 6f
- movbu (CR_A1),d0                 /* a crop has its Border elsewhere: all rows drawn */
+ call cr_asp,[],0                 /* keeps d1. A crop has its Border elsewhere: all rows drawn */
  add -1,d0
  cmp 9,d0
  bcc 4f

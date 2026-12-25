@@ -18,7 +18,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / 'tools' / 'test'))
 import model  # noqa: E402
-from emu_test import elf_symbols  # noqa: E402
+from emu_test import elf_symbols, photo_aspect_pokes  # noqa: E402
 
 DRIVER = REPO / 'research' / 'halation' / 'emu_hl.mjs'
 FRAME = 88                     # bd_run's `call bd_run,[d2,d3,a2,a3],88`
@@ -30,7 +30,7 @@ def frame(W, H, pad, seed):
     return rng.integers(0, 256, H * pitch, dtype=np.uint8), W, H, pitch
 
 
-CASES = {   # name: (W, H, pad pixels, level[, Image Aspect 1..9: 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9, 9 3:4])
+CASES = {   # name: (W, H, pad pixels, level[, Image Aspect 1..9: 2 3:2, 3 16:9, 4 1:1, 5 5:4, 6 XPan, 7 21:9, 9 3:4[, the photo's own aspect]])
     'land5': (640, 480, 16, 5),
     'port3': (480, 640, 0, 3),
     'wide2': (1024, 576, 8, 2),
@@ -58,6 +58,9 @@ CASES = {   # name: (W, H, pad pixels, level[, Image Aspect 1..9: 2 3:2, 3 16:9,
     'black1': (480, 640, 0, -1),
     'black3c': (1024, 768, 8, -3, 3),
     'levelm6': (320, 240, 0, -6),      # below -5: nothing
+    'dev219': (640, 480, 16, 3, 6, 7),   # #214: a RAW developed to 21:9 / 4:3 / 3:4 with the camera at XPan / 16:9 / 4:3
+    'dev43': (640, 480, 0, 4, 3, 1),
+    'dev34': (640, 480, 16, 5, 1, 9),
 }
 CR_A1 = 0x629209c2                     # Image Aspect in the camera's settings image (crop.s CR_A1)
 NO_ENGINE = ('port3', 'square4', 'w8192', 'black1')   # again with the fill failing: the CPU must write the bands
@@ -79,18 +82,20 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     names = a.only or [n for n in CASES if n not in BIG]
     cases, expect = [], {}
+    syms = elf_symbols(build / 'p.elf')
     runs = [(i, n, n, 'works') for i, n in enumerate(names)] + [(i, n, f'{n}-nofill', 'fails') for i, n in enumerate(names) if n in NO_ENGINE]
     for i, case, n, engine in runs:
         W, H, pad, level, *crop = CASES[case]
-        crop = crop[0] if crop else 1
+        camera, own = (*crop, *(1, None)[len(crop):])
+        crop = own or camera
         buf, W, H, pitch = frame(W, H, pad, 100 + i)
         (out / f'{n}.in').write_bytes(buf.tobytes())
         e = buf.copy()
         expect[n] = (e.tobytes() if model.border(e, W, H, pitch, level, crop) == 'off' else e.tobytes(),
                      'on' if model.ok(W, H, pitch, level) else 'off')
         cases.append({'name': n, 'in': str(out / f'{n}.in'), 'out': str(out / f'{n}.out'), 'W': W, 'H': H,
-                      'pitch': pitch, 'level': level, 'pokes': [[CR_A1, f'{crop:02x}']], 'engine': engine})
-    syms = elf_symbols(build / 'p.elf')
+                      'pitch': pitch, 'level': level, 'crop': crop, 'engine': engine,
+                      'pokes': [[CR_A1, f'{camera:02x}'], *photo_aspect_pokes(syms, own)]})
     spec = out / 'spec.json'
     spec.write_text(json.dumps({'fn': syms['bd_run'], 'frame': FRAME, 'flush': syms['FLUSH'], 'lock': syms['LOCK'],
                                 'unlock': syms['UNLOCK'], 'cases': cases}))
@@ -108,13 +113,13 @@ def main():
         orig = (out / f'{cs["name"]}.in').read_bytes()
         diff = np.flatnonzero(np.frombuffer(got, np.uint8) != np.frombuffer(want, np.uint8))
         changed = int((np.frombuffer(want, np.uint8) != np.frombuffer(orig, np.uint8)).sum())
-        fills = 2 * (status == 'on' and cs['pitch'] == 2 * cs['W'] == 2 * model.crop_area(cs['W'], cs['H'], int(cs['pokes'][0][1], 16))[2])
+        fills = 2 * (status == 'on' and cs['pitch'] == 2 * cs['W'] == 2 * model.crop_area(cs['W'], cs['H'], cs['crop'])[2])
         eng = o['engine']                         # the top and the bottom filled in one go when the rows have no gap
         good = (o['done'] and o['regsBack'] and o['guard'] and diff.size == 0 and len(eng['fill']) == fills
                 and not eng['copy'] and not eng['high'] and not eng['locked'])
         bad += not good
         where = '' if not diff.size else f' first at row {diff[0] // cs["pitch"]} byte {diff[0] % cs["pitch"]}'
-        cw, ch = model.crop_area(cs['W'], cs['H'], int(cs['pokes'][0][1], 16))[2:]
+        cw, ch = model.crop_area(cs['W'], cs['H'], cs['crop'])[2:]
         B = model.widths(cw, ch, cs['level'])[0] if status == 'on' else 0
         print(f'{"exact" if good else "DIFF":<6}{cs["name"]:<15} {cs["W"]}x{cs["H"]} L{cs["level"]} {status:<3} B {B:>3} '
               f'{changed:>8} B changed  steps {o["steps"]:>10,}  locks {o["locks"]:>4}  flushes {o["flushes"]:>3}  '

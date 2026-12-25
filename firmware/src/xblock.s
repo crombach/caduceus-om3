@@ -635,6 +635,7 @@ xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  mov (5352,a1),d0
  cmp 11,d0
  bne 90f
+ mov a0,(CR_JOB)                  /* crop.s cr_asp: the photo whose aspect the passes use */
  clr d0
  mov d0,(16,sp)
  mov d0,(20,sp)

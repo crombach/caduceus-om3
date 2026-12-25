@@ -1401,13 +1401,44 @@ cr_bdt:                           /* by Image Aspect id 1..9: side (1 rows, 2 si
  .hword 0, 0                      /* 8 7:5 (not offered) */
  .byte 2, 3, 4, 4
  .hword 32, 0                     /* 9 3:4: H 3 / 4 to the nearest 16 */
+/* cr_asp: `call cr_asp,[],0` -> d0 = the aspect id of the photo xb_gs is working on. Uses d0, a0. A RAW is cut to the
+ * aspect picked in RAW Data Edit, not to Image Aspect, so this reads the photo's own from its capture record. The way there:
+ * job S (cr_job) +8 the callback's context, +20 the capture record. Image Aspect for any other callback, or no record. */
+ .set CR_CB1, 0x60554a65          /* S+4: the two callbacks whose context has a capture record */
+ .set CR_CB2, 0x605522ea
+ .set CR_CAPA, 37774              /* capture record: u8 aspect id, set for a shot, RAW Data Edit and JPEG Edit */
+cr_job:                           /* xb_gs: the job it is working on */
+ .long 0
+cr_asp:
+ mov (cr_job),a0
+ cmp 0,a0
+ beq 8f
+ mov (4,a0),d0
+ cmp CR_CB1,d0
+ beq 1f
+ cmp CR_CB2,d0
+ bne 8f
+1:
+ mov (8,a0),a0
+ cmp 0,a0
+ beq 8f
+ mov (20,a0),a0
+ cmp 0,a0
+ beq 8f
+ add CR_CAPA,a0
+ movbu (a0),d0
+ retf [],0
+8:
+ movbu (CR_A1),d0
+ retf [],0
 cr_bdc:
  clr d1
  mov d1,(cr_mr)
  mov d1,(cr_mp)
  mov a0,a3
  mov d0,a2                        /* W */
- movbu (CR_A1),d1
+ call cr_asp,[],0
+ mov d0,d1
  add -1,d1
  cmp 9,d1
  bcc 9f                           /* not 1..9 */

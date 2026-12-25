@@ -17,7 +17,7 @@ import glow_frames, hr_model          # noqa: E402
 sys.path.insert(0, str(SRC / 'research'))
 from border.model import border  # noqa: E402
 CR_A1 = 0x629209c2               # crop.s: Image Aspect
-from emu_test import elf_symbols  # noqa: E402
+from emu_test import elf_symbols, photo_aspect_pokes  # noqa: E402
 
 
 def main():
@@ -30,6 +30,7 @@ def main():
     ap.add_argument('--arg', action='store_true', help='radius in the strength word (bits 8..9), as xb_gs passes it; hr_rad 0')
     ap.add_argument('--border', type=int, default=0, help='the photo has this Border (-5..5): compared after the Border is painted on both')
     ap.add_argument('--crop', type=int, default=1, help='Image Aspect (1 = 4:3): in a crop the glow is drawn everywhere')
+    ap.add_argument('--photo', type=int, help="the photo's own aspect (#214), when it is not Image Aspect")
     a = ap.parse_args()
     if a.own is not None:
         a.radii = [a.own]
@@ -49,7 +50,7 @@ def main():
             expect[k] = (e.tobytes(), st)
             cases.append({'name': k, 'in': str(out / f'{n}.in'), 'out': str(out / f'{k}.out'), 'W': W, 'H': H,
                           'pitch': pitch, 'sleepUs': 1000000, 'd1': a.border & 0xffffffff, 'level': level | (r << 8 if a.arg else 0),
-                          'pokes': ([] if a.own is not None else [[sy['hr_rad'], '00' if a.arg else f'{r:02x}']]) + [[sy['hr_busy'], '01' if a.busy else '00'], [CR_A1, f'{a.crop:02x}']]})
+                          'pokes': ([] if a.own is not None else [[sy['hr_rad'], '00' if a.arg else f'{r:02x}']]) + [[sy['hr_busy'], '01' if a.busy else '00'], [CR_A1, f'{a.crop:02x}'], *photo_aspect_pokes(sy, a.photo)]})
     def run(group):
         spec = out / f'spec-{group[0]["name"]}.json'; res = out / f'res-{group[0]["name"]}.json'
         spec.write_text(json.dumps({'hl_run': sy['hl_sel'], 'flush': 0x60070e69, 'lock': 0x60075f73,
@@ -69,7 +70,7 @@ def main():
         got = np.frombuffer((out / f'{cs["name"]}.out').read_bytes(), np.uint8)
         want, st = expect[cs['name']]
         want = np.frombuffer(want, np.uint8)
-        hidden = a.border and a.crop == 1 and not a.busy
+        hidden = a.border and (a.photo or a.crop) == 1 and not a.busy
         if hidden:
             skipped = np.flatnonzero(got != want).size
             left_out += skipped
