@@ -9,6 +9,7 @@
  .set IDS, 0x6037eca0              /* stock: 18 x {55, setting id}, COLOR 2's settings */
  .set N_IDS, 18
  .set PICTURE_MODE, 111
+ .set ENGINE_COLOR, 11            /* a stored row's first word on a COLOR */
  .text
 
 /* film_word: d0 = setting id -> a0 = its word in the film that is on and d1 = the film's picture mode, or a0 = 0.
@@ -143,3 +144,127 @@ film_refresh:
  TAKE 10, 92
  mov (4 * 11,a1),d0
  jmp REFRESH_JOIN
+
+/* film_id: d2 = setting id -> d0 = 8 for a picture mode (111, 504, 505), 4 for the last COLOR (901), else 0: where a
+ * stored row holds the COLOR number. Leaf, `call film_id,[],0`. */
+film_id:
+ mov 4,d0
+ cmp 901,d2
+ beq 1f
+ mov 8,d0
+ cmp PICTURE_MODE,d2
+ beq 1f
+ cmp 504,d2
+ beq 1f
+ cmp 505,d2
+ beq 1f
+ clr d0
+1:
+ retf [],0
+
+/* film_of_row: d2 = setting id, d3 = its stored row -> d0 = the film's picture mode, or 0. `call film_of_row,[],4`. */
+film_of_row:
+ call film_id,[],0
+ cmp 0,d0
+ beq 9f
+ mov d3,a0
+ mov (a0),d1
+ cmp ENGINE_COLOR,d1
+ bne 8f
+ add d0,a0
+ mov (a0),d0
+ add FIRST_PM - FIRST_COLOR,d0
+ cmp FIRST_PM,d0
+ bcs 8f
+ cmp LAST_PM,d0
+ bls 9f
+8:
+ clr d0
+9:
+ ret [],4
+
+/* row_of_film: d2 = setting id, d3 = value -> a0 = the film's stored row, or 0. `call row_of_film,[],4`. */
+row_of_film:
+ mov 0,a0
+ cmp FIRST_PM,d3
+ bcs 9f
+ cmp LAST_PM,d3
+ bhi 9f
+ call film_id,[],0
+ cmp 0,d0
+ beq 9f
+ mov d3,d1
+ add -FIRST_PM,d1
+ asl 5,d1
+ add ROWS,d1
+ cmp 4,d0
+ bne 1f
+ add 16,d1
+1:
+ mov d1,a0
+9:
+ ret [],4
+
+/* In place of the starts of 0x604050be, 0x604050e5 (d0 = setting id, d1 = row or value -> d0). */
+ .global row_to_value, value_to_row
+row_to_value:
+ mov d1,d3
+ mov d0,d2
+ exthu d2
+ call film_of_row,[],4
+ cmp 0,d0
+ beq 1f
+ ret [d2,d3,a2],16
+1:
+ mov d2,d0
+ call record_of,[],4
+ jmp ROW_TO_VALUE
+value_to_row:
+ mov d1,d3
+ mov d0,d2
+ exthu d2
+ call row_of_film,[],4
+ cmp 0,a0
+ beq 1f
+ mov a0,d0
+ ret [d2,d3,a2],16
+1:
+ mov d2,d0
+ call record_of,[],4
+ jmp VALUE_TO_ROW
+
+/* In place of the starts of 0x6040539a, 0x604053c8 (d0 = setting id, a0 = row or value, d1 = settings set -> d0). */
+ .global row_to_value_2, value_to_row_2
+row_to_value_2:
+ mov a0,a3
+ mov a0,d3
+ mov d1,a2
+ mov d0,d2
+ exthu d2
+ call film_of_row,[],4
+ cmp 0,d0
+ beq 1f
+ ret [d2,d3,a2,a3],20
+1:
+ mov a2,d1
+ mov d1,d3
+ mov d2,d0
+ call record_of_2,[],4
+ jmp ROW_TO_VALUE_2
+value_to_row_2:
+ mov a0,a3
+ mov a0,d3
+ mov d1,a2
+ mov d0,d2
+ exthu d2
+ call row_of_film,[],4
+ cmp 0,a0
+ beq 1f
+ mov a0,d0
+ ret [d2,d3,a2,a3],20
+1:
+ mov a2,d1
+ mov d1,d3
+ mov d2,d0
+ call record_of_2,[],4
+ jmp VALUE_TO_ROW_2

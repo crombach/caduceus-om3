@@ -36,9 +36,11 @@ is a deduction. The loader itself was not run.
 
 - **Identity.** Setting 111 (picture mode) is not a number in the store. A converter turns it into engine mode 11 (COLOR)
   or 12 (MONO) plus a profile number. The rows are in the validator records at 0x6061912c, 20 bytes each: setting id,
-  rows, values, size, row size (64). A film is one more row, `11, 0, n, 0`, and one more value.
-- **Which records.** 111 (record 31, rows 0x606069ec, values 0x60600e9c), 901, the last COLOR (record 98, rows
-  0x6060edac, values 0x606016d8), 504, the RAW edit (record 57), and 505, the JPEG edit (record 58).
+  rows, values, size, row size (64). A film's row is `11, 0, n, 0`, and for 901 `11, n`.
+- **Where films are added.** Not in those tables: each would have to be copied whole, about 14.6 KB for 20 films. Four
+  stubs in the converters (0x604050be, 0x604050e5, 0x6040539a, 0x604053c8) answer for films from a 16-byte row and leave
+  the rest to stock. They cover 111, 901 (the last COLOR), 504 (the RAW edit) and 505 (the JPEG edit). 504 and 505 have
+  not been exercised.
 - **Values.** The refresh 0x604032a4 jumps by picture mode through 0x605e0350 (modes 0..65). A film needs a longer table
   and one branch that loads its values and joins the COLOR branches at 0x60403c81.
 - **Engine.** Key 38017 still reads 11, so its readers need no change. The profile number (key 63153, setting 903) reads
@@ -104,9 +106,9 @@ Open, in the order they can stop the build:
 
 1. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
    keeps the film's number but not its edits.
-2. **Code space.** Full rows for 20 films in 111, 901, 504 and 505 take about 14.6 KB. `.ext12` had about 3 KB free when
-   last recorded. Answering films inside the four converters (0x604050be, 0x604050e5, 0x6040539a, 0x604053c8) would
-   avoid the rows.
+2. **Code space.** The prototype takes 1.5 KB: about 0.9 KB of code, the refresh's longer table, and 176 bytes per film.
+   Twenty films would take about 4.7 KB. `.ext12` had about 3 KB free when last recorded. The values as built, 72 of the
+   176 bytes, are already in the film list.
 3. **A real photo.** Live view, capture and development with a number above 4 need a camera test.
 4. **Other screens.** The picture service 0x60b1d08d draws nothing for a number above 4, and 0x60cce94e treats it as
    COLOR 4.
