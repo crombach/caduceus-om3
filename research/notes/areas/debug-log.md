@@ -28,9 +28,9 @@ With `OM3MOD/DEBUG.TXT` on the card, the camera writes a text report to `OM3MOD/
 ## Code and addresses
 | What | Where | Status | Entry |
 |---|---|---|---|
-| `lg_pr` (event hook), `lg_write` (report), `lg_wk` (writer), `lg_keep` (`CADPREV.TXT`), `lg_chk` (card files), `lg_tick` (clock) | firmware/src/editor.s, `.ext13` 0x60fac000 | emulator | [format 2](../2026-12-22-debug-log-format-2-and-cadprev.md) |
-| Text helpers `LGS`, `LGD`, `LGY`, `LGT`, `LGN` | editor.s, above `lg_pr` | emulator | [format 2](../2026-12-22-debug-log-format-2-and-cadprev.md) |
-| Setting ids the log reads (`lg_cid`), GUI state 0x62ce5864 | editor.s | camera-tested | [dl9](../2026-11-15-debug-log-dl8-the-report-redone.md) |
+| `lg_pr` (event hook), `lg_write` (report), `lg_wk` (writer), `lg_keep` (`CADPREV.TXT`), `lg_chk` (card files), `lg_tick` (clock) | firmware/src/debuglog.s, `.ext13` 0x60fac000 | emulator | [format 2](../2026-12-22-debug-log-format-2-and-cadprev.md) |
+| Text helpers `LGS`, `LGD`, `LGY`, `LGT`, `LGN` | debuglog.s, above `lg_pr` | emulator | [format 2](../2026-12-22-debug-log-format-2-and-cadprev.md) |
+| Setting ids the log reads (`lg_cid`), GUI state 0x62ce5864 | debuglog.s | camera-tested | [dl9](../2026-11-15-debug-log-dl8-the-report-redone.md) |
 | Event ring: 32 entries of 48 B, time at +36, kind at +40 | `lg_ring` | emulator | [format 2](../2026-12-22-debug-log-format-2-and-cadprev.md) |
 
 ## Rules and dead ends

@@ -13,7 +13,7 @@ border itself (`bd_run`), not this preview.
 
 ## How it works
 
-| Where | Mechanism | Code (`firmware/src/editor.s`) |
+| Where | Mechanism | Code (`firmware/src/borderlive.s`) |
 |---|---|---|
 | Live view | `bl_tail` jumps to `bl_binit`, which keeps the picture rect, B and the color. `.hook_band` (`0x610f66d3`, the rect helper's RECT branch) calls `bl_band` once per frame cycle, which draws four rects into GUI layer 0 through the RECT port. | `bl_binit`, `bl_band`, `bz_fill` |
 | Screens without the live picture | `bl_band` asks `bz_scr` at each rect: the panel on screen (`0x6037e8cc`), then the GUI state. Where the band may not show, `bz_off` clears a band still drawn from both buffers and the rect runs as stock (#207). | `bz_scr`, `bz_off` |

@@ -42,7 +42,7 @@ HALATIONBORDER = 'halation-leaves-out-the-glow-under-the-border'
 HALATIONFLAG = 'halation-work-area-flag-has-its-own-cache-line'
 HALATIONRADIUS_CHECK = REPO / 'research/halation/emu_hr_check.py'
 HALATIONTWO_CHECK = REPO / 'research/halation/emu_two_check.py'
-# borders (2026-11-16): the border pass (editor.s bd_run) called directly on test frames must give every byte of
+# borders (2026-11-16): the border pass (borders.s bd_run) called directly on test frames must give every byte of
 # research/border/model.py (research/border/emu_check.py). Small frames, a few seconds.
 BORDER = 'border-matches-the-model'
 BORDER_CHECK = REPO / 'research/border/emu_check.py'
@@ -149,7 +149,7 @@ PREV_LOG_PATH = 'OM3MOD/CADPREV.TXT'           # #202: the last power-on's log
 PHOTO_PATH = 'DCIM/100OMSYS/P1010001.JPG'     # a blank card's first photo
 EXIF_DESCRIPTION, EXIF_IFD, EXIF_USER_COMMENT, EXIF_WIDTH, EXIF_HEIGHT = 0x010e, 0x8769, 0x9286, 0xa002, 0xa003
 EXIF_CHARSET_BYTES = 8                         # UserComment's character set, before its text
-LOG_BYTES = 9216                               # both files, always (editor.s lg_bend - lg_buf)
+LOG_BYTES = 9216                               # both files, always (debuglog.s lg_bend - lg_buf)
 # A branch that changes these needs a suite pass on its HEAD before a pull request (tools/test/pr_gate.py).
 TESTED_PATHS = ('firmware/', 'card/', 'tools/emulator/', 'tools/test/')
 PASS_FILE = 'emu-test-pass.json'

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The exact model of the firmware's photo border (editor.s `bd_run`, the Border row 1..5; feature/image-borders).
+"""The exact model of the firmware's photo border (borders.s `bd_run`, the Border row 1..5; feature/image-borders).
 
 A white border (Y 255, Cb = Cr = 128; level 1..5) or a black one (Y 0, Cb = Cr = 128; level -1..-5, 2026-11-18)
 painted over the photo's outer edge, the same width on all four sides:

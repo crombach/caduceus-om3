@@ -1,7 +1,7 @@
 /* The debug log (OM3MOD/CADLOG.TXT), on only with DEBUG.TXT on the card, and the shot timing it reports. Line
  * format: research/notes/areas/debug-log.md.
- * Entry points: lg_pr and lg_rel (shutter press / release), lg_s, lg_d and lg_n (write text, a number, a signed
- * number), hl_tk and hl_yld (halation's timing and its sleeps). */
+ * Entry points: lg_pr (each shutter event), lg_s and lg_d (write text, a number), hl_tk and hl_yld (halation's
+ * timing and its sleeps). */
 
 /* ---------------------------------------------------------------- debug log
  * Off unless the card holds OM3MOD/DEBUG.TXT (any content), checked once, at the first gated shutter event of a

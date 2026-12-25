@@ -1354,7 +1354,7 @@ hz_slot:                          /* the slot word hz_ic answers: the descriptor
  .long hz_d1
 hz_eslot:
  .long hz_ed
-hz_d0:                            /* as lv_desc (editor.s): format 14, w x h, 8; the size; the stream (uncached) */
+hz_d0:                            /* as lv_desc (modefilms.s): format 14, w x h, 8; the size; the stream (uncached) */
  .short 14, HZ_W, 4, 8, 0, 0
  .long 0, 0, 0
 hz_d1:

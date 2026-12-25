@@ -13,7 +13,7 @@
  *   C. per row g and w lerped between the two nearest cell rows, then per pair between cell centers:
  *      Y += ((255 - Y) g HL_KY) >> 16 per pixel; with c = (g w) >> 8: Cb / Cr += (c HL_KCB / HL_KCR) >> 8 (floor,
  *      clamped). Bands of 16 rows (8 at the top), segments of 8 pairs (hr_bd / hr_row), the
- *      ends lerped down with wy x 4 (= /16) and across with the step x 4 (= /8): v0.40's paint (editor.s hr_row), a
+ *      ends lerped down with wy x 4 (= /16) and across with the step x 4 (= /8): v0.40's paint (halation.s hr_row), a
  *      whole segment by table (hrfast.s). Nothing is drawn where the photo's Border covers a whole segment or row
  * The grids live in a work area at the end of the GX4-proven reserve (build.py checks it is free; #124: not loaded),
  * through its cached view; FLUSH after zeroing and at the end. One pass at a time owns it (hr_busy, bset on the

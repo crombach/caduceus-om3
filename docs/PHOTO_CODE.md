@@ -48,7 +48,7 @@ The 60 characters are 45 bytes in base64url (no padding is needed):
 - **Growing it:** more groups of 4 characters (3 bytes) after the 60, with 0 = off / not given; with the 64-character
   code 47 characters of the comment are free. A reader takes the bytes it knows and accepts a longer code.
 - Reference: `firmware/photocode.py` (`encode2`, `extras`, `decode`); firmware `ex_cd1` / `ex_fill`
-  (`firmware/src/editor.s`); LookLab `lookFromPhotoCode` / `photoCodeOf`; the developer kit `devkit/photo-code/`.
+  (`firmware/src/photofilm.s`); LookLab `lookFromPhotoCode` / `photoCodeOf`; the developer kit `devkit/photo-code/`.
 - Not built: the add-on form `om3.1.<43>.<16>` of 2026-11-23 (branch `feature/photo-code-2`, test builds only).
 
 The rest of this page is the om3.1 code, which om3.2's first 64 values follow.
@@ -83,7 +83,7 @@ The rest of this page is the om3.1 code, which om3.2's first 64 values follow.
   setting needs `om3.2.`.
 - The camera is in the name, so another body can have its own code (for example `ep7.1.` for Caduceus on the E-P7)
   with the same text layout.
-- Reference: `firmware/photocode.py`; firmware `ex_cd1` / `ex_fill` (`firmware/src/editor.s`); LookLab
+- Reference: `firmware/photocode.py`; firmware `ex_cd1` / `ex_fill` (`firmware/src/photofilm.s`); LookLab
   `recordFromPhotoCode` / `lookFromPhotoCode` (paste the comment into the import box, or open the JPEG).
 - Developer kit for other sites and apps (field table, a standalone JavaScript reader, test examples, a demo page):
   `devkit/photo-code/`.

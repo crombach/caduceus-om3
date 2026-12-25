@@ -33,7 +33,7 @@
  .set PM_ST0, 0x7d04              /* our strings: the name, the help line (after minss.s 0x7d02 / 0x7d03) */
  .set PM_IC, 0x7d03               /* the row's value picture "Picture Mode" (after minss.s 0x7d02) */
  .set PM_KEY, 0x1000032           /* an assignable button's press as the state machine looks it up (+1 the release) */
- .set PM_DEL, 0x1000026           /* Delete's press (editor.s DL_PRESS; +1 the release) */
+ .set PM_DEL, 0x1000026           /* Delete's press (dialkeys.s DL_PRESS; +1 the release) */
  .set PM_LV, 0x5100               /* stills live view */
  .set PM_MV, 0x5300               /* movie live view */
  .set PM_OKST, 0x5911             /* the state OK's press handler leaves the camera in until the release */
@@ -43,7 +43,7 @@
                                    * (research/notes/2026-11-09-arrow-keys-and-button-function.md). The dispatcher's
                                    * key table has them (▲ 50, ▼ 51, ◀ 52, ▶ 53), so pm_is asks it as for the others.
                                    * (pm4 took 0x1000000..0a for the arrows: 0x1000002 is the half-press.) */
- .set PM_PAD, 158                 /* pm4: the arrow-pad mode setting (2 = Direct Function; editor.s ar_get) */
+ .set PM_PAD, 158                 /* pm4: the arrow-pad mode setting (2 = Direct Function; dialkeys.s ar_get) */
                                   /* PM_VALF, PM_OKP, PM_OKR, pm_gc: editor.ld */
 
 .section .hook_pmp,"ax"
@@ -200,7 +200,7 @@ pm_is:
  call DS_K1F,[d2,d3,a2,a3],20     /* 0x610830c9: the button's setting (stills or movie), 3200 none */
  cmp 3200,d0
  beq 8f
- call PM_VALF,[d2],8              /* 0x610833b3: its value (editor.s ar_get: Delete's too) */
+ call PM_VALF,[d2],8              /* 0x610833b3: its value (dialkeys.s ar_get: Delete's too) */
  cmp PM_CODE,d0
  bne 8f
  mov 1,d0

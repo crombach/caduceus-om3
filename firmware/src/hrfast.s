@@ -1,5 +1,5 @@
 /* Halation Radius, pass C's inner loop for whole segments (#217): 8 pairs between two cell centers, all with g >= 2.
- * Same bytes as HLPS (editor.s), fewer steps a pair. g in a segment is (8 a + 4 + i (b - a)) >> 3, so a table with one
+ * Same bytes as HLPS (halation.s), fewer steps a pair. g in a segment is (8 a + 4 + i (b - a)) >> 3, so a table with one
  * entry for each eighth of g holds what a pair needs, and the pointer into it moves by a fixed step.
  *   HR_TB: 1,664 entries of 8 bytes: C at w = 255 (c = g - 1), then g HL_KY. HR_TC: C for c = 0..255, any other w.
  *   C = (what Cr gains << 24) - (what Cb loses << 8): one add to the pair's word when neither can clamp.

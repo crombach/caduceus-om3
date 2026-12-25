@@ -23,9 +23,9 @@ Our looks and films apply to photos only. Video and S&Q stay stock: no films put
 ## Code and addresses
 | What | Where | Status | Entry |
 |---|---|---|---|
-| `ss_post` leaves nothing for `rc_put` in video and S&Q | firmware/src/editor.s | camera-tested | [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md) |
+| `ss_post` leaves nothing for `rc_put` in video and S&Q | firmware/src/modefilms.s, filmsmem.s | camera-tested | [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md) |
 | `ss_mvp`, the video branches of `ss_pre`, `ss_post` and `ss_phv` | removed | camera-tested | [video freeze](../2026-11-15-video-freeze-at-the-first-half-press-in-video.md) |
-| `ss_photo` (video test, MC_B check) | editor.s | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |
+| `ss_photo` (video test, MC_B check) | modefilms.s | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |
 | `mx_photo` (no MC_B check) | editor.s | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |
 | `st_run` gate | after the COLOR key gate | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |
 | `s_lv6` (body of `s_lv`) | .ext11, moved because `.ext2` was 7 B short | camera-tested | [#68](../2026-11-16-68-our-looks-for-photos-only-video-and-s-q.md) |

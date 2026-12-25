@@ -7,7 +7,7 @@
  .set XB_SHG, 0                   /* film test 11's Shading check before the camera grain (1: on; rebooted on the camera) */
  .set XB_H0, 0                    /* v0.28 halation probe h0 (camera-tested 2026-11-12): off */
  .set XB_HL, 1                    /* v0.28: the Halation row (slot +30, 1..5) on our looks' stills (editor.s hr_run) */
- .set XB_BD, 1                    /* borders: the Border row (slot +50, 1..5 white, -1..-5 black; Frame's old byte) on our looks' stills (editor.s bd_run) */
+ .set XB_BD, 1                    /* borders: the Border row (slot +50, 1..5 white, -1..-5 black; Frame's old byte) on our looks' stills (borders.s bd_run) */
 /* Our own Shading pass (#22) is no longer here: commit cb453f3629abe20629bd08bb6bf7f5239cef2ba0 has it (XB_SH, shading.s). */
 /* Caduceus for OM-3 v0.20 test 5: the Extras code block (appended to GUIDES.BIN, our own code).
  *
@@ -567,7 +567,7 @@ xb_rec:                           /* `call xb_rec,[d2,d3],12`, a0 = job -> a1 = 
 
  .set P_DIRTY, 685
  .set P_LPTR, 708
- .set XB_USCLK, 0x98900284        /* glow-shots-1: the camera's us counter (counts down; editor.s USCLK) */
+ .set XB_USCLK, 0x98900284        /* glow-shots-1: the camera's us counter (counts down; grain.s USCLK) */
 xb_gs:                           /* `calls` (0,sp) = return, a0 = job */
  movm [d2,d3,a2,a3],(sp)
  add -24,sp                       /* (0) call slot, (4) job, (8) level, (12) result, (16) halation 0..5, (20) border 0..5 */
@@ -989,7 +989,7 @@ xb_tex:
  asl 1,d0
  movbu d0,(12,sp)
  mov a3,a0                        /* better grain g2: the Film Grain strength 1..5 (the level is on) and Grain Size */
- call GS_EFF,[d2,d3,a2],16        /* 0..2 of this COLOR (editor.s gs_eff; uses a0, a1; keeps a2 = the job) */
+ call GS_EFF,[d2,d3,a2],16        /* 0..2 of this COLOR (grain.s gs_eff; uses a0, a1; keeps a2 = the job) */
  inc d1
  movbu (12,sp),d3
  or d3,d1
@@ -1037,7 +1037,7 @@ xb_tex:
  mov (10280,a2),a0
  mov sp,a1
  add 4,a1
- movbu (xb_tz),d0                 /* g1: while TXGET runs, the builder's tile is ours (editor.s tr_sz / tr_ld) */
+ movbu (xb_tz),d0                 /* g1: while TXGET runs, the builder's tile is ours (grain.s tr_sz / tr_ld) */
  movbu d0,(TG_OWN)
  call TXGET,[d2,d3,a2,a3],28
  clr d1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The firmware's photo border (editor.s `bd_run`) against the exact model (model.py), bit for bit, in om-emu.
+"""The firmware's photo border (borders.s `bd_run`) against the exact model (model.py), bit for bit, in om-emu.
 
     python3 research/border/emu_check.py BUILD_DIR [--out DIR] [--only NAME ...] [--card C]
 

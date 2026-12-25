@@ -558,7 +558,7 @@ function om3Border(img: Float32Array, w: number, h: number, level: number, crop:
   }
 }
 
-/** OM-3 Film Grain (firmware v0.40.2 grain colour g6: editor.s tg_fill, research/grain/tile_model.py G4_SIZE, G6_C). The
+/** OM-3 Film Grain (firmware v0.40.2 grain colour g6: grain.s tg_fill, research/grain/tile_model.py G4_SIZE, G6_C). The
  *  camera adds a colour grain tile in its development: Y = uniform random bytes through a small round filter both ways,
  *  sigma 16 (8-bit): Fine single pixels, Medium 1-3-1, Coarse 1-3-3-1 (v0.40: a w x w box); Cb / Cr at half width and
  *  (from v0.40.2) full height: Fine and Medium 1-1 down, single samples across, Coarse 1-3-3-1 down, 1-6-1 across;

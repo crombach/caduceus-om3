@@ -855,10 +855,10 @@ cv_v0:
  .set CW_SS, 0x7000               /* modes' save (ss_wr): 3,348 B each, made before the locked write (cv_hdr) */
  .set CW_XR, 0x8000               /* u16 xmin, xmax [3][300]: the columns whose span holds the row (empty: 0xffff, 0) */
  .if CV_WRK + CW_SU - CV_STU
- .error "CV_STU (editor.s) is not CV_WRK + CW_SU"
+ .error "CV_STU (filmsmem.s) is not CV_WRK + CW_SU"
  .endif
  .if CV_WRK + CW_SS - CV_STS
- .error "CV_STS (editor.s) is not CV_WRK + CW_SS"
+ .error "CV_STS (filmsmem.s) is not CV_WRK + CW_SS"
  .endif
 
 cv_hs:                            /* the column's update switch for the H&S row (as its case 0x611d04e5): its page (five-point curve, curve5.inc) */

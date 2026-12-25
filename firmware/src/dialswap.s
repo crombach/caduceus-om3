@@ -407,7 +407,7 @@ ds_str:                            /* jmp from editor.s st_stk (the string gette
  mov ds_t_help,a0
  ret [d2],8
 
-ds_ic:                             /* jmp from editor.s ar_ic (d0 the id, d1 its exthu): our row picture, else crop.s
+ds_ic:                             /* jmp from dialkeys.s ar_ic (d0 the id, d1 its exthu): our row picture, else crop.s
                                    * cr_ic as before; a0 <- &descriptor word, retf as ar_ic */
  cmp DS_IC,d1
  beq 1f

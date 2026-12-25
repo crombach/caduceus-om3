@@ -28,20 +28,20 @@ The Border row paints a band of the same width on all four sides of a JPEG: whit
 ## Code and addresses
 | What | Where | Status | Entry |
 |---|---|---|---|
-| `bd_run`, the photo border | editor.s `.ext12`, run by the block's `xb_gs` | camera-tested | [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md) |
+| `bd_run`, the photo border | borders.s `.ext12`, run by the block's `xb_gs` | camera-tested | [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md) |
 | `cr_bdc`, `cr_bdt`, the ratio and crop cut | editor.s | camera-tested | [own ratios](../2026-11-18-the-border-at-the-camera-s-own-ratios.md) |
 | `cr_asp`: the aspect of the photo whose job is in `a1` | crop.s | emulator | [photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md) |
 | Border row: FR_IT 5381, FRB 0x7eb0, class 10 | editor.s | camera-tested | [black borders](../2026-11-18-black-borders-one-border-row-5-5.md) |
-| `bl_gv` (grid read hooks `hook_bga`..`hook_bgd`), `bl_tail` (`hook_blk` 0x611c7922) | editor.s | camera-tested | [preview](../2026-11-17-border-preview-in-live-view-a-frame-line-on.md) |
-| `bl_binit`, `bl_band` (`.hook_band` 0x610f66d3, 7 B), `bz_lv4`, `bz_nol`, `bz_ring` | editor.s | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
-| `bz_page`, `bz_prof`, `bz_tr`, `bz_dot` (`.hook_dot` 0x611d10fb), swatches `bz_ic` | editor.s | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
-| `bz_osd1` (`.hook_evl` 0x601f368f, 9 B), in `.ext1` | editor.s | camera-tested | [see-through](../2026-12-09-border-band-see-through-in-the-viewfinder.md) |
-| `bz_osd2` (`.hook_evm` 0x6020dcaa, 8 B), in `.ext1`: the other level write's OSD1 call (power-on, after playback) | editor.s | emulator only | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
-| `bz_evi` / `bz_evo` (Styles 1 / 2 inset), display word 0xa32da62c, EVF Style setting 453 | editor.s | camera-tested | [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md) |
-| `bz_old` (clear the last band at another rect), `BANDMAX` 56 | editor.s | camera-tested | [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md) |
-| `bz_spl` (the page's whole-screen clear goes round the band), `CLR_MINW` 800 | editor.s | camera-tested | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
-| Grid lines moved into the band's inner rect in the grid's table: `bl_bret`, `BZMAP`, `bz_evq` (the display when the table is built) | editor.s | emulator | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
-| `bz_scr` (may this screen have the band), `bz_off` (clear it), the panel on screen 0x6037e8cc | editor.s `.ext15` | camera-tested | [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md) |
+| `bl_gv` (grid read hooks `hook_bga`..`hook_bgd`), `bl_tail` (`hook_blk` 0x611c7922) | borderlive.s | camera-tested | [preview](../2026-11-17-border-preview-in-live-view-a-frame-line-on.md) |
+| `bl_binit`, `bl_band` (`.hook_band` 0x610f66d3, 7 B), `bz_lv4`, `bz_nol`, `bz_ring` | borderlive.s | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
+| `bz_page`, `bz_prof`, `bz_tr`, `bz_dot` (`.hook_dot` 0x611d10fb), swatches `bz_ic` | borderlive.s | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
+| `bz_osd1` (`.hook_evl` 0x601f368f, 9 B), in `.ext1` | borderlive.s | camera-tested | [see-through](../2026-12-09-border-band-see-through-in-the-viewfinder.md) |
+| `bz_osd2` (`.hook_evm` 0x6020dcaa, 8 B), in `.ext1`: the other level write's OSD1 call (power-on, after playback) | borderlive.s | emulator only | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
+| `bz_evi` / `bz_evo` (Styles 1 / 2 inset), display word 0xa32da62c, EVF Style setting 453 | borderlive.s | camera-tested | [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md) |
+| `bz_old` (clear the last band at another rect), `BANDMAX` 56 | borderlive.s | camera-tested | [Styles 1 / 2](../2026-12-09-border-band-at-viewfinder-styles-1-and-2.md) |
+| `bz_spl` (the page's whole-screen clear goes round the band), `CLR_MINW` 800 | borderlive.s | camera-tested | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
+| Grid lines moved into the band's inner rect in the grid's table: `bl_bret`, `BZMAP`, `bz_evq` (the display when the table is built) | borderlive.s | emulator | [flicker gone](../2026-12-10-border-band-flicker-gone-no-gray-line-grid-cut.md) |
+| `bz_scr` (may this screen have the band), `bz_off` (clear it), the panel on screen 0x6037e8cc | borderlive.s `.ext15` | camera-tested | [#207](../2026-12-18-border-band-only-where-the-live-picture-shows.md) |
 | Model and om-emu check of the photo border | `research/border/model.py`, `emu_check.py` | emulator | [b1](../2026-11-16-photo-borders-b1-a-white-border-row.md) |
 | How the band preview works, layer 0 palette, call frames | `research/border/README.md` | camera-tested | [band preview](../2026-12-08-border-band-preview-issue-127.md) |
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The film's settings as a short code in a JPEG's UserComment (v0.27, editor.s ex_cd1; spec docs/PHOTO_CODE.md):
+"""The film's settings as a short code in a JPEG's UserComment (v0.27, photofilm.s ex_cd1; spec docs/PHOTO_CODE.md):
 "Caduceus FILM n Name om3.1.<43 characters>".
 
 om3.1 = a 64-byte LOOKS.BIN record of the film (card/mkprofiles.py; webapp/src/om3.ts profilesBin), one nibble

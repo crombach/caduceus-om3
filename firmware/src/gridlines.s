@@ -2,7 +2,7 @@
  * each way) and 11 "Ticks" (short marks at the middle of each edge and a small centre cross). firmware/gridlines.py
  * adds them to the lists (validators of 155 / 2047, the Displayed Grid menu records); the movie grid (446) is left
  * alone. framing-lines-3: the rows show our pictures, IC_FG0 + 0 / 1 (fg_ic; framing-lines-1/2: the words "Cross" /
- * "Ticks"), in .ext16 (section 4's GX5-proven gap). The grid builders look the value up (0x611c78c7) and miss, as for a Border's value, so bl_tail (editor.s)
+ * "Ticks"), in .ext16 (section 4's GX5-proven gap). The grid builders look the value up (0x611c78c7) and miss, as for a Border's value, so bl_tail (borderlive.s)
  * takes them and jumps here with the picture's place in bl_q (a crop's strip, after cr_gx). Lines go in bl_r's first
  * slots; a Border's frame follows in the slots left (with a Border, Ticks keeps only its centre cross).
  * research/NOTES.md "Framing lines (#104)". */

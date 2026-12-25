@@ -746,7 +746,7 @@ cr_txt:                           /* `call cr_txt,[d2,d3,a2,a3],24` */
 
 /* ---- Grid lines inside the strip (crop round 2; camera c5: "the gridlines/guides do not match the framing"). The
  * shooting screen's grid reads 269 through cr_gv (a crop -> the ratio it sits in), so its lines are 16:9's (4:3's for
- * 5:4). With a crop set, the border preview's grid read (bl_gv, editor.s) also marks the grid value BL_C: the line
+ * 5:4). With a crop set, the border preview's grid read (bl_gv, borderlive.s) also marks the grid value BL_C: the line
  * lookup misses it, and bl_tail copies the value's own lines (thirds, golden, 6x4) and jumps to cr_gx, which maps
  * them from the picture's place (the table's thirds record) into the crop's strip, centred in it (XPan / 21:9: full
  * width; 5:4: full height), and gives bl_tail the strip as the picture's place, so a Border's frame line sits inside
@@ -1363,7 +1363,7 @@ cr_trim:                          /* `call cr_trim,[],0`, a1 -> {x, y, w, h} (u1
  * (+78) and shows entry code - 1 of the 5-entry list; research/NOTES.md. Removed in round 7.) */
 
 /* ---- Crop round 7: the Border inside the crop (camera, round 6: "the borders get cropped off on the new crop
- * sizes"). bd_run (editor.s) paints the border on the finished buffer, which is the full 4:3 frame: the camera cuts the
+ * sizes"). bd_run (borders.s) paints the border on the finished buffer, which is the full 4:3 frame: the camera cuts the
  * photo it keeps out of it afterwards, so at any other ratio the border's top / bottom or sides fell outside.
  * 2026-11-18 (owner's camera, Border 5: the border cut off at 16:9, 3:2, 1:1 and 3:4, the camera's own ratios): the
  * same for every ratio, from one table by Image Aspect id (cr_bdt).

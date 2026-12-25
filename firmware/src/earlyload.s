@@ -1,5 +1,5 @@
 /* The films loaded from camera memory at the GUI's first state change.
- * Entry points: el_go (from gx_map), el_pick. */
+ * Entry points: el_go (from gx_map), st_claim (which task loads). */
 
 /* ---- Early load: the films from the camera's memory at the GUI's first state change, which comes
  * after the camera's start-up writes and before the shooting screen asks for its label. The card is

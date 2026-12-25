@@ -241,7 +241,7 @@ FD_DEC        = 0x6055aa5c;   /* #91: the camera's per-photo choice, a0 = reques
 FL_BACK       = 0x6108c7aa;   /* #31 fl1: changeLeverSwitch after its first store (mov d3,(0x62b7f7d4)) */
 FL_BACK2      = 0x6108c7b0;   /* #31 fl1: after its second store */
 FNL_MOV       = 0x610b6882;   /* #31 fl2: the lever handler's own movie check (d0 1 = movie) */
-PM_VALF       = 0x610833b3;   /* #137 Picture Mode on a button: the dispatcher's value read (hooked: editor.s ar_get) */
+PM_VALF       = 0x610833b3;   /* #137 Picture Mode on a button: the dispatcher's value read (hooked: dialkeys.s ar_get) */
 PM_OKP        = 0x6109faf7;   /* ... live view's OK press handler (-> state 0x5911) */
 PM_OKR        = 0x6109fbec;   /* ... state 0x5911's OK release handler (opens the control panel) */
 pm_gc         = 0x6119a06b;   /* ... the table post's call of the GUI event message's builder (Film Rolls' hook site) */

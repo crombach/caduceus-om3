@@ -180,7 +180,7 @@ The gate, the digest, the debug log's format check, the notes tool, and the asse
 | `patch-audit` | om-emu's audit finds no patched byte the camera does not load, and no task started at power-on |
 | `static:release-rebuild` | `firmware/patch.py` rebuilds the newest release byte for byte, and `SHA256SUMS` matches |
 | `static:hook-list` | The build's hooks equal `tools/test/hooks.json` |
-| `static:hook-sections` | Each `.hook_*` section in `firmware/src/editor.s` has a hook entry, and the reverse |
+| `static:hook-sections` | Each `.hook_*` section in `firmware/src/editor.s` and the files it includes has a hook entry, and the reverse |
 | `static:changed-bytes` | Every byte that differs from stock lies in a place the build may write |
 | `static:loader-end` | The loader's end word, read from the image, covers every section that uses it |
 | `static:start-up-copy` | Section 6 is loaded no further than 0x60fbd000: what it loads at switch-on delays the viewfinder (#124), so scratch RAM stays above the end word |

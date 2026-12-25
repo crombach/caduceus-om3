@@ -47,7 +47,7 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 | Viewfinder Style 1 / 2 box: table 0x60378140, lookup 0x6117d010, patch site 0x6117d038, `cr_ebt`, `cr_ebx` (`.ext12`) | crop.py, crop.s | camera-tested | [step 3](../2026-12-17-crop-built-in-step-3-viewfinder-style-box.md) |
 | Screen spec ratio byte: `.hook_crg` 0x611cb24d -> `cr_spec` | editor.ld, crop.s | camera-tested | [crop round 3](../2026-11-17-crop-round-3-the-af-target-reproduced-in-om.md) |
 | Live histogram: `.hook_crh` 0x60dc4bb1 -> `cr_dhm`, `cr_trim` | editor.ld, crop.s | camera-tested | [crop round 5](../2026-11-17-crop-round-5-the-live-histogram-the-display.md) |
-| Border inside the crop: `cr_bdc`, `cr_bdt` (called by `bd_run`) | crop.s, editor.s | camera-tested | [borders area](borders.md) |
+| Border inside the crop: `cr_bdc`, `cr_bdt` (called by `bd_run`) | crop.s, borders.s | camera-tested | [borders area](borders.md) |
 | Playback label: `.hook_crk` 0x6111341e (`cr_pbk1`), picture swap in `cr_ic` (`.hook_ic`), `cr_pll` removed | editor.ld, crop.s | camera-tested | [round 9b](../2026-11-17-crop-round-9b-the-reboot-round-9c.md) |
 | Quality label: `.hook_crq` 0x60c7c18a (`cr_pqo`), `.hook_crr` 0x611133cd (`cr_pqg`) | editor.ld, crop.s | camera-tested | [round 10](../2026-11-17-crop-round-10-the-playback-quality-label.md) |
 | Magnify (#97): `.hook_cz1` 0x60c15483, `.hook_cz2` 0x60c13f97 (`cr_za1`, `cr_za2`, `cr_zm`); `.hook_czl` 0x60c140a6 (`cr_zl`, `cr_zb`) | editor.ld, crop.s | camera-tested | [step 4](../2026-12-17-crop-built-in-step-4-subject-frames-and-magnify.md) |

@@ -436,7 +436,7 @@ def build(defaults, testfile, out):
     for i, st in enumerate(zc):
         bw += [' .balign 4', f'zc_p{i}:', db(st).rstrip('\n')]
     (out / 'bwg.inc').write_text('\n'.join(bw) + '\n')
-    # #127 step 8: the Border row's ends in Shading's layout (editor.s bz_ic / bzs_ent)
+    # #127 step 8: the Border row's ends in Shading's layout (borderlive.s bz_ic / bzs_ent)
     bz = ['.balign 4', 'bzs_ent:', ' .long ' + ', '.join(f'bzs_d{i}' for i in range(4))]
     bzs = [(mkicons.encode11(bytes(px.flatten().tolist()), w, h), w, h) for px, w, h in mkicons.band_swatches()]
     for i, (st, w, h) in enumerate(bzs):
@@ -634,7 +634,7 @@ def build(defaults, testfile, out):
         struct.pack_into('<I', m, o(a) + 2, sy['it_tab'])
         m[o(c) + 1] = 27                         # menu-order: the stock 17 + our 10 (NR, VF, AB, GL, FR, HL, GS, MX, SW, ST)
     # v0.24 film list: item 111's option lists (title / left column / strip, 48 x 12 B) -> fl_l0..2 (the stock 48, then
-    # the films, written by editor.s), and setting 901's value table entry (COLOR 1-4) -> fl_rec, 4 + 20 records
+    # the films, written by filmlist.s), and setting 901's value table entry (COLOR 1-4) -> fl_rec, 4 + 20 records
     e = struct.unpack_from('<10I', m, o(sy['it_tab']))
     assert e[0] == 111 and (e[3], e[6], e[9]) == (48, 48, 48), e
     for at, name in ((8, 'fl_l0'), (20, 'fl_l1'), (32, 'fl_l2')):
@@ -861,7 +861,7 @@ def build(defaults, testfile, out):
         assert tab == bytes(m[o(stock):o(stock) + 40]) + tab[40:48] + bytes(m[o(stock) + 48:o(stock) + 88]) or True
         struct.pack_into('<I', m, o(a) + 2, sy[name])
         m[o(a) + 7] = 22
-    # v0.27 arrow keys (editor.s "v0.27 arrow keys"; research/NOTES.md): all four in the stills Button Function menu
+    # v0.27 arrow keys (dialkeys.s "v0.27 arrow keys"; research/NOTES.md): all four in the stills Button Function menu
     u32 = lambda a, n=1: struct.unpack_from(f'<{n}I', m, o(a))
     VAL = 0x6061912c
     vrec = {struct.unpack_from('<H', m, o(VAL) + 20 * i)[0]: VAL + 20 * i for i in range(1712)}
@@ -932,7 +932,7 @@ def build(defaults, testfile, out):
         struct.pack_into('<I', r, 4, (pic << 16) | 0xc)
         struct.pack_into('<I', r, 20, struct.unpack_from('<I', recs[rs.index(158)], 20)[0])   # ✥'s diagram (the whole pad)
         recs.append(r)
-    # v0.27 Creative Dial rows (editor.s "dial rows"): options Normal / COLOR 1-4 / FILM 1-20 (value DV0 + code)
+    # v0.27 Creative Dial rows (dialkeys.s "dial rows"): options Normal / COLOR 1-4 / FILM 1-20 (value DV0 + code)
     # dr3 (owner): each position -> Normal (its own mode) / CRT / ART / COLOR / MONO; on COLOR it keeps its own choice
     DV1, OBJ = 3900, 0x61570e04
     dcodes = [0, 1, 2, 3, 4]
@@ -975,7 +975,7 @@ def build(defaults, testfile, out):
         struct.pack_into('<I', r, 4, ((0x7fe3 + k) << 16) | 0xc)
         struct.pack_into('<2I', r, 12, sy['dm_lab'], NOPT)
         recs.append(r)
-    # v0.27 polish 2: body diagrams composed by the camera (editor.s dg_get, firmware/diagrams.py) for the rows whose
+    # v0.27 polish 2: body diagrams composed by the camera (diagrams.s dg_get, firmware/diagrams.py) for the rows whose
     #   control or place on the page differs from the stock pictures': ▲ ◀ ▶ ▼ L-Fn CRT ART COLOR MONO
     #   Delete (stills and movie) and the movie L-Fn
     sys.path.insert(0, str(ROOT / 'firmware'))
@@ -1153,7 +1153,7 @@ def build(defaults, testfile, out):
     (out / 'GUIDES.BIN').write_bytes(bytes(g))
     # films in camera memory, step 2: GUIDES.BIN, LABELS.BIN and TONES.BIN built into the firmware, in the GX4-proven
     # reserve after ext12 (0x60f99800..0x6103f000, camera-tested 2026-11-12); the loader's end word raised to cover them;
-    # bf_tab (editor.s) gets each one's address and size, and the wrappers serve them for the card's names
+    # bf_tab (filmsmem.s) gets each one's address and size, and the wrappers serve them for the card's names
     at, vt = EXT12[1], sy['bf_tab']
     for i, f in enumerate(('GUIDES.BIN', 'LABELS.BIN', 'TONES.BIN')):
         b = (out / f).read_bytes()

@@ -390,7 +390,7 @@ ls_str:                           /* jmp from editor.s st_stk (the string getter
  mov lu_t_name,a0
  ret [d2],8
 
-ls_ic:                            /* jmp from editor.s ar_ic (d0 the id, d1 its exthu): our picture, else dialswap.s
+ls_ic:                            /* jmp from dialkeys.s ar_ic (d0 the id, d1 its exthu): our picture, else dialswap.s
                                    * ds_ic as before; a0 <- &descriptor word, retf as ar_ic */
  cmp LS_IC,d1
  beq 1f

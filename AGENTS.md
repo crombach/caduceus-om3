@@ -15,7 +15,7 @@ contributor's. Send "the owner's call" items to the owner through the contributo
 
 | Where | What |
 |---|---|
-| `firmware/` | The patch: `src/editor.s` (flash hooks and code), `src/xblock.s` (the code block loaded from `OM3MOD/GUIDES.BIN`), `src/editor.ld`, `build.py`, `patch.py` (the user-facing patcher). |
+| `firmware/` | The patch: `src/editor.s` (flash hooks, shared code, and the feature files it includes), `src/xblock.s` (the code block loaded from `OM3MOD/GUIDES.BIN`), `src/editor.ld`, `build.py`, `patch.py` (the user-facing patcher). |
 | `card/` | Makers for the card files (`GUIDES.BIN`, `LABELS.BIN`, `LOOKS.BIN`, `CURVES.BIN`, `FILMISO.BIN`, and `FILMS.BIN`, all of the films' files in one). |
 | `webapp/` | LookLab, the web app (Vite / TypeScript). The live site is `looklab/` on `main` (GitHub Pages). |
 | `debug-log/` | `DEBUG.TXT` and how to send a debug log. Every release folder carries `DEBUG.TXT`. |

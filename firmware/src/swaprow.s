@@ -477,7 +477,7 @@ lg_swl:
 hl_c0:
  .space 512
 
-/* tg_g4bw: black and white films' grain tile parameters (editor.s tg_fill with tg_own + 8, from xb_tex): */
+/* tg_g4bw: black and white films' grain tile parameters (grain.s tg_fill with tg_own + 8, from xb_tex): */
  .balign 4
 tg_g4bw:
  /* tg_g4p's three rows with Cb / Cr K 0, add (128 << 16) + 32768,

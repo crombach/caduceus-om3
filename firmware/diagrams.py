@@ -5,7 +5,7 @@ and highlights must point at the right control).
 The camera's diagrams (422 x 446, ids 0x3f7b..0x3f83, one per stock row) have the highlight and the leader line drawn
 in; the line ends at the right edge at the row's place on its page (7 rows a page: rows 29 + 64 * pos .. +3). They are
 not in the firmware file as stored (the camera unpacks them at start-up), so the camera composes ours at run time
-(editor.s `dg_get`) from its own pictures, by the programs below: a base picture, up to two other stock pictures to copy
+(diagrams.s `dg_get`) from its own pictures, by the programs below: a base picture, up to two other stock pictures to copy
 rectangles from (same place), solid fills, and stamps (our own drawing: line corners, the Creative Dial highlight).
 Only numbers live here; no camera graphics. `compose()` is the same composition in Python, to check the camera's result.
 

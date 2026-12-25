@@ -114,20 +114,20 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x60457578 | hook_ex | The per-shot EXIF fill after Artist and Copyright: mov (8,sp),a0, movhu (37666,a0),d0. | ex_hook writes the film name into ImageDescription and UserComment when COLOR k holds a film. | 2026-11-10-v0-27-buttons-release-plan-and-first-research.md |
 | 0x6046b8bb | hook_lv | Record to development request, Art Effect gate: checks record+234 and record+644, then the picture mode (record+250). | Same checks in fewer bytes, plus COLOR (mode 11) goes to s_lv. | editor.s |
 | 0x604955f1 | hook_cl | Request configuration at 0x604955f1 calls a getter (12 byte frame, a0 = context). | s_cl asks the code block to mark a plain COLOR still for the camera grain. | editor.s |
-| 0x604b7730 | hook_su | The still set-up thunk calls 0x604b97db,[d2,d3,a2,a3],136. | xs_su runs the stock set-up, then the code block adds a grain texture for COLOR stills with Grain. | editor.s |
-| 0x604b8d91 | hook_wl | The work-list builder reads the job key: mov d3,a0, mov (a0),a0, mov (5352,a0),d2. | s_wl lets the code block give Grainy Film II's key for the list pick only. | editor.s |
-| 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | editor.s |
-| 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | editor.s |
+| 0x604b7730 | hook_su | The still set-up thunk calls 0x604b97db,[d2,d3,a2,a3],136. | xs_su runs the stock set-up, then the code block adds a grain texture for COLOR stills with Grain. | grain.s |
+| 0x604b8d91 | hook_wl | The work-list builder reads the job key: mov d3,a0, mov (a0),a0, mov (5352,a0),d2. | s_wl lets the code block give Grainy Film II's key for the list pick only. | grain.s |
+| 0x604cf156 | hook_trs | The texture builder 0x604cf0b9 calls 0x601d7546,[d2,d3,a2],16 for the grain tile size. | tr_sz returns our 1536 x 1536 tile size and format while our texture is asked for. | grain.s |
+| 0x604cf1a4 | hook_trl | The texture builder calls 0x604ce6c9,[d2,d3,a2,a3],24 to load the grain tile. | tr_ld writes our own grain tile into the buffer instead, while our texture is asked for. | grain.s |
 | 0x605048c1 | hook_wt | mov (48,a0),a1, mov 600,d0 in the combiner context (job key at +48). | s_wt handles job key 11 (COLOR) through the code block, else the stock path. | editor.s |
-| 0x60504b5d | hook_sel2 | The combiner set-up calls the selector 0x6052cf39,[d2,a2],12. | s_sel2 asks the code block to answer combiner 1 for textured COLOR development. | editor.s |
-| 0x605053cc | hook_c1e | End of the combiner set-up tail: mov d0,(152,a2), ret [d2,d3,a2,a3],28. | s_c1e runs the stock store, then the code block restores COLOR's chroma when flagged. | editor.s |
+| 0x60504b5d | hook_sel2 | The combiner set-up calls the selector 0x6052cf39,[d2,a2],12. | s_sel2 asks the code block to answer combiner 1 for textured COLOR development. | grain.s |
+| 0x605053cc | hook_c1e | End of the combiner set-up tail: mov d0,(152,a2), ret [d2,d3,a2,a3],28. | s_c1e runs the stock store, then the code block restores COLOR's chroma when flagged. | grain.s |
 | 0x6051485a | hook_mx | The matrix function calls 0x605144ef,[d2,d3,a2,a3],20 (row scaling). | mx_g runs the colour mix for a COLOR job once section 6 is in, else the stock call. | colourmix.inc |
 | 0x60516c89 | hook_gs | The RGB gamma stage calls its curve copier 0x605169a4,[d2,d3,a2,a3],32. | gs_g hands the copier our finished curves for a COLOR job once section 6 is in, else the stock call. | livetone.s |
 | 0x60518615 | hook_color | The Hue/lightness builder 0x60518381 makes a single call 0x60518615,[d2,d3,a2,a3],96 (color_builder). | hl_pp runs the stock call, then applies Hue and Light into the output records. | 2026-11-04-proven-on-the-camera.md |
 | 0x605197d7 | hook_tone | mov d3,a0, call 0x60518fa4,[d2,d3,a2,a3],56. | tn_g runs the tone change once section 5 and 6 are in. | editor.s |
-| 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | editor.s |
+| 0x6054fffd | hook_dp1 | Development parameters +323 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g1 answers Detail Priority for a photo that takes our grain texture. | grain.s |
 | 0x60555e50 | hook_fx | movbu (a1),d0, cmp 0,d0, blt 0x60555ebc (capture flags read). | s_cap lets the code block set capture flags for the Extras effects. | editor.s |
-| 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | editor.s |
+| 0x60558041 | hook_dp2 | Capture +7482 calls 0x6055aa5c,[d2,d3,a2,a3],40 (Low ISO Processing choice). | fd_g2 answers Detail Priority for a photo that takes our grain texture. | grain.s |
 | 0x60903ff5 | hook_cgw | The AF module's point window 0x60903e88, after the photo branch's table read: mov sp,a0; add 30,a0; movhu (a0),d0 ((28,sp) rows, (30,sp) columns, d2 the settings block). | cr_afw gives the crops their strip's rows / columns, so AF picks no point in the bars. | crop.s |
 | 0x609b3c2c | hook_cai | The AF module's Image Aspect read 0x609b3c1f: mov d0,d1; extbu d1; cmp 10,d1; bne +4 (17:9 already goes as 16:9). | cr_afi gives XPan / 21:9 to the AF module as 16:9, 5:4 as 4:3. | crop.s |
 | 0x60b8798b | hook_set | The facade SetValue calls the settings manager 0x60bb528f,[d2,d3,a2,a3],68. | cv_sv keeps the camera's H&S values while our rgb-curves page is on, else sl_set. | editor.s |
@@ -215,4 +215,4 @@ Each row is a place in stock code where we overwrite a few bytes to jump into ou
 | 0x6129212f | hook_cak | The AF target screens' area lookup 0x6129212b: mov 0x615ee5c0,a2 (the area table). | cr_akr looks the area up in a copy with rows for XPan, 21:9 and 5:4. | crop.s |
 | 0x612926ad | hook_caq | The AF target step 0x612926b2's key: mov d2,d0; extbu d0; ret [d2,d3,a2],32. | cr_akq gives the step the crop's key (also at the half-size area, setting 34). | crop.s |
 | 0x6129ba07 | hook_pmod | COLOR profile changed?: clr d3, mov 0x6037ec10,a2. | fl_pmod makes a COLOR holding a film follow its own settings flag, else ed_pmod. | editor.s |
-| 0x612a8db3 | hook_tch | A touch re-arms the idle timer: call 0x612970e8,[d2,d3],12 (d0 timer id, d1 ms). | s_tch extends Picture Mode's touch timer from 8000 to 30000 ms. | editor.s |
+| 0x612a8db3 | hook_tch | A touch re-arms the idle timer: call 0x612970e8,[d2,d3],12 (d0 timer id, d1 ms). | s_tch extends Picture Mode's touch timer from 8000 to 30000 ms. | grain.s |

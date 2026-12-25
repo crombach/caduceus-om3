@@ -400,7 +400,7 @@ Stock: OLY_E_147_1100_0000_0000_3.BIN sha 8c133084…696d, main 5e8d376e…7d59.
   owner 2026-11-19: "That works really well") with `firmware/VERSION` "v0.40.2". E1479999.BIN da59432c…4d7b;
   `patch.py --release v0.40.2` makes it byte for byte. The shorter version name moves the code after `lg_ver` (ext13)
   by 24 bytes; nothing else differs.
-- Grain colour g6 (editor.s `tg_bnd`, `tg_vt`, `tg_h6c`, `tg_g4p`; model `research/grain/tile_model.py` G6_C, g6_tile):
+- Grain colour g6 (grain.s `tg_bnd`, `tg_vt`, `tg_h6c`, `tg_g4p`; model `research/grain/tile_model.py` G6_C, g6_tile):
   Cb / Cr made on every band row (g4: every other row, each serving two pixel rows), vertical taps on full rows (Fine /
   Medium 1-1, Coarse 1-3-3-1), horizontal on the 2-px samples (Fine / Medium 1, Coarse 1-6-1); Cr sigma 9 (Cb 16). Y
   as v0.40.1 byte for byte. Cb / Cr rings of 3 rows: work buffer 15,832 B.
@@ -414,11 +414,11 @@ Stock: OLY_E_147_1100_0000_0000_3.BIN sha 8c133084…696d, main 5e8d376e…7d59.
 
 - Firmware: the combined test build's sources (E1479999.BIN 4f7393a5…3ecd, camera-tested 2026-11-19) with
   `firmware/VERSION` "v0.40.1". E1479999.BIN 0df560d2…fd41; `patch.py --release v0.40.1` makes it byte for byte.
-- Grain g4 (editor.s `tg_fill` and friends, ext12 / ext13; model `research/grain/tile_model.py` G4_SIZE): round
+- Grain g4 (grain.s `tg_fill` and friends, ext12 / ext13; model `research/grain/tile_model.py` G4_SIZE): round
   separable filters (Fine 1, Medium 1-3-1, Coarse 1-3-3-1; Cb / Cr at half size, Coarse 1-3-1) instead of the w x w
   box, and rows 128..767 from 40 x 128 px blocks of the 128-row band (some upside down, joins crossfaded) instead of
   full-width strips. Same tile format and levels. Loader end word 0x60fbf000 (GX4-proven reserve).
-- #88 (editor.s `fw_*`, ext13): a film's A-B / G-M is written as the camera's stills WB fine-tune for the film's WB
+- #88 (filmwb.s `fw_*`, ext13): a film's A-B / G-M is written as the camera's stills WB fine-tune for the film's WB
   mode (table 0x615d1944) when the film is picked (`fw_apply` -> `fw_ft`), kept back into the film when it is left
   (`fw_keep` -> `fw_kft`), synced at each half-press (`fw_sync`, the first one of a power-on writes) and when
   Picture Mode opens (`fw_pm`); `wb_get` no longer adds it. A new film set re-applies the on-screen film's WB (`fw_nf`).
@@ -631,7 +631,7 @@ probe mp1", "Films in camera memory, step 1 (f1)" and "step 2 (f2)").
   byte 0xa32bfb32 is 1 (the return to shooting after a menu / Picture Mode, and the power-off); its checksum and load
   cover the whole image; the camera's items end at offset 0x39465. Probe mp1 (`experiment/m-store-probe`) proved a
   tail write survives two battery pulls on the camera.
-- The user block (`ub_*`, end of `editor.s`, ext12) at M + 0x3A000, 3,912 B: 'OM3U', version 1, CRC-32, generation, a
+- The user block (`ub_*`, `filmsmem.s`, ext12) at M + 0x3A000, 3,912 B: 'OM3U', version 1, CRC-32, generation, a
   ring of 16 film-set identities (CRC-32 of a LOOKS image's bytes 32..), then the LOOKS / EDITS / BUNDLES images.
   `sd_load` calls `ub_bun` (Extras) and `ub_pfl` (in place of pf_load: films from the block, or from the card when new
   or when there is no block; edits from the block after fl_mk2; then `ub_put`); `ed_trig` calls `ub_save` in place of
@@ -639,7 +639,7 @@ probe mp1", "Films in camera memory, step 1 (f1)" and "step 2 (f2)").
   ed_save, fl_save, pf_save and pf_load are unused now. Format: `docs/FORMATS.md`.
 - GUIDES / LABELS / TONES built in: build.py puts them after ext12 in the GX4-proven reserve (0x60f99800..0x60fa26e0)
   and raises the loader's end word 0x60045e9c to 0x60fa3000; `bf_tab` holds their addresses and sizes. editor.ld names
-  the camera's file functions OS_FOPEN / OS_FCLOSE / OS_FSEEK / OS_FTELL / OS_FREAD; `fopen` .. `fclose` in editor.s
+  the camera's file functions OS_FOPEN / OS_FCLOSE / OS_FSEEK / OS_FTELL / OS_FREAD; `fopen` .. `ftell` in filmsmem.s and `fclose` in filmsfile.s
   wrap them (same frames) and serve the three names from the firmware; the code block links to the wrappers.
 - Frames: a function that calls another keeps (0,sp) free (ub_chk / ub_bun / ub_put / vf_new: 20, not 16).
 - om-emu: `session_ed1.mjs` `NV_FILE=` (S-NVRAM: native saves, kept between runs), `poweroff`, `pokep:OFF=HEX`, `WLIVE=1`.

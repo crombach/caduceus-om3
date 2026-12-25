@@ -34,7 +34,7 @@ HINT = 'Split Tone'                       # v0.41-a4 / a5 (owner, a3 on the came
 
 
 GREY = (128, 128, 128)                    # no tint
-TINT_HUE = [60, 35, 18, 0, 309, 270, 235, 205, 180, 155, 120, 85]   # the tints' own hues (editor.s st_k), tints 0..11
+TINT_HUE = [60, 35, 18, 0, 309, 270, 235, 205, 180, 155, 120, 85]   # the tints' own hues (splittone.s st_k), tints 0..11
 TENTH = 6554                              # 1 / 10 x 65536 (hvbars.s hv_mix)
 
 

@@ -41,8 +41,8 @@ The film's tone and color settings on COLOR 1-4: the Tone Curve row (five points
 | `cf_get`, `cf_set`, `cf_draw`, `cf_def`, `cf_bw`: the camera's Color Filter row on COLOR 1-4, only on B&W | filterrow.s | camera-tested | [Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md) |
 | `hue_tab`, made by `research/hue-steps/hue_table.py` | editor.s | camera-tested | [test 4](../2026-12-15-172-even-hue-steps-test-4-camera-result.md) |
 | H/S/L bar: `hb_rd`, palette 62 entries 108..120. Gradients: `hv_pub` (CPU 0), `hv_view` (CPU 1) | hbar.s, hvbars.s, `card/mkhbar.py` | camera-tested | [bar round 3](../2026-11-22-the-h-s-l-bar-round-3-h3-solid-colours-400-x.md), [gradients](../2026-12-14-openvg-function-table-and-gradient-bars.md) |
-| WB shift: `fw_wbg` (photo reads), `fw_get` / `fw_ued` (the camera's screens) | editor.s | camera-tested | [separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md) |
-| WB '*': `fw_dif`, `fw_star`, `fw_ttl` (WB menu, left), `fw_dst` (panel, shooting screen) | editor.s | camera-tested | [#208](../2026-12-18-wb-star-on-a-film-means-changed.md) |
+| WB shift: `fw_wbg` (photo reads), `fw_get` / `fw_ued` (the camera's screens) | filmwb.s | camera-tested | [separate shifts](../2026-11-21-separate-wb-shifts-for-films-and-the-camera.md) |
+| WB '*': `fw_dif`, `fw_star`, `fw_ttl` (WB menu, left), `fw_dst` (panel, shooting screen) | filmwb.s | camera-tested | [#208](../2026-12-18-wb-star-on-a-film-means-changed.md) |
 | Exact models of the curves and the mix | `research/rgbcurves/model.py`, `research/colourmix/model.py` | emulator | [RGB curves](../2026-11-15-per-film-r-g-b-tone-curves-build.md) |
 
 ## Rules and dead ends

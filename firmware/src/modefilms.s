@@ -1,6 +1,7 @@
 /* Each shooting mode's own films and settings: the label during a live dial turn, the custom modes' films, and the
  * settings kept for each mode.
- * Entry points: cm_init, cm_hp (a half-press), cm_code (the mode now), cm_ld, ss_ld, ss_photo. */
+ * Entry points: cm_hp (each shutter event), cm_ld and ss_ld (read the records once a power-on), ss_photo (is this
+ * a photo mode). */
 .section .ext12,"ax"
 
 /* ---- The shooting screen's label during a live dial turn (#54, owner 2026-11-15: no picture while the switch waits).

@@ -1,4 +1,4 @@
-"""Exact integer model of our colour grain tile (firmware/src/editor.s `tg_fill`, better grain g1..g4).
+"""Exact integer model of our colour grain tile (firmware/src/grain.s `tg_fill`, better grain g1..g4).
 
 The tile: 1536 x 1536 YCbYCr 4:2:2 (3072 bytes a row), Y = 48 + noise, Cb / Cr = 128 + noise, each noise a w x w box
 sum of uniform random bytes (w = the Grain Size 1..3, Cb / Cr (w + 1) // 2 at half width and half height), seamless in
