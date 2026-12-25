@@ -9,11 +9,12 @@ issues: [203, 155]
 ## Films as native COLOR profiles: the camera can store, save and recall a film itself (emulator only)
 
 **A film can be COLOR number 5 to 24.** The camera then stores it, saves it to a custom mode, recalls it and restores it
-at power-on with its own code. COLOR 1-4 keep their own values. A throwaway patch of the stock 1.1 image with one film
-(picture mode 66, COLOR number 5) shows this in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`,
+at power-on with its own code. The camera's own pages edit and reset it. COLOR 1-4 keep their own values. A throwaway
+patch of the stock 1.1 image with two films (picture modes 66 and 67, COLOR numbers 5 and 6) shows this in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`,
 `ss_*`). Nothing here has run on a camera.
 
-Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `research/films-native/proto.py`.
+Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `research/films-native/proto.py` and
+`film.s`.
 
 ### Results (om-emu)
 
@@ -23,6 +24,7 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `re
 | Assign to C1, pick COLOR 1 in P, turn to C1, back to P | C1 has the film, P has COLOR 1. |
 | Creative Dial off COLOR and back, mode dial to A | The film comes back. |
 | Power cycle | The film is still on. |
+| Each of the two films: change a saturation, a shadow, and the shading. Hold OK on the tone page, then on the name. | Only that film's record changes. A reset gives the film's values as built, not COLOR 2's. All 72 COLOR settings are unchanged. |
 | Stock firmware started on those settings | It starts and runs. The picture mode label is wrong (ART16) until another mode is picked. |
 | Stock firmware turned to that C1 | It falls back to COLOR 4. All 72 COLOR settings are unchanged. |
 | Control: the pick check on the stock image | Fails, as it must. |
@@ -42,18 +44,38 @@ is a deduction. The loader itself was not run.
 - **Engine.** Key 38017 still reads 11, so its readers need no change. The profile number (key 63153, setting 903) reads
   5 or more. The capture's reader 0x604568fd gives an unknown number the same code as COLOR 1 (analysis).
 
-### Picture Mode rows (partly shown)
+### Picture Mode rows
 
-- The row list is a hash switch at 0x61533520, keyed by picture mode + 1, bound at 0x611bd87e. Without an entry the film
-  gets the Art Filter's rows. With one it gets all of COLOR's.
-- Two more jump tables have the same bound: 0x6153346c (code 0x611bd9a4) and 0x61645990 (code 0x612cc942).
-- Contrast, Sharpness and Shading find their setting in `{picture mode, setting id}` tables: 0x61536434, 0x61536394,
-  0x6153676c, and for the '*' 0x6154cc40, 0x6154cc00, 0x6154cba0. The film's Shading and Sharpness showed its values.
-- **Dead end: pointing these rows at the current settings.** Setting 1016 (Shading) has no validator, so one step took
-  it from 2 to 12.
-- **Not solved:** the saturation and Highlight & Shadow pages wrote into COLOR 2, the profile the film stood in for.
-- The '*' comes from 0x6129ba07, a table per COLOR. A changed COLOR setting refreshes only if that COLOR is on
-  (0x60400fdb and its siblings). A film needs its own of each.
+**All films borrow COLOR 2's setting ids, and three small hooks send those ids to the film's own record.** The ids keep
+their valid ranges, and the pages need no code of ours.
+
+| Hook | Job |
+|---|---|
+| 0x603f0111 | The menus' read. Gives the film's value. |
+| 0x603f011a | The menus' write. Changes the film's record, then runs the refresh. |
+| 0x60b86e7f, the call in GetDefault | Gives the film's value as built. The held OK, the '*', and the "Reset [OK Hold]" guide use it. |
+
+The engine reads through 0x603f34ec, not through these, so it is not affected.
+
+The pages look up the picture mode in these places. Each needs the films:
+
+- The row list, a hash switch at 0x61533520 keyed by picture mode + 1, bound at 0x611bd87e.
+- Two jump tables with the same bound: 0x6153346c (code 0x611bd9a4) and 0x61645990 (code 0x612cc942).
+- The `{picture mode, setting id}` tables. COLOR 2's entry is 8 bytes after 0x61536454, 0x615363b4, 0x6153678c,
+  0x6154cc60, 0x6154cc20, 0x6154cbc0, 0x615366ec, 0x6153674c, and 0x6154cb50.
+- The held-OK reset table 0x61536324.
+- The Highlight & Shadow page: 0x6129ba5c finds the ids in 0x615fe74c, `{picture mode, cursor id, shadow, highlight and
+  midtone ids}` in 20-byte rows. Without an entry the page shows 0.
+- The '*': 0x6129ba07, with one id table per COLOR (COLOR 2: 0x6037eca0).
+- `cmp 55` / `cmp 56` pairs at 0x611d0e2e, 0x611d1872, 0x61234c9f, 0x61234cbc, 0x612ce11c, and 0x612cf5c0.
+
+OK held on the Shading Effect row changes nothing, on a film and on stock COLOR 2.
+
+Not covered: the White Balance row, INFO on the tone page, and `cmp` sites at 0x60bb4e60, 0x60bb5107, 0x60bb6831,
+0x60c1be6f, and 0x612b052e. The two films stand in COLOR 2's and COLOR 3's places, so the picker still names them so.
+
+Dead end: pointing the rows at the current settings. Setting 1016 (Shading) has no validator, so one step took it from
+2 to 12.
 
 ### RAW Data Edit (#155, analysis)
 
@@ -80,8 +102,8 @@ because every reader of the mode would need a mapping. The converter removes tha
 
 Open, in the order they can stop the build:
 
-1. **Where a film's edits live.** The rows need setting ids with validators. Likely our own ids, answered by our getter
-   and setter.
+1. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
+   keeps the film's number but not its edits.
 2. **Code space.** Full rows for 20 films in 111, 901, 504 and 505 take about 14.6 KB. `.ext12` had about 3 KB free when
    last recorded. Answering films inside the four converters (0x604050be, 0x604050e5, 0x6040539a, 0x604053c8) would
    avoid the rows.

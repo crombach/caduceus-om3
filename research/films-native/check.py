@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Checks the native film prototype (#203) in om-emu: check.py OUT_DIR. WORKERS=N cameras run at a time (default 3,
+"""Checks the native film prototype (#203) in om-emu: check.py OUT_DIR [CHECK ...]. WORKERS=N cameras run at a time (default 3,
 about 1 GB each).
 
 Builds the prototype from the stock image, so none of our own custom-mode repairs are in it. Prints a line per check and
 exits 1 if one is not as expected. The control runs the pick check on the stock image, where it must fail.
 """
-import concurrent.futures as cf, os, pathlib, shutil, struct, subprocess, sys
+import concurrent.futures as cf, os, pathlib, re, shutil, struct, subprocess, sys
 
+from proto_films import FILMS
 from serve import job as start
 from settings_dump import WORDS
 
@@ -28,7 +29,7 @@ number = lambda n: f'expect:val:903={n}'                              # the COLO
 setting = lambda i, *values: store(WORDS + 4 * i, *values)
 # proto.py's FILM, in the camera's current settings
 FILM = ' '.join([number(5), setting(916, -2, 1, 0, -1, 2, -2, 1, -1, 0, 1, 2, -1), setting(7, -1, 1), setting(1016, 2),
-                 setting(382, 2, 1), setting(690, -1)])
+                 setting(382, 1, 2), setting(690, -1)])
 COLOR_1 = ' '.join([number(1), setting(916, *[0] * 12), setting(7, 0, 0), setting(1016, 0)])
 SAT = [[0] * 12, [1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1], [4] * 5 + [3] + [4] * 6, [-4, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, -4]]
 TONE = [0, 0, 0, 3, 0, -3, 4, 0, -4, -3, 0, 3]                       # highlights, midtones, shadows of COLOR 1-4
@@ -38,9 +39,37 @@ S1 = 's1 wait wait'
 out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
 stock, film = out / 'stock.bin', out / 'film.bin'
 shutil.copy(os.environ['OM3_MAIN'], stock)
-subprocess.run([sys.executable, HERE / 'proto.py', film], check=True)
+made = subprocess.run([sys.executable, HERE / 'proto.py', film], check=True, stdout=subprocess.PIPE, text=True).stdout
+RECORDS = int(re.search(r'records (0x\w+)', made)[1], 16)
 job = lambda name, image, tokens, nv=None: {'image': str(image), 'name': name, 'runs': {'x': tokens}, 'nv': nv and str(nv)}
+
+
+def edits(film_no):
+    """Changes three rows of a film and resets them. Each step changes this film's record only, never a COLOR."""
+    rows = [list(f) for f in FILMS]
+    r = rows[film_no]
+    SATURATION, SHADING, SHADOWS = 0, 12, 15               # places in a record
+    kept = lambda: f'{store(RECORDS, *sum(rows, []))} {COLORS}'
+    pick = PICK.replace('right wait', 'right wait ' * (film_no + 1))
+    t = [S1, pick, number(5 + film_no), 'ok wait ok wait down wait main+1 wait']
+    r[SATURATION] += 1
+    t += [kept(), 'down wait main+1 wait']
+    r[SHADOWS] += 1
+    t += [kept(), 'hold:ok wait wait']
+    r[SHADOWS] -= 1
+    t += [kept(), 'down wait main+1 wait']
+    r[SHADING] += 1
+    t += [kept(), 'hold:ok wait wait', kept(), 'up wait up wait up wait hold:ok wait wait']    # OK held on the name
+    rows = [list(f) for f in FILMS]
+    return ' '.join(t + [kept()])
+
+
+# stock: OK held on COLOR 2's Shading Effect row changes nothing (setting 913)
+SHADING_HELD = f"{S1} {PICK} ok wait ok wait {'down wait ' * 3}main+1 wait {setting(913, 1)} hold:ok wait wait {setting(913, 1)}"
 FIRST = [
+    job('edits-film-1', film, edits(0)),
+    job('edits-film-2', film, edits(1)),
+    job('stock-shading-held', stock, SHADING_HELD),
     job('pick', film, f'{S1} {PICK} {FILM} {COLORS} poweroff'),
     job('custom-mode', film, f'{S1} {PICK} {ASSIGN_C1} {BACK} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS} poweroff'),
     job('dials', film, f'{S1} {PICK} cdial:2 wait wait {S1} {setting(897, 898)} {number(0)} cdial:1 wait wait {S1} {FILM} {DIAL(A)} {FILM}'),
@@ -53,6 +82,9 @@ THEN = [
         out / 'custom-mode-x.nv'),
 ]
 CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else
+
+if sys.argv[2:]:                                        # only the checks named
+    FIRST, THEN = ([j for j in jobs if j['name'] in sys.argv[2:]] for jobs in (FIRST, THEN))
 
 
 def check(j):
