@@ -46,7 +46,8 @@
  .set HR_GAIN, 66                 /* the edge glow's strength (research tune_one.py) */
 
 /* hl_sel: `call hl_sel,[d2,d3,a2,a3],124`, a0 = buffer record, d0 = strength | radius << 8 (the
- * capture passes each COLOR's Halation Radius, rz_eff), d1 = the photo's Border (-5..5, anything else: none).
+ * capture passes each COLOR's Halation Radius, rz_eff), d1 = the photo's Border (-5..5, anything else: none),
+ * a1 = the photo's job (crop.s cr_asp).
  * Radius 0 there: hr_rad's (0 in a release; the emulator checks
  * and the fixed-radius test builds set it); still 0: Medium. */
  .globl hl_sel
@@ -82,12 +83,17 @@ hl_sel:
  jmp hr_run
 
 /* hr_run: as hl_sel's frame, a0 = record, d0 = strength 1..5, d1 = radius 1..3, d2 = radius << 8 | HR_BW for a gray
- * glow | the Border's width 0..5 << 12. Nothing global is written before the work area is ours (hr_busy): a second
+ * glow | the Border's width 0..5 << 12, a1 = the photo's job. Nothing global is written before the work area is ours (hr_busy): a second
  * pass at the same moment leaves the first one's hr_lv / hr_d / grid sizes
- * alone and waits. (104,sp) = strength | d2 until then. */
+ * alone and waits. (104,sp) = strength | d2 | the photo's aspect << 24. */
 hr_run:
  mov a0,(4,sp)
  or d0,d2
+ mov d0,d3
+ call cr_asp,[],0                 /* keeps a0 */
+ asl 24,d0
+ or d0,d2
+ mov d3,d0
  mov d2,(104,sp)
  cmp 1,d0
  bcs 99f
@@ -216,7 +222,7 @@ hr_wdl:                           /* the sleep (tests stop here) */
  lsr 12,d1
  and 7,d1
  beq 6f
- call cr_asp,[],0                 /* keeps d1. A crop has its Border elsewhere: all rows drawn */
+ movbu (107,sp),d0                /* the photo's aspect. A crop has its Border elsewhere: all rows drawn */
  add -1,d0
  cmp 9,d0
  bcc 4f

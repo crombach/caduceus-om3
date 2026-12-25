@@ -95,7 +95,7 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 ## Open
 - Every stock place that names Image Aspect (173) is in `tools/test/aspect_reads.tsv` as safe, handled or check, and `static:aspect-reads` fails on one that is missing (#220). 5 are not settled ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
 - The position guide's fix (0x611e429e, 0x611eabe5, 0x611d5187) is tested in the emulator only ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
-- A RAW developed in RAW Data Edit to another aspect than Image Aspect got its Border and Shading placed for Image Aspect (camera, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)). `cr_bdc` now reads the photo's own aspect; camera check pending, #214 (emulator, [photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
+- A RAW developed in RAW Data Edit to another aspect than Image Aspect got its Border placed for Image Aspect (camera, [step 7](../2026-12-18-crop-built-in-step-7-clean-up-and-cb11.md)). `cr_bdc` now reads the photo's own aspect. Camera check pending, #214 (emulator, [photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
 - The phone app's live view shows a crop in 4:3's shape. Left as it is by the owner ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Photo-info aspect code 0x60c04e42: crops are written as 4:3; nothing found that reads it ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md)).
 - Label slots are still borrowed: `cr_gvl` / `cr_ic` give each crop another ratio's slot (5 -> 1:1's, 6 -> 16:9's, 7 -> 3:2's). A clean-up, step 7, with the old `cr_gv` remaps ([step 6](../2026-12-18-crop-built-in-step-6-raw-edit-and-the-photo-tag.md), [step 3](../2026-12-17-crop-built-in-step-3-viewfinder-style-box.md)).
@@ -138,4 +138,4 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 - `2026-12-22` feffef's four focus findings: the target area with the Digital Tele-converter and in SH2, and the AF module's points kept to the strip (camera-tested on cb16, flashed; [focus points](../2026-12-22-crop-built-in-focus-points-and-area.md)).
 - `2026-12-23` #220: every stock read of Image Aspect listed, with a static test; one fault shown in the emulator ([every read](../2026-12-23-every-place-that-reads-image-aspect.md)).
 - `2026-12-23` #220: the 8 wrong reads and focus stacking's frame fixed; camera-tested on `0.42-ia1`, not on HDMI ([reads fixed](../2026-12-23-image-aspect-reads-fixed-at-the-crops.md)).
-- `2026-12-24` #214: the Border, Shading and Halation take the photo's own aspect ([photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).
+- `2026-12-24` #214: the Border and Halation take the photo's own aspect ([photo's own aspect](../2026-12-24-border-takes-the-photos-own-aspect.md)).

@@ -6,7 +6,7 @@
 BUILD_DIR is a firmware/build.py --out folder (main.bin, p.elf). Each case is a test frame of random bytes in the
 camera's buffer format (YCbYCr 4:2:2, rows `pitch` bytes apart; the padding past 2 W bytes must stay as it is): the
 four photo shapes, the smallest frame, a short wide one, a 8192 px wide one (few rows per lock), black borders
-(levels -1..-5), and levels the firmware must leave alone (0, 6, -6). research/halation/emu_hl.mjs runs `bd_run` on each in om-emu (single steps;
+(levels -1..-5), a photo developed to another aspect, and levels the firmware must leave alone (0, 6, -6). research/halation/emu_hl.mjs runs `bd_run` on each in om-emu (single steps;
 FLUSH stubbed, a stand-in for the image processor's fill) and the result must equal model.border's byte for byte, with the callee-saved registers, sp and a guard
 after the frame intact. Prints one line per case. Exit 0 when every case is bit-exact.
 """
@@ -18,7 +18,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / 'tools' / 'test'))
 import model  # noqa: E402
-from emu_test import elf_symbols, photo_aspect_pokes  # noqa: E402
+from emu_test import case_aspects, elf_symbols, photo_job  # noqa: E402
 
 DRIVER = REPO / 'research' / 'halation' / 'emu_hl.mjs'
 FRAME = 88                     # bd_run's `call bd_run,[d2,d3,a2,a3],88`
@@ -86,16 +86,16 @@ def main():
     runs = [(i, n, n, 'works') for i, n in enumerate(names)] + [(i, n, f'{n}-nofill', 'fails') for i, n in enumerate(names) if n in NO_ENGINE]
     for i, case, n, engine in runs:
         W, H, pad, level, *crop = CASES[case]
-        camera, own = (*crop, *(1, None)[len(crop):])
-        crop = own or camera
+        camera, own, crop = case_aspects(crop)
+        a1, pokes = photo_job(syms, own)
         buf, W, H, pitch = frame(W, H, pad, 100 + i)
         (out / f'{n}.in').write_bytes(buf.tobytes())
         e = buf.copy()
         expect[n] = (e.tobytes() if model.border(e, W, H, pitch, level, crop) == 'off' else e.tobytes(),
                      'on' if model.ok(W, H, pitch, level) else 'off')
         cases.append({'name': n, 'in': str(out / f'{n}.in'), 'out': str(out / f'{n}.out'), 'W': W, 'H': H,
-                      'pitch': pitch, 'level': level, 'crop': crop, 'engine': engine,
-                      'pokes': [[CR_A1, f'{camera:02x}'], *photo_aspect_pokes(syms, own)]})
+                      'pitch': pitch, 'level': level, 'crop': crop, 'engine': engine, 'a1': a1,
+                      'pokes': [[CR_A1, f'{camera:02x}'], *pokes]})
     spec = out / 'spec.json'
     spec.write_text(json.dumps({'fn': syms['bd_run'], 'frame': FRAME, 'flush': syms['FLUSH'], 'lock': syms['LOCK'],
                                 'unlock': syms['UNLOCK'], 'cases': cases}))

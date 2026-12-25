@@ -5,7 +5,6 @@
  .set KEY_PICTURE_MODE_6, 0x9d11  /* the picture mode when KEY_PICTURE_MODE is 6 */
  .set KEY_NOISE_FILTER, 0x9719    /* stills: NF_* */
  .set KEY_SHARPNESS, 0x8119
- .set KEY_SHADING, 0xf7c9         /* the current picture mode's Shading, -5..+5 */
  .set KEY_SHADING_COMP, 0x8c21    /* 0 = Off */
  .set KEY_WB_AB, 0x84f9           /* WB fine-tune A-B of a preset */
  .set KEY_WB_GM, 0x9679           /* WB fine-tune G-M of a preset */

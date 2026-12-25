@@ -32,7 +32,7 @@ CROPS = {2: (1, 2, 3, 3, 23), 3: (1, 9, 16, 3, 127), 4: (2, 1, 1, 4, 0), 5: (2, 
 
 
 def crop_area(W, H, crop):
-    """crop.s cr_bdc (crop round 7; every ratio 2026-11-18): at any Image Aspect but 4:3 the photo the camera keeps
+    """crop.s cr_bdc (crop round 7; every ratio 2026-11-18): at any photo aspect but 4:3 the photo the camera keeps
     is a centred part of the 4:3 buffer: -> (x0 pairs, y0 rows, Wc, Hc); a buffer no larger: (0, 0, W, H)."""
     if crop not in CROPS:
         return 0, 0, W, H
@@ -49,8 +49,13 @@ def ok(W, H, pitch, level):
     return 1 <= abs(level) <= 5 and 64 <= W <= 8192 and W % 4 == 0 and H >= 64 and pitch >= 2 * W
 
 
+def margins(x0, y0, W, H, W0, H0):
+    """crop_area's part of a W0 x H0 buffer -> (rows, pairs) the border goes on past its cut sides (cr_bdc's d1)."""
+    return (min(MR, y0, H0 - y0 - H) if H < H0 else 0, min(MP, x0, W0 // 2 - x0 - W // 2) if W < W0 else 0)
+
+
 def border(buf, W, H, pitch, level, crop=0):
-    """buf (uint8, H x pitch bytes) changed in place as bd_run does; returns 'on' or 'off'. crop: Image Aspect now."""
+    """buf (uint8, H x pitch bytes) changed in place as bd_run does; returns 'on' or 'off'. crop: the photo's aspect id."""
     if not ok(W, H, pitch, level):
         return 'off'
     W0, H0 = W, H
@@ -59,8 +64,7 @@ def border(buf, W, H, pitch, level, crop=0):
     # 2026-11-18 (test 4, the camera's 1600 px preview inside each JPEG): the preview is cut from the buffer a few
     # pixels past the photo's crop, so past a cut side the border goes MR rows / MP pairs further (as far as the buffer
     # goes); the photo itself is cut where it was and keeps its widths.
-    mr = min(MR, y0, H0 - y0 - H) if H < H0 else 0
-    mp = min(MP, x0, W0 // 2 - x0 - W // 2) if W < W0 else 0
+    mr, mp = margins(x0, y0, W, H, W0, H0)
     y0, H, B = y0 - mr, H + 2 * mr, B + mr
     x0, W, Bp = x0 - mp, W + 4 * mp, Bp + mp
     P = W // 2

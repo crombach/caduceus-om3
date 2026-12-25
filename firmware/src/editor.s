@@ -13722,30 +13722,6 @@ lg_diag:
  call pm_log,[d2,d3,a2,a3],24      /* #137 Picture Mode on a button: presses, opened (pmbtn.s) */
  call ls_log,[d2,d3,a2,a3],24      /* Lowest S/S on a dial: its value, steps (minss.s) */
  call cv_glog,[d2,d3,a2,a3],24     /* camera test 2: the Curves title's guide object (rgbcurves.inc cv_gfd) */
- LGS vg_l1                        /* gentler Shading s1: our vignettes */
- mov (vg_n),d0
- LGD
- LGS vg_l2
- mov (vg_nt),d0
- LGD
- LGS vg_l3
- mov (vg_nd),d0
- LGD
- LGS vg_l4
- movbu (vg_lvc),d0
- extb d0
- cmp 0,d0
- bge 177f
- LGS vg_mi
- movbu (vg_lvc),d0
- extb d0
- not d0
- inc d0
-177:
- LGD
- LGS vg_l5
- mov (vg_ms),d0
- LGD
  LGS gs1_t1                        /* glow-shots-1: shot timing (ms) */
  mov (lg_pms),d0
  LGD
@@ -18919,7 +18895,7 @@ hl_open:
 bd_tab:                           /* the width per level, in 1 / 65536 of the short side: 1.5, 3, 4.5, 6, 7.5 % */
  .long 983, 1966, 2949, 3932, 4915
 
-/* bd_run: `call bd_run,[d2,d3,a2,a3],88`, a0 = buffer record, d0 = level 1..5 white, -1..-5 black (2026-11-18, owner:
+/* bd_run: `call bd_run,[d2,d3,a2,a3],88`, a0 = buffer record, a1 = the photo's job (cr_asp), d0 = level 1..5 white, -1..-5 black (2026-11-18, owner:
  * "make the border black ... so we could have white and black": one Border row -5..+5), anything else: nothing.
  * Locals: (0) call slot, (4) rec, (8) P = W / 2 pairs, (12) H, (16) pitch, (20) bus, (24) B rows, (28) Bp pairs,
  * (32) y, (36) the band's end row, (40) a: pairs from the left, (44) b: the right span's first pair (P - b pairs),
@@ -18940,9 +18916,9 @@ bd_run:
  bhi 99f
  add -1,d0
  asl2 d0
- mov bd_tab,a1
- add d0,a1
- mov (a1),d3                      /* d3 = the level's width factor */
+ mov bd_tab,a3                    /* a1 is kept for cr_bdc */
+ add d0,a3
+ mov (a3),d3                      /* d3 = the level's width factor */
  movhu (16,a0),d0                 /* format 0x0c02 only (as hr_run) */
  cmp 0x0c02,d0
  bne 99f
@@ -18974,6 +18950,7 @@ bd_run:
  mov sp,a0
  call cr_bdc,[d2,d3,a2,a3],28
  mov d0,a2
+ mov d1,(32,sp)                   /* the margins past a crop's cut, until 15: (y is not set yet) */
  mov (12,sp),d1
  mov a2,d0                        /* S = min(W, H) */
  cmp d1,d0
@@ -18990,10 +18967,10 @@ bd_run:
  add 1,d0
  lsr 1,d0
  mov d0,(28,sp)                   /* Bp */
- /* 2026-11-18 (test 4): past a crop's cut sides the border goes on for cr_mr rows / cr_mp pairs (crop.s cr_bdc), as far
+ /* 2026-11-18 (test 4): past a crop's cut sides the border goes on for cr_bdc's margins (rows, pairs), as far
   * as the buffer goes: the camera cuts its 1600 px preview a few px wider than the photo, and those px showed as a thin
   * line of picture at the preview's edge. The photo is cut where it was; B and Bp grow by the margin on the cut sides. */
- mov (cr_mr),d0
+ movhu (32,sp),d0
  cmp 0,d0
  beq 14f
  mov (24,sp),d1
@@ -19009,7 +18986,7 @@ bd_run:
  sub d1,d0
  mov d0,(20,sp)                   /* bus -= mr pitch */
 14:
- mov (cr_mp),d0
+ movhu (34,sp),d0
  cmp 0,d0
  beq 15f
  mov (28,sp),d1
@@ -24274,7 +24251,6 @@ bb_l:
 
  .include "screeninfo.s"          /* screen info: hook, handlers, tables (ext12; rt1: si_tab in ext11, si_str in ext13) */
 
- .include "shading.s"             /* gentler Shading s1 (#22): our own vignette on stills (ext13) */
 
  .include "fwver.s"               /* our version on the camera's Firmware Version screen (ext13) */
 
