@@ -9,9 +9,10 @@ issues: [203, 155]
 ## Films as native COLOR profiles: the camera can store, save and recall a film itself (emulator only)
 
 **A film can be COLOR number 5 to 24.** The camera then stores it, saves it to a custom mode, recalls it and restores it
-at power-on with its own code. The camera's own pages edit and reset it. COLOR 1-4 keep their own values. A throwaway
-patch of the stock 1.1 image with two films (picture modes 66 and 67, COLOR numbers 5 and 6) shows this in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`,
-`ss_*`). Nothing here has run on a camera.
+at power-on with its own code. The camera's own pages edit and reset it. COLOR 1-4 keep their own values.
+
+A throwaway patch of the stock 1.1 image with two films (picture modes 66 and 67, COLOR numbers 5 and 6) shows this
+in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). Nothing here has run on a camera.
 
 Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `research/films-native/proto.py` and
 `film.s`.
@@ -25,12 +26,24 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `re
 | Creative Dial off COLOR and back, mode dial to A | The film comes back. |
 | Power cycle | The film is still on. |
 | Each of the two films: change a saturation, a shadow, and the shading. Hold OK on the tone page, then on the name. | Only that film's record changes. A reset gives the film's values as built, not COLOR 2's. All 72 COLOR settings are unchanged. |
-| Stock firmware started on those settings | It starts and runs. The picture mode label is wrong (ART16) until another mode is picked. |
+| Stock firmware started on those settings | It starts and runs. The picture mode label is wrong (ART16) until another mode is picked (seen on a screenshot, not checked by the script). |
 | Stock firmware turned to that C1 | It falls back to COLOR 4. All 72 COLOR settings are unchanged. |
 | Control: the pick check on the stock image | Fails, as it must. |
 
-The two stock checks also stand for the SD card build before its card code loads, and for that build with no card. That
-is a deduction. The loader itself was not run.
+### SD card test build
+
+`research/films-native/card_build.py` makes card files for a camera that runs the SD card loader: stock 1.1 plus the two
+films, with none of our other features. In om-emu, with the loader and these files (one run, not a committed check):
+
+| Check | Result |
+|---|---|
+| Card code loads, pick the film, COLOR 1, the film | The film's values are in the current settings. The COLOR settings are unchanged. |
+| Edit and reset the first film's rows | As in the table above. |
+| Restart with the film on | The number reads 5 before the card code loads and after. The film's values are back after it. |
+| The same restart without the card | Starts. Another COLOR can be picked. |
+| The same, Creative Dial off COLOR | The COLOR number reads 0. |
+
+Not yet run on a camera. An edit is lost at power-off: the records are in RAM.
 
 ### How it works
 
@@ -61,13 +74,15 @@ The engine reads through 0x603f34ec, not through these, so it is not affected.
 
 The pages look up the picture mode in these places. Each needs the films:
 
+- The pickers' lists: 0x6154c2a8 (a pointer table, item 111's three lists are entries 2, 5 and 8), 0x6152f850 (setting
+  901), and 0x61538464 (the control panel).
 - The row list, a hash switch at 0x61533520 keyed by picture mode + 1, bound at 0x611bd87e.
 - Two jump tables with the same bound: 0x6153346c (code 0x611bd9a4) and 0x61645990 (code 0x612cc942).
 - The `{picture mode, setting id}` tables. COLOR 2's entry is 8 bytes after 0x61536454, 0x615363b4, 0x6153678c,
   0x6154cc60, 0x6154cc20, 0x6154cbc0, 0x615366ec, 0x6153674c, and 0x6154cb50.
 - The held-OK reset table 0x61536324.
-- The Highlight & Shadow page: 0x6129ba5c finds the ids in 0x615fe74c, `{picture mode, cursor id, shadow, highlight and
-  midtone ids}` in 20-byte rows. Without an entry the page shows 0.
+- The Highlight & Shadow page: 0x6129ba5c finds the ids in 0x615fe74c,
+  `{picture mode, cursor id, shadow, highlight and midtone ids}` in 20-byte rows. Without an entry the page shows 0.
 - The '*': 0x6129ba07, with one id table per COLOR (COLOR 2: 0x6037eca0).
 - `cmp 55` / `cmp 56` pairs at 0x611d0e2e, 0x611d1872, 0x61234c9f, 0x61234cbc, 0x612ce11c, and 0x612cf5c0.
 
@@ -106,9 +121,10 @@ Open, in the order they can stop the build:
 
 1. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
    keeps the film's number but not its edits.
-2. **Code space.** The prototype takes 1.5 KB: about 0.9 KB of code, the refresh's longer table, and 176 bytes per film.
-   Twenty films would take about 4.7 KB. `.ext12` had about 3 KB free when last recorded. The values as built, 72 of the
-   176 bytes, are already in the film list.
+2. **Code space.** The prototype takes 1.5 KB with two films: 543 bytes of code, 648 bytes for three longer jump tables,
+   and 176 bytes per film. Twenty films would take about 4.8 KB. `.ext12` had 3,080 bytes free on 2026-12-22. #261
+   leaves about 13 KB free in `.ext13`, which has room for all of it. The values
+   as built are 72 of the 176 bytes. Whether they can come from the card's film files instead is not checked.
 3. **A real photo.** Live view, capture and development with a number above 4 need a camera test.
 4. **Other screens.** The picture service 0x60b1d08d draws nothing for a number above 4, and 0x60cce94e treats it as
    COLOR 4.

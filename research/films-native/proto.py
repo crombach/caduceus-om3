@@ -3,8 +3,8 @@
 
 proto.py OUT.bin      the films stand in COLOR 2's and COLOR 3's places in the pickers
 
-Emulator only. Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
-is film.s.
+Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
+is film.s. card_build.py makes SD card files of it for a camera.
 """
 import os, pathlib, struct, subprocess, sys, tempfile
 
@@ -14,8 +14,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 BASE = 0x60021020
 FREE = 0x60f49800                    # section 6's extension, blank in the stock image
 FIRST_PM, FIRST_COLOR = 66, 5
-STANDS_FOR = {55: 66, 56: 67}        # COLOR 2 and COLOR 3's picture modes -> the films'
 TEMPLATE_PM = 55                     # all films use COLOR 2's setting ids (film.s sends them to the film's record)
+STANDS_FOR = {TEMPLATE_PM: FIRST_PM, TEMPLATE_PM + 1: FIRST_PM + 1} # COLOR 2 and COLOR 3's picture modes -> the films'
 LAST_PM = FIRST_PM + len(FILMS) - 1
 STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28, 'REFRESH_JOIN': 0x60403c81,
          'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x604050c7, 'VALUE_TO_ROW': 0x604050ee,
@@ -48,7 +48,7 @@ def patch(adr, was, new):
 # film.s
 as_built = struct.pack(f'<{18 * len(FILMS)}i', *sum(FILMS, []))
 records, built = place(as_built), place(as_built)        # what the menus change, and what a reset gives
-# a stored row per film, 4 words: for the picture mode (111, 504, 505), then for the last COLOR (901)
+# two stored rows per film, 4 words each: for the picture mode (111, 504, 505), then for the last COLOR (901)
 rows = place(b''.join(struct.pack('<4I', *f) for n in range(FIRST_COLOR, FIRST_COLOR + len(FILMS))
                       for f in ((11, 0, n, 0), (11, n, 0, 0))))
 tools = pathlib.Path(os.environ['OM3_TOOLCHAIN'])

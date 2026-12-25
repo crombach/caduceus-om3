@@ -36,7 +36,7 @@ def sites(v):
     pats = []
     if v < 128:
         pats += [(bytes([op | r | r << 2, v]), 'imm8') for op in (0x80, 0x90) for r in range(4)]
-    if v < 0x8000:
+    if v < 0x10000:
         pats += [(bytes([op | r]) + struct.pack('<H', v), 'imm16') for op in (0x2c, 0x24) for r in range(4)]
     pats += [(bytes([0xfc, op | r]) + struct.pack('<I', v), 'imm32') for op in (0xcc, 0xdc) for r in range(4)]
     out = []

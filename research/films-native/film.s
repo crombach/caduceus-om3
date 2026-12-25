@@ -1,4 +1,4 @@
-/* The films' own code in the #203 prototype (proto.py). Emulator only, not for a camera.
+/* The films' own code in the #203 prototype (proto.py). A test build, not for use.
  * A film's record is 18 words in the order of the stock table IDS.
  * proto.py gives the linker the stock routines: the assembler does not make a call to a fixed address relative.
  *   value_get     d0 setting id -> d0 value

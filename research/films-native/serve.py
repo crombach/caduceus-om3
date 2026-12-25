@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Runs emulator scripts against several images at once, each image started once.
+"""Runs emulator scripts against several images at once, one camera start per job.
 
-serve.py OUT_DIR JOBS.json    JOBS: [{"image": PATH, "name": N, "nv": PATH or null, "env": {..}, "runs": {NAME: "tokens"}}]
+serve.py OUT_DIR JOBS.json    JOBS: [{"image": PATH, "name": N, "nv": PATH, "card": PATH, "env": {..},
+                                      "runs": {NAME: "tokens"}}]
 
 Each job is one camera start. Its runs all begin from that start. Prints the reads and hits of each run.
-nv: a settings file to start on (copied, so the source is kept). The settings a run saves stay in OUT_DIR/JOB-RUN.nv.
+nv, optional: a settings file to start on (copied, so the source is kept). The settings a run saves stay in
+OUT_DIR/JOB-RUN.nv. card, optional: the card in the camera, else a blank one.
 """
-import concurrent.futures as cf, json, os, pathlib, re, shutil, subprocess, sys, time
+import concurrent.futures as cf, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 DRIVER = HERE.parents[1] / 'tools/emulator/session_ed1.mjs'
 WORKERS = int(os.environ.get('WORKERS', 2))
 SHOW = re.compile(r'^(GETV|VALS|MBYTES|expect)|[Ee]rror')
+JOB_LIMIT = 900    # seconds a job may take before its camera is stopped
 
 
 def job(out, j):
@@ -25,8 +28,10 @@ def job(out, j):
            **j.get('env', {})}
     err = open(out / f"{j['name']}.err", 'w')
     p = subprocess.Popen(['node', '--max-old-space-size=800', '--expose-gc', DRIVER, '--serve', w['OM3_EMU'], j['image'],
-                          f"{w['OM3_WORK']}/card-blank.omsd"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=err, text=True)
+                          j.get('card') or f"{w['OM3_WORK']}/card-blank.omsd"], env=env, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=err, text=True)
+    timer = threading.Timer(JOB_LIMIT, p.kill)
+    timer.start()
     lines = []
     try:
         def answer():
@@ -56,6 +61,8 @@ def job(out, j):
                     lines.append(f'hits {len(hits)}: ' + ' '.join(f"{h['step']}:{h['pc'][-4:]}({h['d0'] & 0xffffffff:x},{h['d1'] & 0xffffffff:x})" for h in hits[-40:]))
     finally:
         p.stdin.close(); p.terminate(); p.wait()
+        err.close()
+        timer.cancel()
     return lines
 
 

@@ -41,6 +41,14 @@ if __name__ == '__main__':
             print(f'{a:08x} {name:24} {first[a]}')
     else:
         for a in first:
-            if first[a] != last[a]:
-                kind = NAMED.get(a) or (f'word {(a - WORDS) // 4}' if WORDS <= a < HALVES - 2 else f'live copy, id {(a - HALVES) // 2}')
-                print(f'{a:08x} {kind:24} {first[a] & 0xffffffff:08x} -> {last[a] & 0xffffffff:08x}')
+            if a < HALVES - 2:
+                if first[a] != last[a]:
+                    kind = NAMED.get(a) or (f'word {(a - WORDS) // 4}' if a >= WORDS else 'not a numbered setting')
+                    print(f'{a:08x} {kind:24} {first[a] & 0xffffffff:08x} -> {last[a] & 0xffffffff:08x}')
+            else:
+                for b, s in ((a, 0), (a + 2, 16)):
+                    fv, lv = (first[a] >> s) & 0xffff, (last[a] >> s) & 0xffff
+                    if fv != lv:
+                        n = (b - HALVES) // 2
+                        kind = NAMED.get(b) or ('not a numbered setting' if b == HALVES - 2 else f'live copy, id {n}')
+                        print(f'{b:08x} {kind:24} {fv:04x} -> {lv:04x}')

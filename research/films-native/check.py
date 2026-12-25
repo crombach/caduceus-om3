@@ -27,9 +27,10 @@ def store(address, *values):
 
 number = lambda n: f'expect:val:903={n}'                              # the COLOR number, through the getter
 setting = lambda i, *values: store(WORDS + 4 * i, *values)
-# proto.py's FILM, in the camera's current settings
-FILM = ' '.join([number(5), setting(916, -2, 1, 0, -1, 2, -2, 1, -1, 0, 1, 2, -1), setting(7, -1, 1), setting(1016, 2),
-                 setting(382, 1, 2), setting(690, -1)])
+# the first film's values, in the camera's current settings
+FILM = ' '.join([number(5), setting(916, *FILMS[0][:12]), setting(7, *FILMS[0][16:18]),
+                 setting(1016, FILMS[0][12]), setting(382, FILMS[0][15], FILMS[0][13]),
+                 setting(690, FILMS[0][14])])
 COLOR_1 = ' '.join([number(1), setting(916, *[0] * 12), setting(7, 0, 0), setting(1016, 0)])
 SAT = [[0] * 12, [1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1], [4] * 5 + [3] + [4] * 6, [-4, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, -4]]
 TONE = [0, 0, 0, 3, 0, -3, 4, 0, -4, -3, 0, 3]                       # highlights, midtones, shadows of COLOR 1-4
@@ -83,11 +84,19 @@ THEN = [
 ]
 CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else
 
-if sys.argv[2:]:                                        # only the checks named
-    FIRST, THEN = ([j for j in jobs if j['name'] in sys.argv[2:]] for jobs in (FIRST, THEN))
+named = set(sys.argv[2:])
+if named:                                               # only the checks named, and the ones they start from
+    unknown = named - {j['name'] for j in FIRST + THEN}
+    if unknown:
+        sys.exit(f"no such check: {' '.join(sorted(unknown))}")
+    THEN = [j for j in THEN if j['name'] in named]
+    sources = {j['nv'] for j in THEN}
+    FIRST = [j for j in FIRST if j['name'] in named or str(out / f"{j['name']}-x.nv") in sources]
 
 
 def check(j):
+    if j['nv'] and not pathlib.Path(j['nv']).exists():
+        return j, False, [f"no settings file to start from: {j['nv']}"]
     lines = start(out, j)
     failed = not any(' rc=0 ' in l for l in lines)
     if j['name'] == 'control':
@@ -95,6 +104,8 @@ def check(j):
     return j, not failed, lines
 
 
+for j in THEN:                                          # an earlier run's settings must not stand in for this run's
+    pathlib.Path(j['nv']).unlink(missing_ok=True)
 bad = 0
 with cf.ThreadPoolExecutor(int(os.environ.get('WORKERS', 3))) as ex:
     todo, waiting = {ex.submit(check, j) for j in FIRST}, list(THEN)
