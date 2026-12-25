@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Checks the native film prototype (#203) in om-emu: check.py OUT_DIR. WORKERS=N cameras run at a time (default 3,
+about 1 GB each).
+
+Builds the prototype from the stock image, so none of our own custom-mode repairs are in it. Prints a line per check and
+exits 1 if one is not as expected. The control runs the pick check on the stock image, where it must fail.
+"""
+import concurrent.futures as cf, os, pathlib, shutil, struct, subprocess, sys
+
+from serve import job as start
+from settings_dump import WORDS
+
+HERE = pathlib.Path(__file__).resolve().parent
+PICK = 'ok wait ok wait right wait ok wait menu wait wait s1 wait wait'         # from COLOR 1, the next entry
+BACK = PICK.replace('right', 'left')
+ASSIGN_C1 = ('menu wait' + ' right wait' * 7 +
+             ' ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait s1 wait wait')
+DIAL = lambda n: f'mode:{n} wait wait wait s1 wait wait'
+C1, P, A = 7, 2, 1
+
+
+def store(address, *values):
+    """A check of the settings store itself (settings_dump.py), one read where the camera's getter needs a call each."""
+    return f"expect:mem:{address:x}={struct.pack(f'<{len(values)}i', *values).hex()}"
+
+
+number = lambda n: f'expect:val:903={n}'                              # the COLOR number, through the getter
+setting = lambda i, *values: store(WORDS + 4 * i, *values)
+# proto.py's FILM, in the camera's current settings
+FILM = ' '.join([number(5), setting(916, -2, 1, 0, -1, 2, -2, 1, -1, 0, 1, 2, -1), setting(7, -1, 1), setting(1016, 2),
+                 setting(382, 2, 1), setting(690, -1)])
+COLOR_1 = ' '.join([number(1), setting(916, *[0] * 12), setting(7, 0, 0), setting(1016, 0)])
+SAT = [[0] * 12, [1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1], [4] * 5 + [3] + [4] * 6, [-4, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, -4]]
+TONE = [0, 0, 0, 3, 0, -3, 4, 0, -4, -3, 0, 3]                       # highlights, midtones, shadows of COLOR 1-4
+COLORS = f'{setting(904, *[0] * 12)} {setting(928, *sum(SAT, []), *TONE)}'      # all 72, as shipped
+S1 = 's1 wait wait'
+
+out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
+stock, film = out / 'stock.bin', out / 'film.bin'
+shutil.copy(os.environ['OM3_MAIN'], stock)
+subprocess.run([sys.executable, HERE / 'proto.py', film], check=True)
+job = lambda name, image, tokens, nv=None: {'image': str(image), 'name': name, 'runs': {'x': tokens}, 'nv': nv and str(nv)}
+FIRST = [
+    job('pick', film, f'{S1} {PICK} {FILM} {COLORS} poweroff'),
+    job('custom-mode', film, f'{S1} {PICK} {ASSIGN_C1} {BACK} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS} poweroff'),
+    job('dials', film, f'{S1} {PICK} cdial:2 wait wait {S1} {setting(897, 898)} {number(0)} cdial:1 wait wait {S1} {FILM} {DIAL(A)} {FILM}'),
+    job('control', stock, f'{S1} {PICK} {FILM}'),
+]
+THEN = [
+    job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),
+    job('stock-starts-on-a-film', stock, f'{S1} {COLORS} {BACK} {number(3)} {setting(916, 4)} {COLORS}', out / 'pick-x.nv'),
+    job('stock-turns-to-c1-film', stock, f'{S1} {COLOR_1} {DIAL(C1)} {number(4)} {DIAL(P)} {COLOR_1} {COLORS}',
+        out / 'custom-mode-x.nv'),
+]
+CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else
+
+
+def check(j):
+    lines = start(out, j)
+    failed = not any(' rc=0 ' in l for l in lines)
+    if j['name'] == 'control':
+        return j, failed and any(CONTROL_FAILS_ON in l for l in lines), lines
+    return j, not failed, lines
+
+
+bad = 0
+with cf.ThreadPoolExecutor(int(os.environ.get('WORKERS', 3))) as ex:
+    todo, waiting = {ex.submit(check, j) for j in FIRST}, list(THEN)
+    while todo:
+        done, todo = cf.wait(todo, return_when=cf.FIRST_COMPLETED)
+        for f in done:
+            j, ok, lines = f.result()
+            bad += not ok
+            print(f"{'pass' if ok else 'FAIL'} {j['name']}", flush=True)
+            if not ok:
+                print('\n'.join(lines))
+            for k in [k for k in waiting if k['nv'] == str(out / f"{j['name']}-x.nv")]:
+                waiting.remove(k)
+                todo.add(ex.submit(check, k))
+sys.exit(bool(bad))

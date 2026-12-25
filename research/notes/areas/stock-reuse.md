@@ -1,6 +1,6 @@
 ---
 area: stock-reuse
-through: 2026-12-24
+through: 2026-12-25
 ---
 
 # Stock routines and assets we can reuse
@@ -28,6 +28,10 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - GUI variable setter 0x610cd5c4 (`prop_set`). Camera-tested ([film rolls](../2026-11-21-film-rolls-v2-round-2-the-viewfinder-s-count.md); its hook went with Film Rolls, [2026-12-21](../2026-12-21-film-rolls-taken-out-of-main.md)).
 - WB menu, WB row on the left 0x611d1efd: 12 stock bytes hooked to `fw_ttl` (the '*' follows our film shift). Camera-tested ([WB '*'](../2026-12-18-wb-star-on-a-film-means-changed.md)).
 - Colour-profile descriptor table 0x615ae61c, router 0x61223ca6, child refresh 0x611b20ea. Emulator only ([emulator traces](../2026-11-04-colour-profile-editor-emulator-traces-om-emu.md)).
+- Picture Mode row list: hash switch 0x61533520 (32 slots, key = picture mode + 1), bound 0x611bd87e. Jump tables 0x6153346c (code 0x611bd9a4) and 0x61645990 (code 0x612cc942) cover modes 21..65. Emulator ([native films](../2026-12-25-films-as-native-color-profiles.md)).
+- Row settings by picture mode, {mode, setting id}: Contrast 0x61536434, Sharpness 0x61536394, Shading 0x6153676c, and for the '*' 0x6154cc40, 0x6154cc00, 0x6154cba0. COLOR's own '*' 0x6129ba07. Emulator (same entry).
+- RAW Data Edit's picture mode list 0x61582790: 48 x 12 B, in the order of setting 504's values. ART BKT tables 0x61529a18 and 0x60380070. Analysis (same entry).
+- COLOR number on screens: picture service 0x60b1d08d (1..4, else nothing drawn), 0x60cce94e (else COLOR 4). Analysis (same entry).
 - Color Filter page (item 5396): object lookup 0x611c3058 (table 0x615366cc, {picture mode, object}), '*' lookup 0x611d18c1 (table 0x6154cb70, {mode, filter id, level id}). `build.py` points both at tables of ours with 8 entries. It changes the pointers at 0x611c306e and 0x611d18d9 and the counts at 0x611c3083 and 0x611d1907. Page update 0x611d14d6. Emulator ([Color Filter](../2026-12-23-color-filter-page-on-color-1-to-4.md)).
 - Picture Mode row's own four step cases 0x611c23ca, 0x611c2525, 0x611c2688, 0x611c27e9: step the value, then make the row list again. Our cases jump there. Emulator (same entry).
 - Picture service 0x60b1ced8: draws the page pictures by type (7 = Color Filter). It reads settings with 0x603f039d and returns 0xF0000001 when setting 989 (the MONO profile) is 0. `build.py` points its three reads at 0x60b1d375, 0x60b1d391 and 0x60b1d3f0 at `cf_draw`. Emulator (same entry).
@@ -42,6 +46,10 @@ The index for the "Reuse the stock firmware" rule in `AGENTS.md`. Check here bef
 - Settings getter 0x60063380 (`getter`): d0 id, d1 0, a0 0, `[d2,d3],12`, returns the value. Camera-tested. Not safe during the capture (v0.24 reboot) (same entry).
 - Setters 0x603f1b24 and the facade setter 0x61085d05. The facade is camera-tested ([Fn lever](../2026-12-04-31-fn-lever-keeps-drive-and-subject.md)).
 - Validator table 0x6061912c: 1712 records of 20 B. Analysis ([arrow keys](../2026-11-09-arrow-keys-and-button-function.md)).
+- Picture mode converter: 0x604050be and 0x6040539a (stored row to value), 0x604050e5 and 0x604053c8 (value to row). Records in the validator table: 111 (rows 0x606069ec, values 0x60600e9c), 901 (rows 0x6060edac, values 0x606016d8), 504 and 505. An added row makes a new picture mode the camera saves and recalls. Emulator ([native films](../2026-12-25-films-as-native-color-profiles.md)).
+- Picture mode refresh 0x604032a4 (wrapper 0x604040ff: d0 settings set, d1 picture mode): fills the current settings from the profile's. Jump table 0x605e0350, modes 0..65. The COLOR branches join at 0x60403c81. A COLOR setting's change calls it through 0x60400fdb and its siblings. Emulator (same entry).
+- Picture mode availability 0x60400b6d: table 0x605dfe04, {mode, setting id}. 0x60402192 resets the edits' modes with it. Analysis (same entry).
+- Capture's profile code 0x604568fd: COLOR or MONO number to a code, an unknown number as COLOR 1. Analysis (same entry).
 - WB fine-tune ids, table 0x615d1944 (`WB_TUNE_IDS`): 13 x u32 {WB mode, stills A-B id, movie A-B id}. Camera-tested ([film WB](../2026-11-12-film-wb-a-film-sets-the-camera-s-wb.md)).
 
 ## Other
