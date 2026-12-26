@@ -13,8 +13,8 @@ from serve import job as start
 from settings_dump import WORDS
 
 HERE = pathlib.Path(__file__).resolve().parent
-PICK = 'ok wait ok wait right wait ok wait menu wait wait s1 wait wait'         # from COLOR 1, the next entry
-BACK = PICK.replace('right', 'left')
+TURN = lambda way, n=1: f"ok wait ok wait {f'{way} wait ' * n}ok wait menu wait wait s1 wait wait"
+PICK, BACK = TURN('right', 4), TURN('left', 4)          # from COLOR 1 to the first film, and back
 ASSIGN_C1 = ('menu wait' + ' right wait' * 7 +
              ' ok wait ok wait down wait ok wait ok wait menu wait menu wait menu wait wait s1 wait wait')
 DIAL = lambda n: f'mode:{n} wait wait wait s1 wait wait'
@@ -61,7 +61,7 @@ def edits(film_no):
     r = rows[film_no]
     SATURATION, SHADING, SHADOWS = 0, 12, 15               # places in a film's values
     kept = lambda: f'{saved(rows)} {COLORS}'
-    pick = PICK.replace('right wait', 'right wait ' * (film_no + 1))
+    pick = TURN('right', 4 + film_no)
     t = [S1, pick, number(5 + film_no), 'ok wait ok wait down wait main+1 wait']
     r[SATURATION] += 1
     t += [kept(), 'down wait main+1 wait']
@@ -81,37 +81,63 @@ OPEN, STEP, CLOSE = 'ok wait ok wait down wait', 'main+1 wait', f'menu wait menu
 TURNS = f'cdial:2 wait wait cdial:1 wait wait {S1}', f'{DIAL(A)} {DIAL(P)}'
 
 # stock: OK held on COLOR 2's Shading Effect row changes nothing (setting 913)
-SHADING_HELD = f"{S1} {PICK} ok wait ok wait {'down wait ' * 3}main+1 wait {setting(913, 1)} hold:ok wait wait {setting(913, 1)}"
+SHADING_HELD = f"{S1} {TURN('right')} ok wait ok wait {'down wait ' * 3}main+1 wait {setting(913, 1)} hold:ok wait wait {setting(913, 1)}"
 # What must be drawn, not only stored: the value under the Color Vivid page's wheel, the profile's name in live view
 VIVID, NAME = 'expect:ink:625,455,770,495', 'expect:ink:800,372,897,398'
 PAGES = ' '.join(f'{number(n)} ok wait wait ok wait wait down wait {VIVID} up wait menu wait menu wait wait {S1} {NAME} {go}'
-                 for n, go in ((1, PICK), (5, PICK), (6, '')))              # COLOR 1, then each film
+                 for n, go in ((1, PICK), (5, TURN('right')), (6, '')))              # COLOR 1, then each film
+# every film from the list, by its number and its values: on from COLOR 4, and back from COLOR 1 to the last one
+AT = [f'{number(5 + n)} {setting(916, *f[:12])}' for n, f in enumerate(FILMS)]
+HALF = len(FILMS) // 2
+UP = ' '.join(f"{TURN('right', 1 if n else 4)} {at}" for n, at in enumerate(AT[:HALF]))
+DOWN = ' '.join(f"{TURN('left')} {at}" for at in AT[:HALF - 1:-1])
+# COLOR 2, whose settings the films go by, is still its own: an edit is in setting 940 and in no film
+COLOR_2 = (f"{TURN('right')} {number(2)} {setting(916, *SAT[1])} {OPEN} {STEP} "
+           f"{setting(940, SAT[1][0] + 1, *SAT[1][1:])} {saved(FILMS)}")
+PLACES, STORES = 0x6062555c, 0x632a990c        # stock: a setting's {store, place in it}, and a store's {id, size, address}
+
+
+def poke(i, value):
+    """One byte into setting i as the camera keeps it"""
+    id, place = struct.unpack_from('<HH', stock.read_bytes(), PLACES + 4 * i - flashed.BASE)
+    return f'poke:{STORES + 8 * (id >> 4) + 4:x}+{place:x}*={value:02x}'
+
+
+HIDE = f'{poke(1073, 0)} {poke(1075, 0)} expect:val:1073=0 expect:val:1075=0'    # COLOR 2 and 4 out of the lists
+EDIT_MODES = ' '.join(poke(i, v) for i, v in {504: 11, 1059: 0, 1060: 5, 1061: 0, 505: 11, 1063: 0, 1064: 6, 1065: 0}.items())
 FIRST = [
+    job('hidden-colors', film, f"{S1} {HIDE} {TURN('right', 2)} {FILM} {TURN('left')} {number(3)}"),
+    job('edit-modes', film, f"{S1} {HIDE} {EDIT_MODES} {TURN('right', 2)} {OPEN} {STEP} {CLOSE} poweroff"),
+    job('films-up', film, f"{S1} {UP} {COLORS}"),
+    job('films-down', film, f"{S1} {DOWN} {TURN('right', len(FILMS) - HALF)} {COLOR_1} {COLORS}"),
+    job('color-2', film, f'{S1} {COLOR_2}'),
     job('pages', film, f'{S1} {PAGES}'),
     job('edits-film-1', film, edits(0)),
-    job('edits-film-2', film, edits(1)),
+    job('edits-film-20', film, edits(19)),
     job('stock-shading-held', stock, SHADING_HELD),
     job('pick', film, f'{S1} {PICK} {FILM} {COLORS} poweroff'),
     job('custom-mode', film, f'{S1} {PICK} {ASSIGN_C1} {BACK} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS} poweroff'),
     job('dials', film, f'{S1} {PICK} cdial:2 wait wait {S1} {setting(897, 898)} {number(0)} cdial:1 wait wait {S1} {FILM} {DIAL(A)} {FILM}'),
     job('edit-saved', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} {CLOSE} poweroff'),
     job('edit-other-films', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} poke:{flashed.SAVED:x}=00000000 {CLOSE} poweroff'),
-    job('control', stock, f'{S1} {PICK} {FILM}'),
+    job('control', stock, f"{S1} {TURN('right')} {FILM}"),
 ]
 THEN = [
+    # films 1 and 2 as the RAW and JPEG edits' modes
+    job('edit-modes-kept', film, f'{S1} expect:val:1060=5 expect:val:1064=6 {number(5)}', out / 'edit-modes-x.nv'),
     job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),
-    job('stock-starts-on-a-film', stock, f'{S1} {COLORS} {BACK} {number(3)} {setting(916, 4)} {COLORS}', out / 'pick-x.nv'),
+    job('stock-starts-on-a-film', stock, f'{S1} {COLORS} {TURN("left")} {number(3)} {setting(916, 4)} {COLORS}', out / 'pick-x.nv'),
     job('stock-turns-to-c1-film', stock, f'{S1} {COLOR_1} {DIAL(C1)} {number(4)} {DIAL(P)} {COLOR_1} {COLORS}',
         out / 'custom-mode-x.nv'),
     job('edit-kept', film, f'{S1} {saved(EDITED)} {setting(916, *EDITED[0][:12])} {COLORS} '
         f'ok wait ok wait hold:ok wait wait {saved(FILMS)} {setting(916, *FILMS[0][:12])}', out / 'edit-saved-x.nv'),
-    job('other-films-as-built', film, f'{S1} {PICK.replace('right', 'up wait right')} {number(6)} {saved(FILMS)} {BACK} {FILM}', out / 'edit-other-films-x.nv'),
+    job('other-films-as-built', film, f'{S1} {TURN("right").replace("right", "up wait right")} {number(6)} {saved(FILMS)} {TURN("left")} {FILM}', out / 'edit-other-films-x.nv'),
     # the dials before the card code is in: the film stays on with its values
     job('early-turns', early, f'{TURNS[0]} {number(5)} {TURNS[1]} {FILM} {COLORS} poweroff', out / 'pick-x.nv'),
     job('after-early-turns', film, f'{S1} {FILM} {COLORS}', out / 'early-turns-x.nv'),
     job('early-turns-control', stock, f'{TURNS[0]} {number(4)}', out / 'pick-x.nv'),
     # no card: another COLOR can be picked, and a custom mode with the film does no harm
-    job('no-card-pick', early, f'{S1} {FILM} {COLORS} {BACK} {number(4)} {setting(916, -4)} {COLORS}', out / 'pick-x.nv'),
+    job('no-card-pick', early, f'{S1} {FILM} {COLORS} {TURN("left")} {number(4)} {setting(916, -4)} {COLORS}', out / 'pick-x.nv'),
     job('no-card-c1', early, f'{S1} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS}', out / 'custom-mode-x.nv'),
 ]
 CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else

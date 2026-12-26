@@ -10,13 +10,17 @@ FIRST_PM, FIRST_COLOR = 66, 5
 LAST_PM = FIRST_PM + len(FILMS) - 1
 STOCK = {'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x604050c7, 'VALUE_TO_ROW': 0x604050ee,
          'ROW_TO_VALUE_2': 0x604053a4, 'VALUE_TO_ROW_2': 0x604053d2,
-         'REFRESH_STOCK': 0x6040331d, 'REFRESH_DEFAULT': 0x60403f11, 'REFRESH_JOIN': 0x60403c81}
+         'REFRESH_STOCK': 0x6040331d, 'REFRESH_DEFAULT': 0x60403f11, 'REFRESH_JOIN': 0x60403c81,
+         'SHOWN_ID_JOIN': 0x60400b72}
 SAVED = 0x62920700 + 0x3c100         # the camera's settings image, in its unused end. Free up to +0x3c400
-SAVED_VALUES = 4                     # after a word that names the films
+SAVED_VALUES = 4                     # after a word that names the films. flashed.s reads the values here, 18 bytes per film: a
+                                     # camera keeps its loader, so they must not move
+assert SAVED_VALUES + 18 * len(FILMS) <= 0x300
 REFRESH_SITE = 0x60403316            # cmp 65,d2, and the start of the branch on it
 SITES = ((REFRESH_SITE, 'aa41c705cc', 'refresh_mode'),
          (0x604050be, '87821e88cd', 'row_to_value'), (0x604050e5, '87821e88cd', 'value_to_row'),
-         (0x6040539a, '9387821e88', 'row_to_value_2'), (0x604053c8, '9387821e88', 'value_to_row_2'))
+         (0x6040539a, '9387821e88', 'row_to_value_2'), (0x604053c8, '9387821e88', 'value_to_row_2'),
+         (0x60400b6d, 'f1e12c800c', 'shown_id'))
 
 
 def link(source, at, constants, stock):
@@ -46,9 +50,9 @@ def jump(m, adr, was, to):
 
 def add(m):
     """The flashed code and the films' stored rows into the image m -> the first address after them, {symbol: address}"""
-    # two rows per film, 4 words each: for the picture mode (111, 504, 505), then for the last COLOR (901)
-    rows = b''.join(struct.pack('<4I', *r) for n in range(FIRST_COLOR, FIRST_COLOR + len(FILMS))
-                    for r in ((11, 0, n, 0), (11, n, 0, 0)))
+    # two rows per film, a word for each setting they fill (stock table 0x605b49d4): for the picture mode (111, 504, 505),
+    # then for the last COLOR (901)
+    rows = b''.join(struct.pack('<6I', 11, 0, n, 0, 11, n) for n in range(FIRST_COLOR, FIRST_COLOR + len(FILMS)))
     code, sym = link('flashed.s', AT + len(rows),
                      dict(ROWS=AT, VALUES=SAVED + SAVED_VALUES, FIRST_PM=FIRST_PM, LAST_PM=LAST_PM, FIRST_COLOR=FIRST_COLOR), STOCK)
     put(m, AT, rows + code)

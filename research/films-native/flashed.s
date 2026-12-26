@@ -6,6 +6,7 @@
  .set ENGINE_COLOR, 11            /* a stored row's first word on a COLOR */
  .set N_IDS, 18                   /* a film's values, signed bytes */
  .set LAST_STOCK_PM, 65
+ .set NATURAL, 1
  .text
 
 /* refresh_mode: in place of the start of the jump by picture mode in the refresh 0x604032a4. d2 = picture mode, d3 = 0.
@@ -109,9 +110,12 @@ row_of_film:
  call film_id,[],0
  cmp 0,d0
  beq 9f
- mov d3,d1
+ mov d3,d1                        /* * 24, a film's two rows: 4 words, then 2 */
  add -FIRST_PM,d1
- asl 5,d1
+ mov d1,a0
+ add d1,d1
+ add a0,d1
+ asl 3,d1
  add ROWS,d1
  cmp 4,d0
  bne 1f
@@ -184,3 +188,17 @@ value_to_row_2:
  mov d2,d0
  call record_of_2,[],4
  jmp VALUE_TO_ROW_2
+
+/* shown_id: at 0x60400b6d, picture mode -> the id of the setting that shows or hides it in the lists. A film goes by
+ * Natural's, which is always shown: the camera falls back to it. */
+ .global shown_id
+shown_id:
+ mov d0,d2
+ add -FIRST_PM,d2
+ cmp LAST_PM - FIRST_PM,d2
+ bhi 1f
+ mov NATURAL,d0
+1:
+ mov d0,a1
+ mov 3200,d0
+ jmp SHOWN_ID_JOIN

@@ -9,6 +9,7 @@
  *   store_get     d0 type, d1 index, a0 table -> d0 value
  *   store_set     the same and a1 value: marks the settings as changed when d0 is a setting's id that is saved
  *   screen_get    d0 setting id -> d0 value, the screens' read
+ *   language      -> d0 the language
  * and the places the pictures go on from: WHEEL_*, PANEL_*, and STAR_JOIN. */
  .set IDS, 0x6037eca0              /* stock: 18 x {55, setting id}, COLOR 2's settings */
  .set N_IDS, 18
@@ -82,10 +83,30 @@ film_index:
  add SAVED_VALUES,d0
  ret [d2,d3],12
 
-/* film_get: in place of 0x603f0111's body, the menus' read. d0 = setting id -> d0. */
+/* film_get: in place of 0x603f0111's body, the menus' read. d0 = setting id -> d0.
+ * KIND_111 and KIND + id read a picture mode setting as the kind of profile it is: COLOR 2 for each film. The code that
+ * only asks what a profile can do reads those (proto.py's KIND_READS), and so needs no film of its own. */
  .global film_get
 film_get:
  exthu d0
+ cmp KIND_111,d0
+ bne 1f
+ mov KIND + PICTURE_MODE,d0
+1:
+ mov d0,d1
+ add -KIND,d1
+ cmp KIND_IDS,d1
+ bcc film_value
+ mov d1,d0
+ call value_get,[d2,d3,a2,a3],20
+ mov d0,d1
+ add -FIRST_PM,d1
+ cmp LAST_PM - FIRST_PM,d1
+ bhi 1f
+ mov TEMPLATE_PM,d0
+1:
+ ret [],4
+film_value:
  add -4,sp
  mov d0,(4,sp)
  call film_index,[d2,d3],12
@@ -185,13 +206,13 @@ film_refresh:
  .endm
 
 /* star_film: in place of 0x61247500, the picture of an edited COLOR's '*' on the shooting screen: 53 on for COLOR 1..4.
- * A film takes the COLOR's whose place it stands in. Leaves d1 = 1, as stock. */
+ * A film takes COLOR 2's, which film_picture answers. Leaves d1 = 1, as stock. */
  .global star_film
 star_film:
  mov (24,sp),d0
  cmp FIRST_COLOR,d0
  bcs 1f
- add STAND_IN_COLOR - FIRST_COLOR,d0
+ mov TEMPLATE_PM - 53,d0
 1:
  add 52,d0
  mov 1,d1
@@ -227,3 +248,261 @@ panel_film:
  mov sp,a3
  add 44,a3
  jmp PANEL_JOIN
+
+/* The menus look a picture mode up in tables of {value, what it stands for}. FILM_ROW: d0 = the value, d1 = the table's
+ * rows, a1 = the table: on to \stock unless the value is a film's and the table is one of picture modes without films:
+ * COLOR 2, 3 and 4 in a row. Then a0 = COLOR 2's row. Uses d2, d3. */
+ .macro FILM_ROW size, stock
+ mov d0,d2
+ add -FIRST_PM,d2
+ cmp LAST_PM - FIRST_PM,d2
+ bhi \stock
+ mov a1,a0
+ mov d1,d3
+1:
+ add -1,d3
+ cmp 2,d3                         /* two more rows after this one */
+ blt \stock
+ mov (a0),d2
+ cmp TEMPLATE_PM,d2
+ bne 2f
+ mov (\size,a0),d2
+ cmp TEMPLATE_PM + 1,d2
+ bne 2f
+ mov (2 * \size,a0),d2
+ cmp COLOR_4_PM,d2
+ beq 3f
+2:
+ add \size,a0
+ bra 1b
+3:
+ .endm
+
+/* row_label: at 0x611c7785, {value, type, id, text}. A film's row is its own (LABELS), with its name where COLOR 2's
+ * has the name, else with its picture: the small one of the open row, or the list's. */
+ .global row_label
+row_label:
+ mov a0,(4,sp)
+ FILM_ROW 12, 8f
+ movhu (6,a0),d2
+ add -FIRST_PM,d0
+ mov 12,d3
+ mul d3,d0
+ mov NAME_ROWS,a1
+ cmp COLOR_2_NAME,d2
+ beq 4f
+ mov CELL_ROWS,a1
+ cmp ROW_PICTURE,d2
+ bne 4f
+ mov ROW_ROWS,a1
+4:
+ add d0,a1
+ mov (a1),d0
+ mov 1,d1
+8:
+ clr d2
+ clr d3
+ cmp d2,d1
+ jmp ROW_LABEL_JOIN
+
+/* row_word, row_half and row_byte: in place of 0x611c7738, 0x611c7751 and 0x611c776b, {value, what it stands for}. */
+ .macro ROW_ID name, store
+ .global \name
+\name:
+ FILM_ROW 8, 8f
+ mov (4,a0),d2
+ mov NAME_IDS - FIRST_PM,d3
+ cmp COLOR_2_NAME,d2
+ beq 6f
+ mov ROW_PICTURES - FIRST_PM,d3
+ cmp ROW_PICTURE,d2
+ beq 6f
+ mov CELL_PICTURES - FIRST_PM,d3
+ cmp CELL_PICTURE,d2
+ bne 7f
+6:
+ add d3,d0
+ mov (12,sp),a0
+ \store d0,(a0)
+ retf [d2,d3],8
+7:
+ mov a0,a1
+ mov TEMPLATE_PM,d0
+ mov 1,d1
+8:
+ cmp 0,d1
+ beq 9f
+ mov (a1),d2
+ cmp d2,d0
+ beq 5f
+ add 8,a1
+ add -1,d1
+ bra 8b
+5:
+ mov (12,sp),a0
+ mov (4,a1),d0
+ \store d0,(a0)
+9:
+ retf [d2,d3],8
+ .endm
+ ROW_ID row_word, mov
+ ROW_ID row_half, movhu
+ ROW_ID row_byte, movbu
+
+/* reset_rows: at 0x611c3bf8, which of a profile's settings a held OK resets. d0 = the picture mode picked. */
+ .global reset_rows
+reset_rows:
+ mov d0,d1
+ add -FIRST_PM,d1
+ cmp LAST_PM - FIRST_PM,d1
+ bhi 1f
+ mov TEMPLATE_PM,d0
+1:
+ mov d0,(28,sp)
+ clr d1
+ mov d1,(12,sp)
+ jmp RESET_ROWS_JOIN
+
+/* color_edited: at 0x6129ba07, d0 = picture mode -> d0 = 1 when a COLOR's values are not the default ones. */
+ .global color_edited
+color_edited:
+ mov d0,d1
+ add -FIRST_PM,d1
+ cmp LAST_PM - FIRST_PM,d1
+ bhi 1f
+ mov d1,d0
+ call film_edited,[d2,d3],12
+ ret [d2,d3,a2],16
+1:
+ clr d3
+ mov COLOR_1_IDS,a2
+ jmp COLOR_EDITED_JOIN
+
+/* film_text: at 0x610f56a6, the texts by id: d0 = id -> a0 = UTF-16. The films' are at TEXTS in the order of their ids. */
+ .global film_text
+film_text:
+ exthu d0
+ mov d0,d2
+ add -NAME_IDS,d2
+ cmp N_TEXTS,d2
+ bcc 1f
+ mov TEXT_SIZE,d1
+ mul d1,d2
+ add TEXTS,d2
+ mov d2,a0
+ ret [d2],8
+1:
+ mov d0,d2
+ call language,[],0
+ jmp TEXT_JOIN
+
+/* film_edited: `call film_edited,[d2,d3],12`, d0 = 0..: the film -> d0 = 1 when its values are not as built. */
+film_edited:
+ mov N_IDS,d1
+ mul d1,d0
+ mov d0,d2
+ add SAVED + SAVED_VALUES,d0
+ mov d0,a0
+ add BUILT + SAVED_VALUES,d2
+ mov d2,a1
+ mov N_IDS,d3
+1:
+ movbu (a0),d0
+ movbu (a1),d1
+ cmp d0,d1
+ bne 2f
+ inc a0
+ inc a1
+ add -1,d3
+ bne 1b
+ clr d0
+ ret [d2,d3],12
+2:
+ mov 1,d0
+ ret [d2,d3],12
+
+/* film_picture: at 0x610f5611, `call ..,[],0`: d0 = picture id -> a0 = its slot. The films' ids are at PICTURES, by style
+ * (pictures.py) and film. The list's gets its '*' here. COLOR 2's pictures of the profile that is on (NOW_PICTURES) are
+ * the film's while a film is on, with a '*' when it is edited. */
+ .global film_picture
+film_picture:
+ exthu d0
+ cmp 0,d0
+ bne 1f
+ mov 0,a0
+ retf [],0
+1:
+ mov d0,d1
+ add -PICTURES,d1
+ cmp N_PICTURES,d1
+ bcs film_own
+ mov d0,d1
+ add -NOW_FIRST,d1
+ cmp NOW_LAST - NOW_FIRST,d1
+ bls 2f
+ jmp PICTURE_JOIN
+2:
+ movm [d2,d3],(sp)
+ add -12,sp
+ mov mdr,d1
+ mov d1,(4,sp)
+ mov d0,(8,sp)
+ mov NOW_PICTURES,a0
+ clr d2
+3:
+ movhu (a0),d1
+ cmp d1,d0
+ beq 4f
+ add 2,a0
+ inc d2
+ cmp 4,d2
+ bcs 3b
+ bra 5f
+4:
+ mov PICTURE_MODE,d0
+ call value_get,[d2,d3,a2,a3],20
+ add -FIRST_PM,d0
+ cmp LAST_PM - FIRST_PM,d0
+ bhi 5f
+ mov d0,(8,sp)
+ call film_edited,[d2,d3],12
+ and 2,d2                         /* the first two are one style and its '*', and so are the last two */
+ add NOW_STYLE,d2
+ add d0,d2
+ mov N_FILMS,d1
+ mul d1,d2
+ mov (8,sp),d0
+ add d2,d0
+ bra film_slot
+5:
+ mov (8,sp),d0
+ mov (4,sp),d1
+ mov d1,mdr
+ add 12,sp
+ movm (sp),[d2,d3]
+ jmp PICTURE_JOIN
+film_own:
+ movm [d2,d3],(sp)
+ add -12,sp
+ mov mdr,d0
+ mov d0,(4,sp)
+ mov d1,d2
+ mov d1,d0
+ add -(CELL_PICTURES - PICTURES),d0
+ cmp N_FILMS,d0
+ bcc 1f
+ call film_edited,[d2,d3],12
+ cmp 0,d0
+ beq 1f
+ add N_FILMS,d2
+1:
+ mov d2,d0
+film_slot:                        /* d0 = the picture's place */
+ asl2 d0
+ add SLOTS,d0
+ mov d0,a0
+ mov (4,sp),d1
+ mov d1,mdr
+ add 12,sp
+ movm (sp),[d2,d3]
+ retf [],0

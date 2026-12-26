@@ -1,25 +1,42 @@
 #!/usr/bin/env python3
-"""Throwaway prototype for #203: a stock OM-3 1.1 image with two films as COLOR numbers 5 and 6 (picture modes 66, 67).
+"""Throwaway prototype for #203: a stock OM-3 1.1 image with films as COLOR numbers 5 on (picture modes 66 on).
 
-proto.py OUT.bin      the films stand in COLOR 2's and COLOR 3's places in the pickers
+proto.py OUT.bin      the films are in every list after COLOR 4
 
 Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
 is film.s, and flashed.s for the part a loader has to hold. card_build.py makes SD card files of it for a camera.
 """
 import os, pathlib, struct, sys, zlib
 
-import flashed
+import flashed, pictures
 from flashed import BASE, FIRST_COLOR, FIRST_PM, LAST_PM, REFRESH_SITE, SAVED, SAVED_VALUES
-from proto_films import FILMS
+from proto_films import FILM_NAMES, FILMS
 
 FREE = 0x60f49800                    # section 6's extension, blank in the stock image
 TEMPLATE_PM = 55                     # all films use COLOR 2's setting ids (film.s sends them to the film's record)
-STANDS_FOR = {TEMPLATE_PM: FIRST_PM, TEMPLATE_PM + 1: FIRST_PM + 1} # COLOR 2 and COLOR 3's picture modes -> the films'
+COLOR_4_SHOWN, NATURAL_SHOWN = 1075, 345                            # the settings that show or hide them, see shown_id
+COLOR_4_PM, COLOR_2_NAME, COLOR_4_NAME = 64, 2756, 4769             # stock text ids "Color Profile 2" and "... 4"
+NAME_IDS = 0x7e00                    # our text ids, which stock has none near
+PICTURES = 0x7e00                    # and our picture ids: a style of pictures.py after the other
+ROW_PICTURES, CELL_PICTURES, PANEL_PICTURES = (PICTURES + len(FILMS) * i for i in (0, 1, 5))
+TEXT_SIZE = 36                       # bytes of UTF-16 for each text
+KIND_111, KIND, KIND_IDS = 116, 0x2800, 1024         # setting ids stock does not have, see film_get
+# `mov 111,d0` before a read that picks rows, setting ids or pages by profile
+KIND_READS = (0x611bd831, 0x611c2d59, 0x611c2dbb, 0x611c2e1d, 0x611c2e7f, 0x611c2ee1, 0x611c2f43, 0x611c2fa5, 0x611c3006,
+              0x611c3038, 0x611c306a, 0x611c309c, 0x611c30ce, 0x611c3100, 0x611d0918, 0x611d1640, 0x611d18d4, 0x611d19c8,
+              0x6129ba6a, 0x612b0524)
+KIND_READS_16 = {0x612cc857: 504, 0x612cc8c9: 505, 0x611d1349: 901, 0x611d1864: 901}    # the RAW edit's, JPEG edit's, last COLOR
+# lists of profiles: table, row size, rows, ((where its address is, where its row count is, size of the count), ...)
+LISTS = ((0x6154b4c4, 12, 48, ((0x6154c2b0, 0x6154c2b4, 4),)), (0x6154b94c, 12, 48, ((0x6154c2bc, 0x6154c2c0, 4),)),
+         (0x6154beac, 12, 48, ((0x6154c2c8, 0x6154c2cc, 4),)), (0x6152f850, 20, 4, ((0x6152f8e4, 0x6152f8e0, 4),)),
+         (0x61538464, 20, 4, ((0x61538510, 0x61538508, 4),)), (0x61582790, 12, 48, ((0x615863c4, 0x615863c2, 2),)),
+         (0x615829d0, 12, 8, ((0x6120151f, 0x61201524, 1),)), (0x6151c160, 12, 56, ((0x6151ffb8, 0x6151ffb6, 2),)))
 STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28,
          'store_get': 0x60063380, 'store_set': 0x60063431,
          'screen_get': 0x603f039d, 'WHEEL_COLOR_4': 0x60b1d2ae, 'WHEEL_NONE': 0x60b1d6cc, 'WHEEL_JOIN': 0x60b1d363,
          'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
-         'STAR_JOIN': 0x61247508}
+         'STAR_JOIN': 0x61247508, 'language': 0x610f56bd, 'TEXT_JOIN': 0x610f56ac, 'PICTURE_JOIN': 0x610f561b, 'ROW_LABEL_JOIN': 0x611c778a,
+         'COLOR_EDITED_JOIN': 0x6129ba0e, 'RESET_ROWS_JOIN': 0x611c3bfd}
 
 m = bytearray(open(os.environ['OM3_MAIN'], 'rb').read())
 o = lambda adr: adr - BASE
@@ -51,11 +68,29 @@ _, early = flashed.add(m)
 values = struct.pack(f'{18 * len(FILMS)}b', *sum(FILMS, []))
 saved = struct.pack('<I', zlib.crc32(values)) + values   # as the camera keeps them
 assert len(saved) == SAVED_VALUES + len(values)
-code_at = at + len(saved) + 3 & ~3
+texts = b''.join((t + '\0').encode('utf-16le').ljust(TEXT_SIZE, b'\0') for t in FILM_NAMES)
+assert len(texts) == TEXT_SIZE * len(FILMS)
+# a film's row in a lookup by label: {picture mode, type (3 a picture, 4 a text), its id, the empty text}
+rows_of = lambda kind, ids: b''.join(struct.pack('<IHHI', FIRST_PM + f, kind, ids + f, 0x6154b480) for f in range(len(FILMS)))
+now = pictures.STOCK_IDS[3:]         # the ones that show the profile that is on
+data = saved.ljust(len(saved) + 3 & ~3, b'\0')
+at_of = {}
+for name, d in (('NAME_ROWS', rows_of(4, NAME_IDS)), ('ROW_ROWS', rows_of(3, ROW_PICTURES)), ('CELL_ROWS', rows_of(3, CELL_PICTURES)),
+                ('TEXTS', texts), ('NOW_PICTURES', struct.pack(f'<{len(now)}H', *now))):
+    at_of[name] = at + len(data)
+    data += d
+at_of['SLOTS'] = at + len(data)
+data += pictures.build(at_of['SLOTS'], len(FILMS))
+code_at = at + len(data) + 3 & ~3
 code, sym = flashed.link('film.s', code_at, dict(
     BUILT=at, SAVED=SAVED, SAVED_VALUES=SAVED_VALUES, N_SAVED=len(saved), FIRST_PM=FIRST_PM, LAST_PM=LAST_PM,
-    FIRST_COLOR=FIRST_COLOR, STAND_IN_COLOR=TEMPLATE_PM - 53), {**STOCK, 'refresh_mode': early['refresh_mode']})
-place(saved)
+    FIRST_COLOR=FIRST_COLOR, TEMPLATE_PM=TEMPLATE_PM,
+    COLOR_4_PM=COLOR_4_PM, COLOR_2_NAME=COLOR_2_NAME, COLOR_1_IDS=0x6037ec10, TEXT_SIZE=TEXT_SIZE, N_TEXTS=len(FILMS), NAME_IDS=NAME_IDS,
+    N_FILMS=len(FILMS), PICTURES=PICTURES, N_PICTURES=len(FILMS) * len(pictures.STOCK_IDS), NOW_STYLE=3,
+    NOW_FIRST=now[0], NOW_LAST=now[-1], ROW_PICTURE=pictures.STOCK_IDS[0], CELL_PICTURE=pictures.STOCK_IDS[1],
+    ROW_PICTURES=ROW_PICTURES, CELL_PICTURES=CELL_PICTURES, **at_of,
+    KIND_111=KIND_111, KIND=KIND, KIND_IDS=KIND_IDS), {**STOCK, 'refresh_mode': early['refresh_mode']})
+place(data)
 place(code)
 flashed.jump(m, REFRESH_SITE, bytes(m[o(REFRESH_SITE):o(REFRESH_SITE) + 5]).hex(), sym['film_refresh'])
 for adr, was, name in ((0x603f0111, '1ccda414f014', 'film_get'), (0x603f011a, '1ccd1c15e010', 'film_set')):
@@ -70,64 +105,43 @@ for adr, was, name in ((0x61247500, '58188501f1', 'star_film'),
                        (0x60b1d0a9, 'a004c905cc', 'wheel_film'), (0x60cce964, 'a003c905cc', 'panel_film')):
     patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr))
 
-# the pickers: item 111's three option lists, setting 901's list and the control panel's
-lists = [(u32(0x6154c2a8 + 4 * i), 12, 48, (0,)) for i in (2, 5, 8)]
-for base, step, n, offs in lists + [(0x6152f850, 20, 4, (0, 8)), (0x61538464, 20, 4, (4,))]:
-    for k in range(n):
-        for off in offs:
-            adr = base + step * k + off
-            w32(adr, STANDS_FOR.get(u32(adr), u32(adr)))
+# the menus' lookups by picture mode, the '*' check, and the texts
+for adr, was, name in ((0x611c7785, '4304080ca9', 'row_label'), (0x611c7738, '0cadc714db', 'row_word'),
+                       (0x611c7751, '0cadc715db', 'row_half'), (0x611c776b, '0cadc715db', 'row_byte'),
+                       (0x6129ba07, '0cfcde10ec', 'color_edited'), (0x611c3bf8, '421c04460c', 'reset_rows'), (0x610f56a6, '82cd160000', 'film_text'),
+                       (0x610f5611, '811da500c9', 'film_picture')):
+    flashed.jump(m, adr, was, sym[name])
 
-# the Picture Mode rows: {picture mode, setting id} for the film, the id COLOR 2's
-for tab in (0x61536454, 0x615363b4, 0x6153678c, 0x6154cc60, 0x6154cc20, 0x6154cbc0, 0x615366ec, 0x6153674c, 0x6154cb50):
-    template = u32(tab + 12)
-    assert u32(tab + 8) == TEMPLATE_PM, hex(tab)
-    for k in (1, 2):
-        w32(tab + 8 * k, STANDS_FOR[u32(tab + 8 * k)])
-        w32(tab + 8 * k + 4, template)
-for k in range(8):                                       # the rows a held OK resets
-    adr = 0x61536324 + 8 * k
-    pm = struct.unpack_from('<H', m, o(adr))[0]
-    struct.pack_into('<H', m, o(adr), STANDS_FOR.get(pm, pm))
+# the code that asks what kind of profile is on
+for adr in KIND_READS:
+    patch(adr, b'\x80\x6f', bytes([0x80, KIND_111]))
+for adr, was in KIND_READS_16.items():
+    patch(adr, b'\x2c' + struct.pack('<H', was), b'\x2c' + struct.pack('<H', KIND + was))
 
-# the names and icons on the other screens: {picture mode, text or picture id}, searched from the top
-for tab in (0x61550fc0, 0x61552720, 0x61553dd0, 0x615561b8, 0x61556b48, 0x6155843c, 0x6155ab1c, 0x615b3044, 0x61646238,
-            0x61646a08, 0x61647280, 0x61647748):
-    assert [u32(tab + 8 * k) for k in range(3)] == [TEMPLATE_PM - 1, TEMPLATE_PM, TEMPLATE_PM + 1], hex(tab)
-    for k in (1, 2):
-        w32(tab + 8 * k, STANDS_FOR[u32(tab + 8 * k)])
+# the RAW and JPEG edits' '*': any other picture mode goes to the COLORs' check, which is no for a mode it does not know
+patch(0x612ce128, b'\xca\x14', b'\xca\x0b')
 
-# the Highlight & Shadow page: {picture mode, cursor id, shadows, highlights, midtones}
-for k in (1, 2):
-    adr = 0x615fe79c + 20 * k
-    w32(adr, STANDS_FOR[u32(adr)])
-    for j in range(1, 5):
-        w32(adr + 4 * j, u32(0x615fe7b0 + 4 * j))
-
-# `cmp 55` / `cmp 56` in the code that asks for a COLOR's '*', tone ids, and saturation ids
-for adr in (0x6129ba18, 0x6129ba83, 0x611d0e2e, 0x611d1872, 0x61234c9f, 0x61234cbc, 0x612ce11c, 0x612cf5c0):
-    second = adr + (10 if adr == 0x6129ba18 else 4)
-    for site, pm in ((adr, 55), (second, 56)):
-        assert m[o(site) + 1] == pm, hex(site)
-        m[o(site) + 1] = STANDS_FOR[pm]
-w32(0x6129ba1c + 2, 0x6037eca0, 0x6037ed30)                 # and COLOR 2's ids for the second film
-w32(0x611d1890 + 2, u32(0x611d1888 + 2))
-
-# the menu's row list: a hash switch on picture mode + 1 (32 slots of {key, code}), taken for modes 0..65
-patch(0x611bd87e, b'\xa5\x41', bytes([0xa5, LAST_PM]))
-SWITCH = 0x61533520
-slot = lambda i: struct.unpack_from('<II', m, o(SWITCH) + 8 * (i & 31))
-code = dict(slot(i) for i in range(32))[TEMPLATE_PM + 1]
-for pm in range(FIRST_PM, LAST_PM + 1):
-    i = pm + 1
-    while slot(i)[0]:
-        i += 1
-    struct.pack_into('<II', m, o(SWITCH) + 8 * (i & 31), pm + 1, code)
-assert any(not slot(i)[0] for i in range(32)), 'the switch needs an empty slot'
-# two jump tables for modes 21..65
-for bound, load, tab in ((0x611bd9a4, 0x611bd9af, 0x6153346c), (0x612cc942, 0x612cc94d, 0x61645990)):
-    new = place(bytes(m[o(tab):o(tab) + 4 * 45]) + struct.pack('<I', u32(tab + 4 * (TEMPLATE_PM - 21))) * len(FILMS))
-    patch(bound, b'\xa0\x41', bytes([0xa0, LAST_PM]))
-    w32(load, new, tab)
+# the lists: every film after COLOR 4
+for base, step, n, uses in LISTS:
+    rows = [bytes(m[o(base) + step * k:o(base) + step * (k + 1)]) for k in range(n)]
+    pm_at = 4 if step == 20 and rows[0][:4] == bytes(4) else 0
+    last = max(k for k, r in enumerate(rows) if struct.unpack_from('<I', r, pm_at)[0] == COLOR_4_PM)
+    kind, shown = struct.unpack_from('<HH', rows[last], 4)      # COLOR 4's name or picture
+    ids = {COLOR_4_NAME: NAME_IDS, 14528: ROW_PICTURES, 14529: CELL_PICTURES}.get(shown, PANEL_PICTURES)
+    new = []
+    for f in range(len(FILMS)):
+        r = bytearray(rows[last])
+        for at4 in range(0, step, 4):
+            word = struct.unpack_from('<I', r, at4)[0]
+            struct.pack_into('<I', r, at4, {COLOR_4_PM: FIRST_PM + f, COLOR_4_SHOWN: NATURAL_SHOWN}.get(word, word))
+        if step == 12:
+            struct.pack_into('<HH', r, 4, kind, ids + f)
+        new.append(bytes(r))
+    to = place(b''.join(rows[:last + 1] + new + rows[last + 1:]))
+    for ptr_at, count_at, count_size in uses:
+        w32(ptr_at, to, base)
+        fmt = {1: '<B', 2: '<H', 4: '<I'}[count_size]
+        assert struct.unpack_from(fmt, m, o(count_at))[0] == n, hex(count_at)
+        struct.pack_into(fmt, m, o(count_at), n + len(FILMS))
 pathlib.Path(sys.argv[1]).write_bytes(m)
 print(f'{sys.argv[1]}: {FREE:#x}..{at:#x}')

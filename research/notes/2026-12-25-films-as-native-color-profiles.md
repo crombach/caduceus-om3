@@ -1,6 +1,6 @@
 ---
 date: 2026-12-25
-status: camera-tested
+status: emulator
 areas: [films, custom-modes]
 branch: experiment/films-native-203
 issues: [203, 155]
@@ -8,79 +8,83 @@ issues: [203, 155]
 
 ## Films as native COLOR profiles: the camera can store, save and recall a film itself
 
-**A film can be COLOR number 5 to 24.** The camera then stores it, saves it to a custom mode, recalls it and restores it
-at power-on with its own code. The camera's own pages edit and reset it. COLOR 1-4 keep their own values.
+**Films can be COLOR numbers 5 to 24.** The camera stores a film, saves it to a custom mode, recalls it, and restores it at
+power-on with its own code. Its own pages list, edit, and reset films. COLOR 1-4 keep their own values.
 
-A throwaway patch of the stock 1.1 image with two films (picture modes 66 and 67, COLOR numbers 5 and 6) shows this
-in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). On an OM-3, photos and edits work with
-a film on. A film does not survive a power cycle on the SD card build ("Camera result").
+A throwaway patch of the stock 1.1 image with 20 films (picture modes 66 to 85) shows this in om-emu. The patch holds none
+of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). **This version is not camera-tested.** An earlier one with two films
+took correct photos on an OM-3 and lost its film at power-off ("Camera result").
 
-Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `research/films-native/proto.py` and
-`film.s`.
+Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `proto.py`, `film.s` (card part), `flashed.s`
+(flashed part), and `pictures.py` in `research/films-native/`.
 
 ### Results (om-emu)
 
+`check.py` passes all of these. The control, a pick on the stock image, fails as it must.
+
 | Check | Result |
 |---|---|
-| Pick the film | The current settings hold the film's 18 values. All 72 COLOR settings are unchanged. |
-| Assign to C1, pick COLOR 1 in P, turn to C1, back to P | C1 has the film, P has COLOR 1. |
-| The Color Vivid page and the name on the shooting screen, on COLOR 1 and each film | Drawn. |
+| Pick a film | The current settings hold its 18 values. All 72 COLOR settings are unchanged. |
+| Walk the list from COLOR 4 up and from COLOR 1 down | All 20 films are there in order, each with its own values. |
+| COLOR 2 and 4 hidden with the camera's own settings | They leave the list. The films stay. |
+| Edit COLOR 2 | Only COLOR 2 changes. |
+| Edit film 1 and film 20: a saturation, a shadow, the shading. Reset with OK held on the page and on the name | Only that film changes. A reset gives the film's built values. |
+| Assign to C1, pick COLOR 1 in P, turn to C1 and back | C1 has the film, P has COLOR 1. |
 | Creative Dial off COLOR and back, mode dial to A | The film comes back. |
-| Power cycle | The film is still on. |
-| Each of the two films: change a saturation, a shadow, and the shading. Hold OK on the tone page, then on the name. | Only that film's record changes. A reset gives the film's values as built, not COLOR 2's. All 72 COLOR settings are unchanged. |
-| Stock firmware started on those settings | It starts and runs. The picture mode label is wrong (ART16) until another mode is picked (seen on a screenshot, not checked by the script). |
-| Stock firmware turned to that C1 | It falls back to COLOR 4. All 72 COLOR settings are unchanged. |
-| Control: the pick check on the stock image | Fails, as it must. |
+| Power cycle, with and without an edit | The film is on with its edit. |
+| Dials turned before the card code is in | The film stays. Without the flashed part the camera takes COLOR 4. |
+| No card | The film stays on. Another COLOR and C1 can be picked. |
+| A different set of films on the card | The camera's copy is made again as built. |
+| Stock firmware started on those settings, or turned to that C1 | It runs, and falls back to a stock COLOR. The 72 COLOR settings are unchanged. |
+| Films as the modes of the RAW and JPEG edits (504, 505) over a power cycle | Kept. |
 
-### SD card test build
+Screenshots show the names, the "FILM n" pictures, and the '*' of an edited film in the list, on the shooting screen, and
+on the control panel.
 
-`research/films-native/card_build.py` makes card files for a camera that runs the SD card loader: stock 1.1 plus the two
-films, with none of our other features. In om-emu, with the loader and these files (one run, not a committed check):
-
-| Check | Result |
-|---|---|
-| Card code loads, pick the film, COLOR 1, the film | The film's values are in the current settings. The COLOR settings are unchanged. |
-| Edit and reset the first film's rows | As in the table above. |
-| Restart with the film on | The number reads 5 before the card code loads and after. The film's values are back after it. |
-| The same restart without the card | Starts. Another COLOR can be picked. |
-| The same, Creative Dial off COLOR | The COLOR number reads 0. |
-
-An edit is lost at power-off: the records are in RAM.
-
-On an OM-3 the first build loaded at each of its six starts in `SDLOAD.TXT`. Its Color Vivid page did not open, as the
-wheel's branch was missing.
-
-A camera that starts on COLOR 2 or 3 shows a blank name and an empty Color Vivid page until COLOR 1 is picked. The films
-stand in the places of those two in this build only.
+`card_build.py` makes the SD card files. With the real loader in om-emu the card code loads (301 KB), and an edit
+survives a restart. The camera also starts without the card. Card code from other builds is refused, because the loader's
+hook differs. These runs are not a committed check.
 
 ### How it works
 
 - **Identity.** Setting 111 (picture mode) is not a number in the store. A converter turns it into engine mode 11 (COLOR)
-  or 12 (MONO) plus a profile number. The rows are in the validator records at 0x6061912c, 20 bytes each: setting id,
-  rows, values, size, row size (64). A film's row is `11, 0, n, 0`, and for 901 `11, n`.
-- **Where films are added.** Not in those tables: each would have to be copied whole, about 14.6 KB for 20 films. Four
-  stubs in the converters (0x604050be, 0x604050e5, 0x6040539a, 0x604053c8) answer for films from a 16-byte row and leave
-  the rest to stock. They cover 111, 901 (the last COLOR), 504 (the RAW edit) and 505 (the JPEG edit). 504 and 505 have
-  not been exercised.
-- **Values.** The refresh 0x604032a4 jumps by picture mode through 0x605e0350 (modes 0..65). A film needs a longer table
-  and one branch that loads its values and joins the COLOR branches at 0x60403c81.
+  plus a profile number. Four stubs in the converters (0x604050be, 0x604050e5, 0x6040539a, 0x604053c8) answer for films and
+  leave the rest to stock. They cover 111, 901 (the last COLOR), 504 (the RAW edit), and 505 (the JPEG edit).
+- **Values.** The refresh 0x604032a4 fills the current settings by picture mode. `refresh_mode` loads a film's 18 values and
+  joins the COLOR branches at 0x60403c81.
 - **Engine.** Key 38017 still reads 11, so its readers need no change. The profile number (key 63153, setting 903) reads
   5 or more. The capture's reader 0x604568fd gives an unknown number the same code as COLOR 1 (analysis).
+- **Storage.** The films' values are in the unused end of the camera's settings image, 0x62920700 + 0x3c100: a word that
+  names the set, then 18 signed bytes per film. The camera's own `store_get` (0x60063380) and `store_set` (0x60063431)
+  read and write them, so the camera saves them. 20 films take 364 of 768 free bytes.
+- **Shown or hidden.** 0x60400b6d gives the setting that shows or hides a profile. A film goes by Natural's (345), which is
+  always on.
 
-### Picture Mode rows
+The converters, the refresh, and that lookup run before the card code is in. They are in the flashed part, in section 1's
+tail, with the loader after them.
 
-**All films borrow COLOR 2's setting ids, and three small hooks send those ids to the film's own record.** The ids keep
-their valid ranges, and the pages need no code of ours.
+### The camera's pages
+
+**All films borrow COLOR 2's setting ids, and three hooks send those ids to the film's own values.** The ids keep their valid
+ranges, and the pages need no code of ours.
 
 | Hook | Job |
 |---|---|
 | 0x603f0111 | The menus' read. Gives the film's value. |
-| 0x603f011a | The menus' write. Changes the film's record, then runs the refresh. |
-| 0x60b86e7f, the call in GetDefault | Gives the film's value as built. The held OK, the '*', and the "Reset [OK Hold]" guide use it. |
+| 0x603f011a | The menus' write. Changes the film's value, then runs the refresh. |
+| 0x60b86e7f, the call in GetDefault | Gives the film's built value. The held OK, the '*', and the "Reset [OK Hold]" guide use it. |
 
-The engine reads through 0x603f34ec, not through these, so it is not affected.
+Code that only asks what a profile can do gets "COLOR 2" for a film. 24 reads of 111, 504, 505, and 901 use an alias id
+that `film_get` answers (`KIND_READS`).
 
-Three pictures are chosen by the COLOR number, and know 1 to 4 only. Each needs a branch for films (`film.s`):
+The menus look a picture mode up in `{picture mode, label or id}` tables through four shared routines. One hook in each
+answers for films from COLOR 2's row, so no table is copied: 0x611c7738, 0x611c7751, 0x611c776b, and 0x611c7785.
+
+The lists of profiles are the exception. Eight are copied with 20 more rows (`LISTS` in `proto.py`): the pickers', the
+control panel's, the second screen's, and the RAW edit's two.
+
+Names come from the text getter 0x610f56a6 and pictures from the lookup 0x610f5611. Three pictures are chosen by COLOR
+number and know 1 to 4 only:
 
 | Site | Picture | Without the branch |
 |---|---|---|
@@ -88,49 +92,21 @@ Three pictures are chosen by the COLOR number, and know 1 to 4 only. Each needs 
 | 0x60cce964 | A second picture of the same 13 bytes. Not seen on a screen yet. | COLOR 4's values |
 | 0x61247500 | The '*' beside the profile's name on the shooting screen | A picture past the four COLORs' |
 
-The names and icons on the other screens come from `{picture mode, id}` lists. The shooting screen shows no name without
-an entry. The prototype changes the twelve lists that `proto.py` names. Two availability lists (0x605dfed4, 0x61645c50)
-and the RAW edit's are left alone.
-
-The pages look up the picture mode in these places. Each needs the films:
-
-- The pickers' lists: 0x6154c2a8 (a pointer table, item 111's three lists are entries 2, 5 and 8), 0x6152f850 (setting
-  901), and 0x61538464 (the control panel).
-- The row list, a hash switch at 0x61533520 keyed by picture mode + 1, bound at 0x611bd87e.
-- Two jump tables with the same bound: 0x6153346c (code 0x611bd9a4) and 0x61645990 (code 0x612cc942).
-- The `{picture mode, setting id}` tables. COLOR 2's entry is 8 bytes after 0x61536454, 0x615363b4, 0x6153678c,
-  0x6154cc60, 0x6154cc20, 0x6154cbc0, 0x615366ec, 0x6153674c, and 0x6154cb50.
-- The held-OK reset table 0x61536324.
-- The Highlight & Shadow page: 0x6129ba5c finds the ids in 0x615fe74c,
-  `{picture mode, cursor id, shadow, highlight and midtone ids}` in 20-byte rows. Without an entry the page shows 0.
-- The '*': 0x6129ba07, with one id table per COLOR (COLOR 2: 0x6037eca0).
-- `cmp 55` / `cmp 56` pairs at 0x611d0e2e, 0x611d1872, 0x61234c9f, 0x61234cbc, 0x612ce11c, and 0x612cf5c0.
-
 OK held on the Shading Effect row changes nothing, on a film and on stock COLOR 2.
-
-Not covered: the White Balance row, INFO on the tone page, and `cmp` sites at 0x60bb4e60, 0x60bb5107, 0x60bb6831,
-0x60c1be6f, and 0x612b052e. The two films stand in COLOR 2's and COLOR 3's places, so the picker still names them so.
 
 Dead end: pointing the rows at the current settings. Setting 1016 (Shading) has no validator, so one step took it from
 2 to 12.
 
-### RAW Data Edit (#155, analysis)
+### RAW and JPEG edits (#155, analysis)
 
-- The edit's list 0x61582790 has the same 48 modes in the same order as setting 504's values, and 504 has the same kind
-  of rows as 111. So films should appear beside COLOR 1-4 through rows and list entries, with no film logic of the
-  edit's own.
-- 0x60402192 sets 504 and 505 to 1 when the mode's availability setting is off. The lookup is 0x60400b6d, table
-  0x605dfe04. A film needs an entry there.
-- om-emu cannot open the edit. `research/films-native/settings_dump.py` compares two read-only USB dumps, taken before
-  and after a pick. Not yet run on a camera.
+om-emu cannot open these edits, so only a camera test can show them.
 
-### Our own features (analysis)
-
-- `xb_slot` reads the profile in effect (key 63153) and accepts 1..4. With films that number names the film, so its
-  seven callers in `xblock.s` need no guess about which film is on COLOR k. Whether the key holds the edited photo's
-  profile during a RAW Data Edit is not shown.
-- `editor.s` finds the film through `LIDX` in COLOR k's slot. Each of those reads needs the film from the number
-  instead. They are not listed one by one yet.
+- The RAW edit's list 0x61582790 holds the films. Its filter 0x612cd0d4 keeps any profile that its table 0x61645af0 lacks.
+- The row choice reads 504 at 0x612cc857 and 505 at 0x612cc8c9. Both get "COLOR 2" for a film.
+- The '*' at 0x612ce106 goes to the COLORs' check for a film. That check compares the film's own values, not those of the
+  profile that is on.
+- 0x60402192 sets 504 and 505 to Natural when their profile is hidden. It runs when a custom mode is left (seen in om-emu)
+  and when a profile is shown or hidden.
 
 ### Camera result
 
@@ -154,19 +130,27 @@ Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT.
 ### Decision
 
 **Go: build on the native number, not on a film layer over COLOR k.** #203 advised against a new picture mode value
-because every reader of the mode would need a mapping. The converter removes that need for the engine.
+because every reader of the mode would need a mapping. The converter removes that need for the engine, and the shared
+lookups remove most of it for the menus.
 
-Open, in the order they can stop the build:
+Open:
 
-1. **Films at power-on on the SD card build.** The converter stubs must be in the flashed loader, which means one new flash.
-   The loader's section-1 tail has 968 bytes free.
-2. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
-   keeps the film's number but not its edits. The block our films already use in the camera's memory
-   ([f1](2026-11-13-films-in-camera-memory-step-1-f1.md)) is camera-tested.
-3. **Code space.** The prototype takes 1.7 KB with two films: 716 bytes of code, 648 bytes for three longer jump tables,
-   and 176 bytes per film. Twenty films would take about 5 KB. `.ext12` had 3,080 bytes free on 2026-12-22. #261
-   leaves about 13 KB free in `.ext13`, which has room for all of it. The values as built are 72 of the 176 bytes. Whether they can come from the card's film files instead is not checked.
-4. **Other screens.** Of the readers of setting 903, only the three pictures above depend on its value. A new screen that
-   does would show in `readers.py 903`.
-5. **Moving over.** Saved films, `EDITS.BIN`, custom modes and COLOR values a film has overwritten.
-6. **ART BKT.** Its tables are 0x61529a18 and 0x60380070. Not traced further.
+1. **Camera test of this version.** It needs one flash, as the loader moves behind the films' flashed part.
+2. **ART BKT.** Its tables 0x61529a18 and 0x60380070 hold one on/off setting per profile. Films have no such settings, so
+   they are not offered there.
+3. **Lists at run time.** `proto.py` copies the eight lists from the stock image when it builds. A patch must not hold stock
+   data, so a shipping build has to copy them on the camera.
+4. **Playback.** A photo taken on COLOR 2 can show the film's label while a film is on (analysis).
+5. **Hiding.** The camera's menu that shows or hides profiles lists COLOR 1-4 only.
+6. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
+   The menu's own Reset of all settings is not checked.
+7. **Not traced.** The White Balance row, INFO on the tone page, and `cmp` sites at 0x60bb4e60, 0x60bb5107, 0x60bb6831, and
+   0x60c1be6f.
+8. **Our own features.** `xb_slot` accepts profile numbers 1 to 4, and `editor.s` finds the film through `LIDX`. Both need the
+   number instead.
+9. **Moving over.** Saved films, `EDITS.BIN`, custom modes, and COLOR values a film has overwritten.
+
+### Code space
+
+The card part is 288 KB in the section 6 extension, 0x60f49800 to 0x60f90090. Pictures take about 280 KB of it. The
+flashed part is in section 1's tail, before the loader.
