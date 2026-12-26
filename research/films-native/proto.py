@@ -19,7 +19,10 @@ STANDS_FOR = {TEMPLATE_PM: FIRST_PM, TEMPLATE_PM + 1: FIRST_PM + 1} # COLOR 2 an
 LAST_PM = FIRST_PM + len(FILMS) - 1
 STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28, 'REFRESH_JOIN': 0x60403c81,
          'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x604050c7, 'VALUE_TO_ROW': 0x604050ee,
-         'ROW_TO_VALUE_2': 0x604053a4, 'VALUE_TO_ROW_2': 0x604053d2}
+         'ROW_TO_VALUE_2': 0x604053a4, 'VALUE_TO_ROW_2': 0x604053d2,
+         'screen_get': 0x603f039d, 'WHEEL_COLOR_4': 0x60b1d2ae, 'WHEEL_NONE': 0x60b1d6cc, 'WHEEL_JOIN': 0x60b1d363,
+         'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
+         'STAR_JOIN': 0x61247508}
 
 m = bytearray(open(os.environ['OM3_MAIN'], 'rb').read())
 o = lambda adr: adr - BASE
@@ -56,7 +59,8 @@ with tempfile.TemporaryDirectory() as t:
     t = pathlib.Path(t)
     sh = lambda *c: subprocess.run([str(x) for x in c], check=True, capture_output=True, text=True).stdout
     sh(tools / 'gas/as-new', '--defsym', f'RECORDS={records}', '--defsym', f'BUILT={built}', '--defsym', f'FIRST_PM={FIRST_PM}', '--defsym',
-       f'LAST_PM={LAST_PM}', '--defsym', f'ROWS={rows}', '--defsym', f'FIRST_COLOR={FIRST_COLOR}', '-o', t / 'f.o', HERE / 'film.s')
+       f'LAST_PM={LAST_PM}', '--defsym', f'ROWS={rows}', '--defsym', f'FIRST_COLOR={FIRST_COLOR}', '--defsym',
+       f'STAND_IN_COLOR={TEMPLATE_PM - 53}', '-o', t / 'f.o', HERE / 'film.s')
     sh(tools / 'ld/ld-new', '-Ttext', hex(at), '-e', '0', *(f'--defsym={k}={v}' for k, v in STOCK.items()), '-o', t / 'f.elf', t / 'f.o')
     sh(tools / 'binutils/objcopy', '-O', 'binary', '-j', '.text', t / 'f.elf', t / 'f.bin')
     sym = {l.split()[2]: int(l.split()[0], 16) for l in sh(tools / 'binutils/nm-new', t / 'f.elf').splitlines()}
@@ -71,6 +75,11 @@ patch(0x60b86e7f, b'\xdd' + struct.pack('<i', STOCK['value_default'] - 0x60b86e7
 # the converters between a stored row and a value
 for adr, was, name in ((0x604050be, '87821e88cd', 'row_to_value'), (0x604050e5, '87821e88cd', 'value_to_row'),
                        (0x6040539a, '9387821e88', 'row_to_value_2'), (0x604053c8, '9387821e88', 'value_to_row_2')):
+    patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr))
+
+# the pictures chosen by COLOR number
+for adr, was, name in ((0x61247500, '58188501f1', 'star_film'),
+                       (0x60b1d0a9, 'a004c905cc', 'wheel_film'), (0x60cce964, 'a003c905cc', 'panel_film')):
     patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr))
 
 # the refresh: a longer jump table
@@ -97,6 +106,13 @@ for k in range(8):                                       # the rows a held OK re
     adr = 0x61536324 + 8 * k
     pm = struct.unpack_from('<H', m, o(adr))[0]
     struct.pack_into('<H', m, o(adr), STANDS_FOR.get(pm, pm))
+
+# the names and icons on the other screens: {picture mode, text or picture id}, searched from the top
+for tab in (0x61550fc0, 0x61552720, 0x61553dd0, 0x615561b8, 0x61556b48, 0x6155843c, 0x6155ab1c, 0x615b3044, 0x61646238,
+            0x61646a08, 0x61647280, 0x61647748):
+    assert [u32(tab + 8 * k) for k in range(3)] == [TEMPLATE_PM - 1, TEMPLATE_PM, TEMPLATE_PM + 1], hex(tab)
+    for k in (1, 2):
+        w32(tab + 8 * k, STANDS_FOR[u32(tab + 8 * k)])
 
 # the Highlight & Shadow page: {picture mode, cursor id, shadows, highlights, midtones}
 for k in (1, 2):

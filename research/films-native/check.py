@@ -67,7 +67,12 @@ def edits(film_no):
 
 # stock: OK held on COLOR 2's Shading Effect row changes nothing (setting 913)
 SHADING_HELD = f"{S1} {PICK} ok wait ok wait {'down wait ' * 3}main+1 wait {setting(913, 1)} hold:ok wait wait {setting(913, 1)}"
+# What must be drawn, not only stored: the value under the Color Vivid page's wheel, the profile's name in live view
+VIVID, NAME = 'expect:ink:625,455,770,495', 'expect:ink:800,372,897,398'
+PAGES = ' '.join(f'{number(n)} ok wait wait ok wait wait down wait {VIVID} up wait menu wait menu wait wait {S1} {NAME} {go}'
+                 for n, go in ((1, PICK), (5, PICK), (6, '')))              # COLOR 1, then each film
 FIRST = [
+    job('pages', film, f'{S1} {PAGES}'),
     job('edits-film-1', film, edits(0)),
     job('edits-film-2', film, edits(1)),
     job('stock-shading-held', stock, SHADING_HELD),

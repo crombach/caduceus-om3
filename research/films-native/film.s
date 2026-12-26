@@ -5,16 +5,27 @@
  *   value_set     d0 setting id, d1 value
  *   value_default d0 setting id, a0 the settings manager -> d0 value
  *   refresh       d0 settings set, d1 picture mode: fills the current settings
- *   REFRESH_JOIN  in the refresh, d0 = the last saturation */
+ *   REFRESH_JOIN  in the refresh, d0 = the last saturation
+ *   screen_get    d0 setting id -> d0 value, the screens' read
+ * and the places the pictures go on from: WHEEL_*, PANEL_*, and STAR_JOIN. */
  .set IDS, 0x6037eca0              /* stock: 18 x {55, setting id}, COLOR 2's settings */
  .set N_IDS, 18
+ .set FIRST_ID, 905                /* the lowest and the highest id in IDS */
+ .set LAST_ID, 981
  .set PICTURE_MODE, 111
  .set ENGINE_COLOR, 11            /* a stored row's first word on a COLOR */
+ .set N_SATURATIONS, 12
+ .set WHEEL_CURSOR, 2198          /* COLOR 2's chosen color on the wheel page */
+ .set PANEL_CURSOR, 1125          /* and in the other wheel picture */
  .text
 
 /* film_word: d0 = setting id -> a0 = its word in the film that is on and d1 = the film's picture mode, or a0 = 0.
  * `call film_word,[d2,d3],12`. */
 film_word:
+ cmp FIRST_ID,d0                  /* nearly every read of a menu is another setting */
+ bcs 9f
+ cmp LAST_ID,d0
+ bhi 9f
  mov IDS + 4,a0
  clr d2
 1:
@@ -268,3 +279,71 @@ value_to_row_2:
  mov d2,d0
  call record_of_2,[],4
  jmp VALUE_TO_ROW_2
+
+/* The wheel pictures take the 12 saturations and the chosen color by COLOR number (d0), and know 1..4 only.
+ * SATURATIONS: d0 = COLOR number -> a film's 12 as bytes at (\at,sp), or on to \other. */
+ .macro SATURATIONS at, other
+ add -FIRST_COLOR,d0
+ cmp LAST_PM - FIRST_PM,d0
+ bls 1f
+ jmp \other
+1:
+ mov 4 * N_IDS,d1
+ mul d1,d0
+ add RECORDS,d0
+ mov d0,a0
+ mov sp,a1
+ add \at,a1
+ mov N_SATURATIONS,d1
+2:
+ mov (a0),d0
+ movbu d0,(a1)
+ add 4,a0
+ inc a1
+ add -1,d1
+ bne 2b
+ .endm
+
+/* star_film: in place of 0x61247500, the picture of an edited COLOR's '*' on the shooting screen: 53 on for COLOR 1..4.
+ * A film takes the COLOR's whose place it stands in. Leaves d1 = 1, as stock. */
+ .global star_film
+star_film:
+ mov (24,sp),d0
+ cmp FIRST_COLOR,d0
+ bcs 1f
+ add STAND_IN_COLOR - FIRST_COLOR,d0
+1:
+ add 52,d0
+ mov 1,d1
+ jmp STAR_JOIN
+
+/* wheel_film: in place of 0x60b1d0a9, the wheel page's picture. */
+ .global wheel_film
+wheel_film:
+ cmp 4,d0
+ bne 1f
+ jmp WHEEL_COLOR_4
+1:
+ SATURATIONS 160, WHEEL_NONE
+ mov WHEEL_CURSOR,d0
+ call screen_get,[],4
+ movbu d0,(172,sp)
+ mov sp,a0
+ mov a0,d2
+ add 160,d2
+ jmp WHEEL_JOIN
+
+/* panel_film: in place of 0x60cce964, a second picture of the same 13 bytes. */
+ .global panel_film
+panel_film:
+ cmp 3,d0
+ bne 1f
+ jmp PANEL_COLOR_3
+1:
+ SATURATIONS 44, PANEL_COLOR_4
+ mov PANEL_CURSOR,d0
+ call screen_get,[],4
+ movbu d0,(56,sp)
+ mov sp,a3
+ add 44,a3
+ jmp PANEL_JOIN
