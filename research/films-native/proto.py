@@ -9,12 +9,13 @@ is film.s, and flashed.s for the part a loader has to hold. card_build.py makes 
 import os, pathlib, struct, sys, zlib
 
 import flashed, pictures
-from flashed import BASE, FIRST_COLOR, FIRST_PM, LAST_PM, N_SAVED, REFRESH_SITE, SAVED, SAVED_HIDDEN, SAVED_VALUES, SHOW
+from flashed import BASE, FIRST_COLOR, FIRST_PM, LAST_PM, N_SAVED, REFRESH_SITE, SAVED, SAVED_HIDDEN, SAVED_VALUES, SHOW, BRACKET, SAVED_BRACKETED
 from proto_films import FILM_NAMES, FILMS
 
 FREE = 0x60f49800                    # section 6's extension, blank in the stock image
 TEMPLATE_PM = 55                     # all films use COLOR 2's setting ids (film.s sends them to the film's record)
 COLOR_2_SHOWN, COLOR_4_SHOWN = 1073, 1075                           # the settings that show or hide them
+COLOR_2_BRACKETED = 1048                                            # and that has ART BKT take it
 COLOR_4_PM, COLOR_2_NAME, COLOR_4_NAME = 64, 2756, 4769             # stock text ids "Color Profile 2" and "... 4"
 NAME_IDS = 0x7e00                    # our text ids, which stock has none near
 PICTURES = 0x7e00                    # and our picture ids: a style of pictures.py after the other
@@ -35,7 +36,9 @@ LISTS = ((0x6154b4c4, 12, 48, ((0x6154c2b0, 0x6154c2b4, 4),)), (0x6154b94c, 12, 
          (0x615829d0, 12, 8, ((0x6120151f, 0x61201524, 1),)), (0x6151c160, 12, 56, ((0x6151ffb8, 0x6151ffb6, 2),)))
 STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28,
          'NEXT_JOIN': 0x603f12c0, 'PREVIOUS_JOIN': 0x603f1413, 'after_set': 0x603f22cf, 'tell_set': 0x603f2bb8,
-         'ALL_RESET_NEXT': 0x603f083e, 'EDIT_SHOWN_JOIN': 0x612cd13e, 'store_get': 0x60063380, 'store_set': 0x60063431,
+         'ALL_RESET_NEXT': 0x603f083e, 'EDIT_SHOWN_JOIN': 0x612cd13e, 'store_get': 0x60063380,
+         'BRACKET_RECORD_JOIN': 0x60560d6d, 'BRACKET_COUNT_JOIN': 0x60cc0e94, 'BRACKET_COUNT_2_JOIN': 0x60cebead,
+         'store_set': 0x60063431,
          'screen_get': 0x603f039d, 'WHEEL_COLOR_4': 0x60b1d2ae, 'WHEEL_NONE': 0x60b1d6cc, 'WHEEL_JOIN': 0x60b1d363,
          'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
          'STAR_JOIN': 0x61247508, 'language': 0x610f56bd, 'TEXT_JOIN': 0x610f56ac, 'PICTURE_JOIN': 0x610f561b, 'ROW_LABEL_JOIN': 0x611c778a,
@@ -70,7 +73,7 @@ def patch(adr, was, new):
 _, early = flashed.add(m)
 
 # film.s
-values = struct.pack(f'{18 * len(FILMS)}b', *sum(FILMS, [])) + bytes(len(FILMS))         # all shown
+values = struct.pack(f'{18 * len(FILMS)}b', *sum(FILMS, [])) + bytes(2 * len(FILMS))     # all shown, none in ART BKT
 saved = struct.pack('<I', zlib.crc32(values)) + values   # as the camera keeps them
 assert len(saved) == N_SAVED
 texts = b''.join((t + '\0').encode('utf-16le').ljust(TEXT_SIZE, b'\0') for t in FILM_NAMES)
@@ -92,6 +95,7 @@ data += pictures.build(at_of['SLOTS'], len(FILMS))
 code_at = at + len(data) + 3 & ~3
 code, sym = flashed.link('film.s', code_at, dict(
     BUILT=at, SAVED=SAVED, SAVED_VALUES=SAVED_VALUES, SAVED_HIDDEN=SAVED_HIDDEN, N_SAVED=N_SAVED, SHOW=SHOW, COLOR_2_SHOWN=COLOR_2_SHOWN,
+    SAVED_BRACKETED=SAVED_BRACKETED, COLOR_2_BRACKETED=COLOR_2_BRACKETED,
     FIRST_PM=FIRST_PM, LAST_PM=LAST_PM,
     FIRST_COLOR=FIRST_COLOR, TEMPLATE_PM=TEMPLATE_PM,
     COLOR_4_PM=COLOR_4_PM, COLOR_2_NAME=COLOR_2_NAME, COLOR_1_IDS=0x6037ec10, TEXT_SIZE=TEXT_SIZE, N_TEXTS=len(FILMS), NAME_IDS=NAME_IDS,
@@ -127,7 +131,9 @@ for adr, was, name in ((0x611c7785, '4304080ca9', 'row_label'), (0x611c7738, '0c
                        (0x611c7751, '0cadc715db', 'row_half'), (0x611c776b, '0cadc715db', 'row_byte'),
                        (0x6129ba07, '0cfcde10ec', 'color_edited'), (0x611c3bf8, '421c04460c', 'reset_rows'), (0x610f56a6, '82cd160000', 'film_text'),
                        (0x610f5611, '811da500c9', 'film_picture'), (0x603f12bb, '1cf1e28502', 'show_next'),
-                       (0x603f140e, '1cf1e28502', 'show_previous'), (0x612cd139, '1ffacb800c', 'edit_shown')):
+                       (0x603f140e, '1cf1e28502', 'show_previous'), (0x612cd139, '1ffacb800c', 'edit_shown'),
+                       (0x60560d67, '5d1417f917', 'bracket_record'), (0x60cc0e8e, 'f06204e0f4', 'bracket_count'),
+                       (0x60cebea7, '881ce004f4', 'bracket_count_2')):
     flashed.jump(m, adr, was, sym[name])
 
 # the code that asks what kind of profile is on
@@ -162,15 +168,18 @@ for base, step, n, uses in LISTS:
         assert struct.unpack_from(fmt, m, o(count_at))[0] == n, hex(count_at)
         struct.pack_into(fmt, m, o(count_at), n + len(FILMS))
 
-# Picture Mode Settings, the page of ticks that show and hide the profiles: its rows' settings, and their labels
+# Two pages of ticks: the profiles the lists show, and the ones ART BKT takes. Their rows' settings, and their labels
 def longer(base, row_size, n, ptr_at, count_at, new):
     to = place(bytes(m[o(base):o(base) + row_size * n]) + b''.join(new))
     w32(ptr_at, to, base)
     w32(count_at, n + len(new), n)
 
 
-longer(0x6152999a, 2, 47, 0x61529fa4, 0x61529fa8, [struct.pack('<H', SHOW + f) for f in range(len(FILMS))])
-longer(0x6156b5c0, 28, 47, 0x6156cf24, 0x6156cf28,
-       [struct.pack('<IHH5I', SHOW + f, 4, NAME_IDS + f, 0x6156b26c, 0, 0, 0, 0) for f in range(len(FILMS))])
+for first, (ids, *ids_at), (labels, *labels_at), n in (
+        (SHOW, (0x6152999a, 0x61529fa4, 0x61529fa8), (0x6156b5c0, 0x6156cf24, 0x6156cf28), 47),
+        (BRACKET, (0x61529a18, 0x61529fd4, 0x61529fd8), (0x6156bca4, 0x6156cf84, 0x6156cf88), 48)):
+    longer(ids, 2, n, *ids_at, [struct.pack('<H', first + f) for f in range(len(FILMS))])
+    longer(labels, 28, n, *labels_at,
+           [struct.pack('<IHH5I', first + f, 4, NAME_IDS + f, 0x6156b26c, 0, 0, 0, 0) for f in range(len(FILMS))])
 pathlib.Path(sys.argv[1]).write_bytes(m)
 print(f'{sys.argv[1]}: {FREE:#x}..{at:#x}')

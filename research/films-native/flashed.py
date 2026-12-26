@@ -15,9 +15,11 @@ STOCK = {'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x6
 SAVED = 0x62920700 + 0x3c100         # the camera's settings image, in its unused end. Free up to +0x3c400
 SAVED_VALUES = 4                     # after a word that names the films. flashed.s reads the values here, 18 bytes per film,
 SAVED_HIDDEN = SAVED_VALUES + 18 * len(FILMS)            # and here a 1 for each film hidden from the lists: a camera
-N_SAVED = SAVED_HIDDEN + len(FILMS)                      # keeps its loader, so they must not move
+SAVED_BRACKETED = SAVED_HIDDEN + len(FILMS)              # keeps its loader, so they must not move. Then a 1 for each
+N_SAVED = SAVED_BRACKETED + len(FILMS)                   # film that ART BKT takes
 assert N_SAVED <= 0x300
-SHOW = 0x2c00                        # setting ids stock does not have: is this film shown, 1 or 0
+SHOW = 0x2c00                        # setting ids stock does not have: is this film shown, 1 or 0,
+BRACKET = SHOW + len(FILMS)          # and does ART BKT take it
 REFRESH_SITE = 0x60403316            # cmp 65,d2, and the start of the branch on it
 SITES = ((REFRESH_SITE, 'aa41c705cc', 'refresh_mode'),
          (0x604050be, '87821e88cd', 'row_to_value'), (0x604050e5, '87821e88cd', 'value_to_row'),

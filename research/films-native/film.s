@@ -18,6 +18,7 @@
  .set FIRST_ID, 905                /* the lowest and the highest id in IDS */
  .set LAST_ID, 981
  .set PICTURE_MODE, 111
+ .set N_TICKS, 2 * N_FILMS        /* the setting ids from SHOW on: is a film shown, then does ART BKT take it */
  .set ENGINE_COLOR, 11
  .set SIGNED_BYTE, 34041          /* a stock setting's id: its low bits say signed bytes */
  .set N_SATURATIONS, 12
@@ -94,8 +95,9 @@ film_index:
  add SAVED_VALUES,d0
  ret [d2,d3],12
 
-/* film_shown: d1 = 0..: the film -> d0 = 1 when the lists show it. `call film_shown,[d2,d3],12`. */
-film_shown:
+/* film_tick: d1 = a setting's place from SHOW on -> d0 = 1 or 0. `call film_tick,[d2,d3],12`. The flags of the first
+ * N_FILMS are 1 for hidden, so they read the other way around. */
+film_tick:
  mov d1,d2
  call film_init,[d2,d3,a2],16
  mov d2,d1
@@ -103,26 +105,36 @@ film_shown:
  mov SIGNED_BYTE,d0
  mov SAVED,a0
  call store_get,[d2,d3],12
+ cmp N_FILMS,d2
+ bcc 1f
  xor 1,d0
+1:
  ret [d2,d3],12
 
-/* film_show: d1 = 0..: the film, d0 = 1 shows it in the lists, 0 hides it. `call film_show,[d2,d3],12`. The camera then does
- * what it does after COLOR 2's setting: it leaves a profile that is on and hidden. */
-film_show:
+/* film_set_tick: the same d1, d0 = 1 or 0. `call film_set_tick,[d2,d3],12`. The camera then does what it does after
+ * COLOR 2's setting: it leaves a profile that is on and hidden. */
+film_set_tick:
  mov d0,d3
  mov d1,d2
  call film_init,[d2,d3,a2],16
- mov d3,d0
- xor 1,d0
- mov d0,a1
+ cmp N_FILMS,d2
+ bcc 1f
+ xor 1,d3
+1:
+ mov d3,a1
  mov d2,d1
  add SAVED_HIDDEN,d1
  mov SIGNED_BYTE,d0
  mov SAVED,a0
  call store_set,[d2,d3,a2,a3],40
- mov COLOR_2_SHOWN,d0
+ mov COLOR_2_SHOWN,d3
+ cmp N_FILMS,d2
+ bcs 2f
+ mov COLOR_2_BRACKETED,d3
+2:
+ mov d3,d0
  call after_set,[d2,d3,a2,a3],32
- mov COLOR_2_SHOWN,d0
+ mov d3,d0
  call tell_set,[d2],8
  ret [d2,d3],12
 
@@ -151,9 +163,9 @@ film_get:
  ret [],4
 2:
  add KIND - SHOW,d1
- cmp N_FILMS,d1
+ cmp N_TICKS,d1
  bcc film_value
- call film_shown,[d2,d3],12
+ call film_tick,[d2,d3],12
  ret [],4
 film_value:
  add -4,sp
@@ -179,12 +191,12 @@ film_set:
  exthu d0
  mov d0,a0
  add -SHOW,d0
- cmp N_FILMS,d0
+ cmp N_TICKS,d0
  bcc 2f
  mov d1,a0
  mov d0,d1
  mov a0,d0
- call film_show,[d2,d3],12
+ call film_set_tick,[d2,d3],12
  clr d0
  ret [],4
 2:
@@ -222,7 +234,7 @@ film_set:
  exthu d0
  mov d0,d2
  add -SHOW,d2
- cmp N_FILMS,d2
+ cmp N_TICKS,d2
  bcs show_step
  mov d0,a2
  mov 2,d1
@@ -232,11 +244,11 @@ film_set:
  SHOW_STEP show_previous, PREVIOUS_JOIN
 show_step:
  mov d2,d1
- call film_shown,[d2,d3],12
+ call film_tick,[d2,d3],12
  xor 1,d0
  mov d0,d3
  mov d2,d1
- call film_show,[d2,d3],12
+ call film_set_tick,[d2,d3],12
  mov d3,d0
  ret [d2,d3,a2,a3],100
 
@@ -246,9 +258,13 @@ film_default:
  exthu d0
  mov d0,d1
  add -SHOW,d1
- cmp N_FILMS,d1
+ cmp N_TICKS,d1
  bcc 2f
- mov 1,d0
+ clr d0
+ cmp N_FILMS,d1
+ bcc 1f
+ inc d0
+1:
  ret [],4
 2:
  add -8,sp
@@ -485,6 +501,151 @@ edit_shown:
 1:
  cmp 3200,d3                      /* stock: no setting */
  jmp EDIT_SHOWN_JOIN
+
+/* bracketed: d0 = 0..: the film to start at, d1 = the film that is on -> d0 = the next film that ART BKT takes besides
+ * that one, or N_FILMS. `call bracketed,[d2],8`. */
+bracketed:
+ mov SAVED + SAVED_BRACKETED,a0
+1:
+ cmp N_FILMS,d0
+ bcc 9f
+ cmp d1,d0
+ beq 2f
+ movbu (d0,a0),d2
+ cmp 0,d2
+ bne 9f
+2:
+ inc d0
+ bra 1b
+9:
+ ret [d2],8
+
+/* ART BKT takes the profile that is on and then the ticked ones, MAX_BRACKET in all. The camera lists them three times, and
+ * the films go in after the others in each. bracket_record: at 0x60560d67, a photo's record. (20,sp) = the record,
+ * (24,sp) and (27,sp) = the mode and COLOR number that are on, d3 = the entries so far. An entry is as 0x60560e9c makes
+ * COLOR 1 to 4's. */
+ .set MAX_BRACKET, 48
+ .set BRACKET_ENTRIES, 38252      /* in the record */
+ .set BRACKET_ENTRY, 44           /* bytes */
+ .macro PUT from, to
+ movbu (\from,a0),d0
+ movbu d0,(\to,a2)
+ .endm
+ .macro PUT_HALF from, to
+ movbu (\from,a0),d0
+ extb d0
+ movhu d0,(\to,a2)
+ .endm
+ .global bracket_record
+bracket_record:
+ extbu d3
+ movbu (27,sp),d1
+ movbu (24,sp),d0
+ cmp ENGINE_COLOR,d0
+ beq 1f
+ clr d1
+1:
+ add -FIRST_COLOR,d1
+ mov d1,a3
+ clr d0
+2:
+ mov a3,d1
+ call bracketed,[d2],8
+ cmp N_FILMS,d0
+ bcc 9f
+ cmp MAX_BRACKET,d3
+ bcc 9f
+ mov d0,d2
+ mov N_IDS,d1
+ mul d1,d0
+ add SAVED + SAVED_VALUES,d0
+ mov d0,a0
+ mov d3,d0
+ mov BRACKET_ENTRY,d1
+ mul d1,d0
+ add BRACKET_ENTRIES,d0
+ mov (20,sp),a2
+ add d0,a2
+ mov ENGINE_COLOR,d0
+ movbu d0,(a2)
+ mov d2,d0
+ add FIRST_COLOR,d0
+ movbu d0,(13,a2)
+ PUT_HALF 17, 2                   /* contrast */
+ PUT_HALF 16, 4                   /* sharpness */
+ PUT 15, 38                       /* shadows */
+ PUT 13, 39                       /* highlights */
+ PUT 14, 40                       /* midtones */
+ PUT 12, 43                       /* shading */
+ .irp n, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+ PUT_HALF \n, 14 + 2 * \n
+ .endr
+ inc d3
+ mov d2,d0
+ inc d0
+ bra 2b
+9:
+ mov (20,sp),a1
+ mov BRACKET_ENTRY,d0
+ mul d0,d3
+ jmp BRACKET_RECORD_JOIN
+
+/* bracket_count: at 0x60cc0e8e, a menu's list of running numbers. a3 = the list, a2 = where its length is, d3 = the picture
+ * mode that is on. The camera's own next number is one short after its last profile, so a number is its place + 1. */
+ .global bracket_count
+bracket_count:
+ add -FIRST_PM,d3
+ clr d0
+1:
+ mov d3,d1
+ call bracketed,[d2],8
+ cmp N_FILMS,d0
+ bcc 9f
+ movhu (a2),d1
+ cmp MAX_BRACKET,d1
+ bcc 9f
+ mov d1,d2
+ inc d2
+ movhu d2,(a2)
+ add d1,d1
+ movhu d2,(d1,a3)
+ inc d0
+ bra 1b
+9:
+ movhu (a2),d0
+ clr d1
+ add d0,d0
+ movhu d1,(d0,a3)
+ jmp BRACKET_COUNT_JOIN
+
+/* bracket_count_2: at 0x60cebea7, the same without the profile that is on. a2 = the list, d2 = its length, a3 = the
+ * picture mode that is on. */
+ .global bracket_count_2
+bracket_count_2:
+ mov a3,d0
+ add -FIRST_PM,d0
+ mov d0,a3
+ exthu d2
+ clr d0
+1:
+ mov a3,d1
+ call bracketed,[d2],8
+ cmp N_FILMS,d0
+ bcc 9f
+ cmp MAX_BRACKET - 1,d2
+ bcc 9f
+ mov d2,d1
+ add d1,d1
+ inc d2
+ movhu d2,(d1,a2)
+ inc d0
+ bra 1b
+9:
+ mov d2,d0
+ add d0,d0
+ clr d1
+ movhu d1,(d0,a2)
+ jmp BRACKET_COUNT_2_JOIN
 
 /* film_text: at 0x610f56a6, the texts by id: d0 = id -> a0 = UTF-16. The films' are at TEXTS in the order of their ids. */
  .global film_text

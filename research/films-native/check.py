@@ -98,9 +98,10 @@ PLACES, STORES = 0x6062555c, 0x632a990c        # stock: a setting's {store, plac
 
 
 def poke(i, value):
-    """One byte into setting i as the camera keeps it"""
+    """A value into setting i as the camera keeps it: the low bits of a store's id say how many bytes, 0 for 1"""
     id, place = struct.unpack_from('<HH', stock.read_bytes(), PLACES + 4 * i - flashed.BASE)
-    return f'poke:{STORES + 8 * (id >> 4) + 4:x}+{place:x}*={value:02x}'
+    size = id & 7 or 1
+    return f'poke:{STORES + 8 * (id >> 4) + 4:x}+{place * size:x}*={(value % 256 ** size).to_bytes(size, 'little').hex()}'
 
 
 HIDE = f'{poke(1073, 0)} {poke(1075, 0)} expect:val:1073=0 expect:val:1075=0'    # COLOR 2 and 4 out of the lists
@@ -120,20 +121,53 @@ TICKS = f"menu wait wait {'right wait ' * 8}down wait ok wait wait up wait"
 TO_FILM_1, TICKS_CLOSE = 'up wait ' * (len(FILMS) - 1), f'menu wait menu wait menu wait wait {S1}'
 HIDDEN = lambda *films: (f"expect:mem:{flashed.SAVED + flashed.SAVED_HIDDEN:x}="
                          f"{bytes(n in films for n in range(1, len(FILMS) + 1)).hex()}")
+BRACKETED = lambda *films: (f"expect:mem:{flashed.SAVED + flashed.SAVED_BRACKETED:x}="
+                            f"{bytes(n in films for n in range(1, len(FILMS) + 1)).hex()}")
+# ART BKT on, with COLOR 2 and films 19 and 20. The settings are poked for what the menu would take a minute for
+ART_IDS = struct.unpack_from('<48H', stock.read_bytes(), 0x61529a18 - flashed.BASE)
+ART_PAGE = f"menu wait {'right wait ' * 17}{'down wait ' * 4}ok wait ok wait wait up wait ok wait wait down wait ok wait wait up wait"
+ART_CLOSE = f'menu wait menu wait menu wait menu wait wait {S1}'
+ART_TICKS = ' '.join(poke(i, int(i == 1048)) for i in ART_IDS)
+# COLOR 2 with a value of its own for each of a film's, so that its entry, which stock makes, proves the places in one
+COLOR_2_VALUES = [*SAT[1], -2, 3, 1, -3, 2, -1]
+COLOR_2_POKES = ' '.join(poke(i, v) for i, v in zip((913, 979, 980, 981, 905, 909), COLOR_2_VALUES[12:]))
+
+
+def bracket_entry(number, values):
+    """A profile as the camera writes it into the record of an ART BKT shot (0x60560e9c)"""
+    e = bytearray(44)
+    e[0], e[13] = 11, number
+    struct.pack_into('<hh', e, 2, values[17], values[16])
+    struct.pack_into('<12h', e, 14, *values[:12])
+    struct.pack_into('<4b', e, 38, values[15], values[13], values[14], 0)
+    struct.pack_into('<b', e, 43, values[12])
+    return bytes(e)
+
+
+def bracket_shot(on, *entries, others=0):
+    """A shot: its record holds the entries after the profile that is on and the others, and the menu's lists are as long"""
+    numbers = lambda n: struct.pack(f'<{n + 1}H', *range(1, n + 1), 0).hex()
+    record = b''.join(bracket_entry(*e) for e in entries) + b'\0'
+    return (f'atmem:60560d76:a1+{44 * (others + 1):x}={record.hex()} atmem:60cc0e94:a3+0={numbers(others + len(entries) + 1)} '
+            f'atmem:60cebead:a2+0={numbers(others + len(entries))} {on} s2 wait wait wait expect:atmem')
+
+
 SHOWN = 'expect:val:1072=1 expect:val:1073=1 expect:val:1074=1 expect:val:1075=1'
 # an edited COLOR 2 and film 1 and a hidden film 2, then the menu's two resets
 AGAIN = lambda n: f"{OPEN.replace('down wait', '')} up wait {'right wait ' * n}ok wait menu wait wait {S1}"
 RESET_FROM = (f"{S1} {TURN('right')} {OPEN} {STEP} {CLOSE} {AGAIN(3)} {number(5)} {OPEN} {STEP} {CLOSE} "
-              f"poke:{flashed.SAVED + flashed.SAVED_HIDDEN + 1:x}=01 menu wait wait {'right wait ' * 5}ok wait wait")
+              f"poke:{flashed.SAVED + flashed.SAVED_HIDDEN + 1:x}=01 poke:{flashed.SAVED + flashed.SAVED_BRACKETED + 1:x}=01 menu wait wait {'right wait ' * 5}ok wait wait")
 RESET_DONE = f'up wait ok wait wait wait {COLOR_1} menu wait wait {S1} {COLOR_1}'
 FIRST = [
-    job('reset-shooting', film, f'{RESET_FROM} ok wait wait {RESET_DONE} {saved(EDITED)} {HIDDEN(2)} {setting(940, SAT[1][0] + 1)}'),
-    job('reset-all', film, f'{RESET_FROM} down wait ok wait wait {RESET_DONE} {saved(FILMS)} {HIDDEN()} {COLORS} poweroff'),
+    job('reset-shooting', film, f'{RESET_FROM} ok wait wait {RESET_DONE} {saved(EDITED)} {HIDDEN(2)} {BRACKETED(2)} {setting(940, SAT[1][0] + 1)}'),
+    job('reset-all', film, f'{RESET_FROM} down wait ok wait wait {RESET_DONE} {saved(FILMS)} {HIDDEN()} {BRACKETED()} {COLORS} poweroff'),
     # hidden from the page of ticks: the list goes from COLOR 4 to film 2
     job('hide-film', film, f'{S1} {TICKS} ok wait wait {TO_FILM_1} ok wait wait {HIDDEN(1, 20)} {TICKS_CLOSE} {PICK} {number(6)} '
         f'{saved(FILMS)} {COLORS} {SHOWN} poweroff'),
     job('hide-film-that-is-on', film, f'{S1} {PICK} {number(5)} {TICKS} {TO_FILM_1} ok wait wait {TICKS_CLOSE} {COLOR_1} {HIDDEN(1)}'),
     job('hide-color-that-is-on', stock, f'{S1} {TURN("right")} {number(2)} {TICKS} up wait up wait ok wait wait expect:val:1073=0 {TICKS_CLOSE} {COLOR_1}'),
+    job('art-bkt', film, f"s1 wait {ART_TICKS} {ART_PAGE} ok wait wait up wait ok wait wait {ART_CLOSE} "
+        f'expect:val:404=1 {BRACKETED(19, 20)} {HIDDEN()} {saved(FILMS)} {COLORS} poweroff'),
     job('photo-labels', film, PHOTOS),
     job('photo-label-color-2', film, PHOTO_2),
     job('photo-labels-control', stock, PHOTOS),
@@ -149,6 +183,9 @@ FIRST = [
     job('pick', film, f'{S1} {PICK} {FILM} {COLORS} poweroff'),
     job('custom-mode', film, f'{S1} {PICK} {ASSIGN_C1} {BACK} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS} poweroff'),
     job('dials', film, f'{S1} {PICK} cdial:2 wait wait {S1} {setting(897, 898)} {number(0)} cdial:1 wait wait {S1} {FILM} {DIAL(A)} {FILM}'),
+    # the photo / video switch: the film stays on, and another is picked and edited in video
+    job('video', film, f"{S1} {PICK} pset:1 wait wait {S1} {FILM} {TURN('right')} {number(6)} {OPEN} {STEP} "
+        f"{saved([FILMS[0], [FILMS[1][0] + 1, *FILMS[1][1:]], *FILMS[2:]])} {CLOSE} pset:2 wait wait {S1} {number(6)} {COLORS}"),
     job('edit-saved', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} {CLOSE} poweroff'),
     job('edit-other-films', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} poke:{flashed.SAVED:x}=00000000 {CLOSE} poweroff'),
     job('control', stock, f"{S1} {TURN('right')} {FILM}"),
@@ -157,6 +194,15 @@ THEN = [
     job('reset-all-kept', film, f'{S1} {COLOR_1} {saved(FILMS)} {HIDDEN()} {COLORS} {PICK} {FILM}', out / 'reset-all-x.nv'),
     job('hide-film-kept', film, f'{S1} {number(6)} {HIDDEN(1, 20)} {TICKS} {TO_FILM_1} ok wait wait {HIDDEN(20)} {TICKS_CLOSE} '
         f'{TURN("left")} {number(5)}', out / 'hide-film-x.nv'),
+    job('art-bkt-shot', film, f'{S1} {COLOR_2_POKES} ' + bracket_shot(BRACKETED(19, 20), (2, COLOR_2_VALUES), (23, FILMS[18]), (24, FILMS[19])),
+        out / 'art-bkt-x.nv'),
+    # the film that is on is not taken a second time
+    job('art-bkt-shot-on-film', film, f'{S1} {TURN("left")} {number(24)} {COLOR_2_POKES} ' + bracket_shot('', (2, COLOR_2_VALUES), (23, FILMS[18])),
+        out / 'art-bkt-x.nv'),
+    # no more than 48 in all: with 44 of the camera's own besides COLOR 1, the first three of twenty films
+    job('art-bkt-full', film, f"{S1} {' '.join(poke(i, int(i not in ART_IDS[:3])) for i in ART_IDS)} "
+        f"poke:{flashed.SAVED + flashed.SAVED_BRACKETED:x}={'01' * len(FILMS)} "
+        + bracket_shot('', *((5 + f, FILMS[f]) for f in range(3)), others=44), out / 'art-bkt-x.nv'),
     # films 1 and 2 as the RAW and JPEG edits' modes
     job('edit-modes-kept', film, f'{S1} expect:val:1060=5 expect:val:1064=6 {number(5)}', out / 'edit-modes-x.nv'),
     job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),

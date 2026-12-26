@@ -39,6 +39,14 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `pr
 | Photos on COLOR 1 and film 1, then playback with another film on | Each photo keeps its own label, also when stepping between the two. |
 | A COLOR 2 photo in playback with a film on | "COLOR 2". |
 | Films as the modes of the RAW and JPEG edits (504, 505) over a power cycle | Kept. |
+| Hide a film in Picture Mode Settings, power cycle, show it again | The lists skip it until it is shown. |
+| Hide the film that is on | COLOR 1 comes on, as when stock hides COLOR 2. |
+| Reset Shooting Settings | COLOR 1 comes on. Film edits, hidden films, and ART BKT ticks stay, as COLOR 2's do. |
+| Initialize All Settings, then a power cycle | Films are as built, shown, and not in ART BKT. |
+| ART BKT with COLOR 2 and films 19 and 20 | The shot's record holds each one's values. The menus count the same number of frames. |
+| ART BKT with a film on that is ticked too | It is taken once. |
+| ART BKT with 44 stock profiles and 20 films ticked | 48 frames, the camera's limit: COLOR 1, the 44, and three films. |
+| Switch to video and back, pick and edit a film in video | As COLOR 2 and 3 do. |
 
 Screenshots show the names, the "FILM n" pictures, and the '*' of an edited film in the list, on the shooting screen, and
 on the control panel.
@@ -58,9 +66,10 @@ hook differs. These runs are not a committed check.
   5 or more. The capture's reader 0x604568fd gives an unknown number the same code as COLOR 1 (analysis).
 - **Storage.** The films' values are in the unused end of the camera's settings image, 0x62920700 + 0x3c100: a word that
   names the set, then 18 signed bytes per film. The camera's own `store_get` (0x60063380) and `store_set` (0x60063431)
-  read and write them, so the camera saves them. 20 films take 364 of 768 free bytes.
-- **Shown or hidden.** 0x60400b6d gives the setting that shows or hides a profile. A film goes by Natural's (345), which is
-  always on.
+  read and write them, so the camera saves them. After the values stand two flags per film, hidden and taken by ART BKT.
+  20 films take 404 of 768 free bytes.
+- **Shown or hidden.** 0x60400b6d gives the setting that shows or hides a profile. A shown film goes by Natural's (345), which
+  is always on. A hidden film gets an id that reads 0.
 
 The converters, the refresh, and that lookup run before the card code is in. They are in the flashed part, in section 1's
 tail, with the loader after them.
@@ -133,20 +142,37 @@ Photos taken on a film before this fix still read "COLOR 1".
 
 ### Showing and hiding profiles
 
-Shooting Menu 1 > 2. Picture Mode/WB > Picture Mode Settings is a list of ticks for every picture mode. Color Profile 1 to 4
-are its last rows (seen in om-emu). The ticks are settings 1072 to 1075 for COLOR 1 to 4. Films are not in the list.
+Shooting Menu 1 > 2. Picture Mode/WB > Picture Mode Settings is a list of ticks for every picture mode. The films follow
+Color Profile 1 to 4 there. The page's setting ids (0x6152999a) and labels (0x6156b5c0) are copied with 20 more rows.
 
-### ART BKT (analysis, one step not found)
+A film's tick is a setting id that stock does not have, 0x2c00 on. `film_get`, `film_set`, `film_default`, and the two
+steps of a setting's value (0x603f12bb, 0x603f140e) answer for it. After a change they call what stock calls for COLOR 2's
+tick, 0x603f22cf and 0x603f2bb8, so the camera leaves a hidden film by itself. The RAW and JPEG edits' lists ask at
+0x612cd139.
 
-- A profile's tick is an ordinary setting: 1047 to 1050 for COLOR 1 to 4, 1051 to 1054 for MONO 1 to 4. ART BKT itself is 404.
-- The page draws from the 48 setting ids at 0x61529a18.
-- Two builders read the ticks with 0x60419315: 0x60cc08c2 and 0x60ceb96e. Each skips the profile that is on.
-- The builders store running numbers 1, 2, 3, not picture modes. 0x60ceb96e also stores the count at 0x60366ec6.
-- 0x60cc077a (`[RecView]getPicBkt` in its log text) hands out the next number for the review of the shots.
-- `CmpERaw_EditRawComponent` develops each frame through `EditRaw::startArtBktEdit` (0x60b96f45).
-- **Not found:** the code that turns number k into the k-th ticked profile. Films need it as well as ticks and rows.
-- Dead ends: tables that pair a tick with a picture mode, and compares with the tick ids. The ids in 0x618231f3 are log codes.
-- Next: read the RAW edit's settings over USB on a camera while it develops a bracket.
+Initialize All Settings restores the films at 0x60bb5025.
+
+### ART BKT
+
+The films are in ART BKT Setting too, with ids 0x2c14 on, after the 48 stock rows (0x61529a18, labels 0x6156bca4).
+
+The camera makes three lists of the ticked profiles. Each skips the profile that is on, and each gets the films at its end:
+
+| List | Hook | Holds |
+|---|---|---|
+| 0x60560af1, the photo's record + 38252 | 0x60560d67 | Up to 48 entries of 44 bytes: the engine mode, the profile number, and every value |
+| 0x60cc08c2, a menu's | 0x60cc0e8e | Running numbers, with the profile that is on |
+| 0x60ceb96e, a menu's | 0x60cebea7 | Running numbers, without it |
+
+- 0x60549980 copies entry k into the record's own fields before frame k is developed (analysis). These are the fields a
+  single photo of a film fills, and those photos passed on a camera. So the photo's "FILM n" label should be right as well.
+- 0x60560e9c writes the entry of COLOR 1 to 4. A check gives COLOR 2 a value of its own in each field and finds
+  the film entries in the same layout.
+- After its last tick (1476), stock does not advance the running number. A film's number comes from the list's length.
+- om-emu goes through the frames but saves only the first, on stock too. The developed pictures need a camera.
+
+**Conflict with #114.** The release leaves COLOR 1 to 4 out of ART BKT, because Film Grain with ART BKT restarted the camera.
+This patch has no grain. A build with grain needs that settled before films can stay in the list.
 
 ### Camera result
 
@@ -165,7 +191,7 @@ That the camera handles its dials in that time at power-on is a deduction.
 So the four converter stubs have to be in the flashed loader, as the crops' start-up tables are. A firmware build that is
 flashed whole does not have the problem. A custom mode holding a film has the same risk.
 
-Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT.
+Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT, hiding, and the resets.
 
 ### Decision
 
@@ -176,20 +202,18 @@ lookups remove most of it for the menus.
 Open:
 
 1. **Camera test of this version.** It needs one flash, as the loader moves behind the films' flashed part.
-2. **ART BKT.** Films are not offered there. See above for the step to find.
+2. **ART BKT.** The developed frames on a camera, and the grain conflict of #114.
 3. **Lists at run time.** `proto.py` copies the eight lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
 4. **Playback on a camera.** The labels are seen in om-emu only. RAW photos and edited copies are not checked.
-5. **Hiding.** Films need show settings of their own and rows in Picture Mode Settings.
+5. **Maker notes.** A film's photo says COLOR 1 to other software. Its name is in ImageDescription only.
 6. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
-   The menu's own Reset of all settings is not checked.
-7. **Not traced.** The White Balance row, INFO on the tone page, and `cmp` sites at 0x60bb4e60, 0x60bb5107, 0x60bb6831, and
-   0x60c1be6f.
+7. **The camera's memory of the films.** A different set, or the same one with changed values, replaces all edits.
 8. **Our own features.** `xb_slot` accepts profile numbers 1 to 4, and `editor.s` finds the film through `LIDX`. Both need the
    number instead.
 9. **Moving over.** Saved films, `EDITS.BIN`, custom modes, and COLOR values a film has overwritten.
 
 ### Code space
 
-The card part is 288 KB in the section 6 extension, 0x60f49800 to 0x60f90468. Pictures take about 280 KB of it. The
+The card part is 289 KB in the section 6 extension, 0x60f49800 to 0x60f916b0. Pictures take about 280 KB of it. The
 flashed part is in section 1's tail, before the loader.
