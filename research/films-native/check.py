@@ -115,7 +115,25 @@ PHOTOS = (f'{S1} {SHOOT} {PICK} {SHOOT} {PLAY} info wait wait wait {LABEL("film"
 # a COLOR 2 photo keeps its label with a film on, whose pictures stand in for COLOR 2's
 PHOTO_2 = (f'{S1} {TURN("right")} {SHOOT} {PLAY} info wait wait wait {LABEL("color")} {LEAVE} {TURN("right", 3)} {number(5)} '
            f'{PLAY} {LABEL("later")} expect:fsame:color:later')
+# Picture Mode Settings, the page of ticks: its last rows are the films. Up from the first row goes to the last
+TICKS = f"menu wait wait {'right wait ' * 8}down wait ok wait wait up wait"
+TO_FILM_1, TICKS_CLOSE = 'up wait ' * (len(FILMS) - 1), f'menu wait menu wait menu wait wait {S1}'
+HIDDEN = lambda *films: (f"expect:mem:{flashed.SAVED + flashed.SAVED_HIDDEN:x}="
+                         f"{bytes(n in films for n in range(1, len(FILMS) + 1)).hex()}")
+SHOWN = 'expect:val:1072=1 expect:val:1073=1 expect:val:1074=1 expect:val:1075=1'
+# an edited COLOR 2 and film 1 and a hidden film 2, then the menu's two resets
+AGAIN = lambda n: f"{OPEN.replace('down wait', '')} up wait {'right wait ' * n}ok wait menu wait wait {S1}"
+RESET_FROM = (f"{S1} {TURN('right')} {OPEN} {STEP} {CLOSE} {AGAIN(3)} {number(5)} {OPEN} {STEP} {CLOSE} "
+              f"poke:{flashed.SAVED + flashed.SAVED_HIDDEN + 1:x}=01 menu wait wait {'right wait ' * 5}ok wait wait")
+RESET_DONE = f'up wait ok wait wait wait {COLOR_1} menu wait wait {S1} {COLOR_1}'
 FIRST = [
+    job('reset-shooting', film, f'{RESET_FROM} ok wait wait {RESET_DONE} {saved(EDITED)} {HIDDEN(2)} {setting(940, SAT[1][0] + 1)}'),
+    job('reset-all', film, f'{RESET_FROM} down wait ok wait wait {RESET_DONE} {saved(FILMS)} {HIDDEN()} {COLORS} poweroff'),
+    # hidden from the page of ticks: the list goes from COLOR 4 to film 2
+    job('hide-film', film, f'{S1} {TICKS} ok wait wait {TO_FILM_1} ok wait wait {HIDDEN(1, 20)} {TICKS_CLOSE} {PICK} {number(6)} '
+        f'{saved(FILMS)} {COLORS} {SHOWN} poweroff'),
+    job('hide-film-that-is-on', film, f'{S1} {PICK} {number(5)} {TICKS} {TO_FILM_1} ok wait wait {TICKS_CLOSE} {COLOR_1} {HIDDEN(1)}'),
+    job('hide-color-that-is-on', stock, f'{S1} {TURN("right")} {number(2)} {TICKS} up wait up wait ok wait wait expect:val:1073=0 {TICKS_CLOSE} {COLOR_1}'),
     job('photo-labels', film, PHOTOS),
     job('photo-label-color-2', film, PHOTO_2),
     job('photo-labels-control', stock, PHOTOS),
@@ -136,6 +154,9 @@ FIRST = [
     job('control', stock, f"{S1} {TURN('right')} {FILM}"),
 ]
 THEN = [
+    job('reset-all-kept', film, f'{S1} {COLOR_1} {saved(FILMS)} {HIDDEN()} {COLORS} {PICK} {FILM}', out / 'reset-all-x.nv'),
+    job('hide-film-kept', film, f'{S1} {number(6)} {HIDDEN(1, 20)} {TICKS} {TO_FILM_1} ok wait wait {HIDDEN(20)} {TICKS_CLOSE} '
+        f'{TURN("left")} {number(5)}', out / 'hide-film-x.nv'),
     # films 1 and 2 as the RAW and JPEG edits' modes
     job('edit-modes-kept', film, f'{S1} expect:val:1060=5 expect:val:1064=6 {number(5)}', out / 'edit-modes-x.nv'),
     job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),

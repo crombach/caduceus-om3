@@ -190,14 +190,21 @@ value_to_row_2:
  jmp VALUE_TO_ROW_2
 
 /* shown_id: at 0x60400b6d, picture mode -> the id of the setting that shows or hides it in the lists. A film goes by
- * Natural's, which is always shown: the camera falls back to it. */
+ * Natural's, which is always shown: the camera falls back to it. A hidden film has an id that is in no store: it reads 0. */
  .global shown_id
 shown_id:
  mov d0,d2
  add -FIRST_PM,d2
  cmp LAST_PM - FIRST_PM,d2
  bhi 1f
+ mov HIDDEN,a0
+ movbu (d2,a0),d1
  mov NATURAL,d0
+ cmp 1,d1
+ bne 1f
+ mov d2,d0
+ add SHOW,d0
+ retf [d2,d3],8
 1:
  mov d0,a1
  mov 3200,d0

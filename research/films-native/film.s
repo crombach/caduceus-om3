@@ -26,12 +26,14 @@
  .text
 
 /* film_init: the films' values as built into the camera's settings, when what is there is not of these films.
- * `call film_init,[d2,d3,a2],16`. SAVED_ID stands at the start of both and goes in last. */
+ * `call film_init,[d2,d3,a2],16`. The word that names the films stands at the start of both and goes in last. film_build
+ * puts them in at any time. */
 film_init:
  mov (SAVED),d0
  mov (BUILT),d1
  cmp d0,d1
  beq 9f
+film_build:
  mov N_SAVED,d2
 1:
  add -1,d2
@@ -47,6 +49,12 @@ film_init:
  bne 1b
 9:
  ret [d2,d3,a2],16
+
+/* all_reset: in place of 0x60bb5025's call of ALL_RESET_NEXT, as Initialize All Settings has every setting at its default. */
+ .global all_reset
+all_reset:
+ call film_build,[d2,d3,a2],16
+ jmp ALL_RESET_NEXT
 
 /* film_index: d0 = setting id -> d0 = its place in SAVED for the film that is on, d1 = the film's picture mode.
  * d0 = 0: not a film's setting, or no film is on. `call film_index,[d2,d3],12`. */
@@ -86,6 +94,38 @@ film_index:
  add SAVED_VALUES,d0
  ret [d2,d3],12
 
+/* film_shown: d1 = 0..: the film -> d0 = 1 when the lists show it. `call film_shown,[d2,d3],12`. */
+film_shown:
+ mov d1,d2
+ call film_init,[d2,d3,a2],16
+ mov d2,d1
+ add SAVED_HIDDEN,d1
+ mov SIGNED_BYTE,d0
+ mov SAVED,a0
+ call store_get,[d2,d3],12
+ xor 1,d0
+ ret [d2,d3],12
+
+/* film_show: d1 = 0..: the film, d0 = 1 shows it in the lists, 0 hides it. `call film_show,[d2,d3],12`. The camera then does
+ * what it does after COLOR 2's setting: it leaves a profile that is on and hidden. */
+film_show:
+ mov d0,d3
+ mov d1,d2
+ call film_init,[d2,d3,a2],16
+ mov d3,d0
+ xor 1,d0
+ mov d0,a1
+ mov d2,d1
+ add SAVED_HIDDEN,d1
+ mov SIGNED_BYTE,d0
+ mov SAVED,a0
+ call store_set,[d2,d3,a2,a3],40
+ mov COLOR_2_SHOWN,d0
+ call after_set,[d2,d3,a2,a3],32
+ mov COLOR_2_SHOWN,d0
+ call tell_set,[d2],8
+ ret [d2,d3],12
+
 /* film_get: in place of 0x603f0111's body, the menus' read. d0 = setting id -> d0.
  * KIND_111 and KIND + id read a picture mode setting as the kind of profile it is: COLOR 2 for each film. The code that
  * only asks what a profile can do reads those (proto.py's KIND_READS), and so needs no film of its own. */
@@ -99,7 +139,7 @@ film_get:
  mov d0,d1
  add -KIND,d1
  cmp KIND_IDS,d1
- bcc film_value
+ bcc 2f
  mov d1,d0
  call value_get,[d2,d3,a2,a3],20
  mov d0,d1
@@ -108,6 +148,12 @@ film_get:
  bhi 1f
  mov TEMPLATE_PM,d0
 1:
+ ret [],4
+2:
+ add KIND - SHOW,d1
+ cmp N_FILMS,d1
+ bcc film_value
+ call film_shown,[d2,d3],12
  ret [],4
 film_value:
  add -4,sp
@@ -131,6 +177,18 @@ film_value:
  .global film_set
 film_set:
  exthu d0
+ mov d0,a0
+ add -SHOW,d0
+ cmp N_FILMS,d0
+ bcc 2f
+ mov d1,a0
+ mov d0,d1
+ mov a0,d0
+ call film_show,[d2,d3],12
+ clr d0
+ ret [],4
+2:
+ mov a0,d0
  add -8,sp
  mov d0,(4,sp)
  mov d1,(8,sp)
@@ -156,10 +214,43 @@ film_set:
  call value_set,[d2,d3,a2],16
  ret [],4
 
+/* show_next and show_previous: at 0x603f12bb and 0x603f140e, `call ..,[d2,d3,a2,a3],100`: a step of a setting's value from
+ * a menu, d0 = id -> d0 = the new value. A film's tick has two values. */
+ .macro SHOW_STEP name, join
+ .global \name
+\name:
+ exthu d0
+ mov d0,d2
+ add -SHOW,d2
+ cmp N_FILMS,d2
+ bcs show_step
+ mov d0,a2
+ mov 2,d1
+ jmp \join
+ .endm
+ SHOW_STEP show_next, NEXT_JOIN
+ SHOW_STEP show_previous, PREVIOUS_JOIN
+show_step:
+ mov d2,d1
+ call film_shown,[d2,d3],12
+ xor 1,d0
+ mov d0,d3
+ mov d2,d1
+ call film_show,[d2,d3],12
+ mov d3,d0
+ ret [d2,d3,a2,a3],100
+
 /* film_default: in place of GetDefault's call of value_default. d0 = setting id -> d0 = the film's value as built. */
  .global film_default
 film_default:
  exthu d0
+ mov d0,d1
+ add -SHOW,d1
+ cmp N_FILMS,d1
+ bcc 2f
+ mov 1,d0
+ ret [],4
+2:
  add -8,sp
  mov d0,(4,sp)
  mov a0,(8,sp)
@@ -380,6 +471,20 @@ color_edited:
  clr d3
  mov COLOR_1_IDS,a2
  jmp COLOR_EDITED_JOIN
+
+/* edit_shown: at 0x612cd139, the RAW and JPEG edits' lists: d2 = picture mode, d3 = the id of the setting that shows it. */
+ .global edit_shown
+edit_shown:
+ exthu d3
+ mov d2,d0
+ add -FIRST_PM,d0
+ cmp N_FILMS,d0
+ bcc 1f
+ mov d0,d3
+ add SHOW,d3
+1:
+ cmp 3200,d3                      /* stock: no setting */
+ jmp EDIT_SHOWN_JOIN
 
 /* film_text: at 0x610f56a6, the texts by id: d0 = id -> a0 = UTF-16. The films' are at TEXTS in the order of their ids. */
  .global film_text
