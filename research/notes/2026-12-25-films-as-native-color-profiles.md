@@ -1,18 +1,19 @@
 ---
 date: 2026-12-25
-status: emulator
+status: camera-tested
 areas: [films, custom-modes]
 branch: experiment/films-native-203
 issues: [203, 155]
 ---
 
-## Films as native COLOR profiles: the camera can store, save and recall a film itself (emulator only)
+## Films as native COLOR profiles: the camera can store, save and recall a film itself
 
 **A film can be COLOR number 5 to 24.** The camera then stores it, saves it to a custom mode, recalls it and restores it
 at power-on with its own code. The camera's own pages edit and reset it. COLOR 1-4 keep their own values.
 
 A throwaway patch of the stock 1.1 image with two films (picture modes 66 and 67, COLOR numbers 5 and 6) shows this
-in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). Nothing here has run on a camera.
+in om-emu. The patch holds none of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). On an OM-3, photos and edits work with
+a film on. A film does not survive a power cycle on the SD card build ("Camera result").
 
 Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `research/films-native/proto.py` and
 `film.s`.
@@ -47,7 +48,7 @@ films, with none of our other features. In om-emu, with the loader and these fil
 An edit is lost at power-off: the records are in RAM.
 
 On an OM-3 the first build loaded at each of its six starts in `SDLOAD.TXT`. Its Color Vivid page did not open, as the
-wheel's branch was missing. No photo was taken with a film on. The fixed build is not yet tested on a camera.
+wheel's branch was missing.
 
 A camera that starts on COLOR 2 or 3 shows a blank name and an empty Color Vivid page until COLOR 1 is picked. The films
 stand in the places of those two in this build only.
@@ -131,6 +132,25 @@ Dead end: pointing the rows at the current settings. Setting 1016 (Shading) has 
 - `editor.s` finds the film through `LIDX` in COLOR k's slot. Each of those reads needs the film from the number
   instead. They are not listed one by one yet.
 
+### Camera result
+
+The fixed SD card build on an OM-3, 2026-12-25:
+
+- **Photos: pass.** One RAW+JPEG with each film and one with COLOR 1. Each file's maker notes hold that film's values, with
+  the saturation edits made just before: 12 saturations, shading, sharpness, and contrast. The shading shows in the JPEGs.
+- **Edits on the Color Vivid page: pass**, until power-off. They are then lost, as the records are in RAM.
+- **Power cycle: fail.** The camera was switched off on the second film and came back on COLOR 4.
+
+The power cycle fails because the stock firmware runs for 1.4 to 2.9 s before the card code is in. In om-emu, stock 1.1
+started on a film's settings keeps number 6 while idle. A Creative Dial or mode dial event makes it 4, and loading the card
+code afterwards does not bring the film back. With the converters patched from the start, the same events keep the film.
+That the camera handles its dials in that time at power-on is a deduction.
+
+So the four converter stubs have to be in the flashed loader, as the crops' start-up tables are. A firmware build that is
+flashed whole does not have the problem. A custom mode holding a film has the same risk.
+
+Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT.
+
 ### Decision
 
 **Go: build on the native number, not on a film layer over COLOR k.** #203 advised against a new picture mode value
@@ -138,13 +158,14 @@ because every reader of the mode would need a mapping. The converter removes tha
 
 Open, in the order they can stop the build:
 
-1. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
-   keeps the film's number but not its edits.
-2. **Code space.** The prototype takes 1.7 KB with two films: 716 bytes of code, 648 bytes for three longer jump tables,
+1. **Films at power-on on the SD card build.** The converter stubs must be in the flashed loader, which means one new flash.
+   The loader's section-1 tail has 968 bytes free.
+2. **Saving a film's edits.** The records are in RAM. They need a place that survives power-off, and a custom mode
+   keeps the film's number but not its edits. The block our films already use in the camera's memory
+   ([f1](2026-11-13-films-in-camera-memory-step-1-f1.md)) is camera-tested.
+3. **Code space.** The prototype takes 1.7 KB with two films: 716 bytes of code, 648 bytes for three longer jump tables,
    and 176 bytes per film. Twenty films would take about 5 KB. `.ext12` had 3,080 bytes free on 2026-12-22. #261
-   leaves about 13 KB free in `.ext13`, which has room for all of it. The values
-   as built are 72 of the 176 bytes. Whether they can come from the card's film files instead is not checked.
-3. **A real photo.** Live view, capture and development with a number above 4 need a camera test.
+   leaves about 13 KB free in `.ext13`, which has room for all of it. The values as built are 72 of the 176 bytes. Whether they can come from the card's film files instead is not checked.
 4. **Other screens.** Of the readers of setting 903, only the three pictures above depend on its value. A new screen that
    does would show in `readers.py 903`.
 5. **Moving over.** Saved films, `EDITS.BIN`, custom modes and COLOR values a film has overwritten.
