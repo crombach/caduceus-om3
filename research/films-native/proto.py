@@ -20,6 +20,8 @@ NAME_IDS = 0x7e00                    # our text ids, which stock has none near
 PICTURES = 0x7e00                    # and our picture ids: a style of pictures.py after the other
 ROW_PICTURES, CELL_PICTURES, PANEL_PICTURES = (PICTURES + len(FILMS) * i for i in (0, 1, 5))
 TEXT_SIZE = 36                       # bytes of UTF-16 for each text
+PHOTO_TEXT_SIZE = 32                 # ImageDescription's room in a photo's EXIF
+PHOTO_FIRST, N_COLORS = 15706, 4     # the label pictures of COLOR 1 to 4 in playback
 KIND_111, KIND, KIND_IDS = 116, 0x2800, 1024         # setting ids stock does not have, see film_get
 # `mov 111,d0` before a read that picks rows, setting ids or pages by profile
 KIND_READS = (0x611bd831, 0x611c2d59, 0x611c2dbb, 0x611c2e1d, 0x611c2e7f, 0x611c2ee1, 0x611c2f43, 0x611c2fa5, 0x611c3006,
@@ -36,6 +38,8 @@ STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff
          'screen_get': 0x603f039d, 'WHEEL_COLOR_4': 0x60b1d2ae, 'WHEEL_NONE': 0x60b1d6cc, 'WHEEL_JOIN': 0x60b1d363,
          'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
          'STAR_JOIN': 0x61247508, 'language': 0x610f56bd, 'TEXT_JOIN': 0x610f56ac, 'PICTURE_JOIN': 0x610f561b, 'ROW_LABEL_JOIN': 0x611c778a,
+         'photo_tag': 0x6042f92e, 'set_choice': 0x6128abe0, 'PHOTO_TEXT_JOIN': 0x60457580, 'PHOTO_FILM_JOIN': 0x61113424,
+         'GUI_STATE': 0x603713a4,
          'COLOR_EDITED_JOIN': 0x6129ba0e, 'RESET_ROWS_JOIN': 0x611c3bfd}
 
 m = bytearray(open(os.environ['OM3_MAIN'], 'rb').read())
@@ -70,13 +74,16 @@ saved = struct.pack('<I', zlib.crc32(values)) + values   # as the camera keeps t
 assert len(saved) == SAVED_VALUES + len(values)
 texts = b''.join((t + '\0').encode('utf-16le').ljust(TEXT_SIZE, b'\0') for t in FILM_NAMES)
 assert len(texts) == TEXT_SIZE * len(FILMS)
+photo_texts = ['', *(f'FILM {n} {t}' for n, t in enumerate(FILM_NAMES, 1))]
+assert max(map(len, photo_texts)) < PHOTO_TEXT_SIZE
+photo_texts = b''.join(t.encode('ascii').ljust(PHOTO_TEXT_SIZE, b'\0') for t in photo_texts)
 # a film's row in a lookup by label: {picture mode, type (3 a picture, 4 a text), its id, the empty text}
 rows_of = lambda kind, ids: b''.join(struct.pack('<IHHI', FIRST_PM + f, kind, ids + f, 0x6154b480) for f in range(len(FILMS)))
 now = pictures.STOCK_IDS[3:]         # the ones that show the profile that is on
 data = saved.ljust(len(saved) + 3 & ~3, b'\0')
 at_of = {}
 for name, d in (('NAME_ROWS', rows_of(4, NAME_IDS)), ('ROW_ROWS', rows_of(3, ROW_PICTURES)), ('CELL_ROWS', rows_of(3, CELL_PICTURES)),
-                ('TEXTS', texts), ('NOW_PICTURES', struct.pack(f'<{len(now)}H', *now))):
+                ('TEXTS', texts), ('PHOTO_TEXTS', photo_texts), ('NOW_PICTURES', struct.pack(f'<{len(now)}H', *now))):
     at_of[name] = at + len(data)
     data += d
 at_of['SLOTS'] = at + len(data)
@@ -86,7 +93,8 @@ code, sym = flashed.link('film.s', code_at, dict(
     BUILT=at, SAVED=SAVED, SAVED_VALUES=SAVED_VALUES, N_SAVED=len(saved), FIRST_PM=FIRST_PM, LAST_PM=LAST_PM,
     FIRST_COLOR=FIRST_COLOR, TEMPLATE_PM=TEMPLATE_PM,
     COLOR_4_PM=COLOR_4_PM, COLOR_2_NAME=COLOR_2_NAME, COLOR_1_IDS=0x6037ec10, TEXT_SIZE=TEXT_SIZE, N_TEXTS=len(FILMS), NAME_IDS=NAME_IDS,
-    N_FILMS=len(FILMS), PICTURES=PICTURES, N_PICTURES=len(FILMS) * len(pictures.STOCK_IDS), NOW_STYLE=3,
+    N_FILMS=len(FILMS), PHOTO_TEXT_SIZE=PHOTO_TEXT_SIZE, PHOTO_FIRST=PHOTO_FIRST, N_COLORS=N_COLORS,
+    PICTURES=PICTURES, N_PICTURES=len(FILMS) * len(pictures.STOCK_IDS), NOW_STYLE=3,
     NOW_FIRST=now[0], NOW_LAST=now[-1], ROW_PICTURE=pictures.STOCK_IDS[0], CELL_PICTURE=pictures.STOCK_IDS[1],
     ROW_PICTURES=ROW_PICTURES, CELL_PICTURES=CELL_PICTURES, **at_of,
     KIND_111=KIND_111, KIND=KIND, KIND_IDS=KIND_IDS), {**STOCK, 'refresh_mode': early['refresh_mode']})
@@ -99,6 +107,11 @@ for adr, was, name in ((0x603f0111, '1ccda414f014', 'film_get'), (0x603f011a, '1
 # GetDefault's call: the held OK, the '*' and the Reset guide compare with it
 patch(0x60b86e7f, b'\xdd' + struct.pack('<i', STOCK['value_default'] - 0x60b86e7f) + b'\x00\x04',
       b'\xdd' + struct.pack('<i', sym['film_default'] - 0x60b86e7f) + b'\x00\x04')
+
+# a photo's film: into its EXIF, out of it in playback, and its label drawn again
+flashed.jump(m, 0x60457578, '5c08fc6022', sym['photo_text'])
+flashed.jump(m, 0x6111341e, 'fab61c0b90', sym['photo_film'])
+patch(0x61152282, bytes.fromhex('dd5e891300'), b'\xdd' + struct.pack('<i', sym['photo_label'] - 0x61152282))
 
 # the pictures chosen by COLOR number
 for adr, was, name in ((0x61247500, '58188501f1', 'star_film'),

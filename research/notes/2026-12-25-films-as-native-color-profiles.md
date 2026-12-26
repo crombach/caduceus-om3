@@ -20,7 +20,7 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `pr
 
 ### Results (om-emu)
 
-`check.py` passes all of these. The control, a pick on the stock image, fails as it must.
+`check.py` passes all of these. The two controls, a pick and the photo labels on the stock image, fail as they must.
 
 | Check | Result |
 |---|---|
@@ -36,6 +36,8 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `pr
 | No card | The film stays on. Another COLOR and C1 can be picked. |
 | A different set of films on the card | The camera's copy is made again as built. |
 | Stock firmware started on those settings, or turned to that C1 | It runs, and falls back to a stock COLOR. The 72 COLOR settings are unchanged. |
+| Photos on COLOR 1 and film 1, then playback with another film on | Each photo keeps its own label, also when stepping between the two. |
+| A COLOR 2 photo in playback with a film on | "COLOR 2". |
 | Films as the modes of the RAW and JPEG edits (504, 505) over a power cycle | Kept. |
 
 Screenshots show the names, the "FILM n" pictures, and the '*' of an edited film in the list, on the shooting screen, and
@@ -108,6 +110,44 @@ om-emu cannot open these edits, so only a camera test can show them.
 - 0x60402192 sets 504 and 505 to Natural when their profile is hidden. It runs when a custom mode is left (seen in om-emu)
   and when a profile is shown or hidden.
 
+### Playback
+
+A film's photo has COLOR 1's code in the camera's own tags, so playback cannot tell them apart. Three of the camera's test
+photos show it: tag 0x520 of the maker notes is (9, 2) for COLOR 1 and for both films.
+
+The fix is the release's way for #93, with a better source for the film:
+
+| Hook | Job |
+|---|---|
+| 0x60457578 | Writes "FILM n Name" into ImageDescription as the camera fills a photo's EXIF. |
+| 0x6111341e | Reads that text with the camera's own tag read 0x6042f92e as playback collects a photo's details. |
+| 0x61152282 | Makes the label draw again between two photos with the same code. |
+
+`film_picture` then answers the label pictures 15706 to 15709 with the photo's film, or with the camera's own COLOR picture.
+
+**The film comes from the photo's own record, not from the setting.** The record that the EXIF is filled from holds the
+engine mode at +37689 (11 = COLOR) and the profile number at +37719. For the ART BKT and RAW edit photos this should give the
+film of that picture (analysis).
+
+Photos taken on a film before this fix still read "COLOR 1".
+
+### Showing and hiding profiles
+
+Shooting Menu 1 > 2. Picture Mode/WB > Picture Mode Settings is a list of ticks for every picture mode. Color Profile 1 to 4
+are its last rows (seen in om-emu). The ticks are settings 1072 to 1075 for COLOR 1 to 4. Films are not in the list.
+
+### ART BKT (analysis, one step not found)
+
+- A profile's tick is an ordinary setting: 1047 to 1050 for COLOR 1 to 4, 1051 to 1054 for MONO 1 to 4. ART BKT itself is 404.
+- The page draws from the 48 setting ids at 0x61529a18.
+- Two builders read the ticks with 0x60419315: 0x60cc08c2 and 0x60ceb96e. Each skips the profile that is on.
+- The builders store running numbers 1, 2, 3, not picture modes. 0x60ceb96e also stores the count at 0x60366ec6.
+- 0x60cc077a (`[RecView]getPicBkt` in its log text) hands out the next number for the review of the shots.
+- `CmpERaw_EditRawComponent` develops each frame through `EditRaw::startArtBktEdit` (0x60b96f45).
+- **Not found:** the code that turns number k into the k-th ticked profile. Films need it as well as ticks and rows.
+- Dead ends: tables that pair a tick with a picture mode, and compares with the tick ids. The ids in 0x618231f3 are log codes.
+- Next: read the RAW edit's settings over USB on a camera while it develops a bracket.
+
 ### Camera result
 
 The fixed SD card build on an OM-3, 2026-12-25:
@@ -136,12 +176,11 @@ lookups remove most of it for the menus.
 Open:
 
 1. **Camera test of this version.** It needs one flash, as the loader moves behind the films' flashed part.
-2. **ART BKT.** Its tables 0x61529a18 and 0x60380070 hold one on/off setting per profile. Films have no such settings, so
-   they are not offered there.
+2. **ART BKT.** Films are not offered there. See above for the step to find.
 3. **Lists at run time.** `proto.py` copies the eight lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
-4. **Playback.** A photo taken on COLOR 2 can show the film's label while a film is on (analysis).
-5. **Hiding.** The camera's menu that shows or hides profiles lists COLOR 1-4 only.
+4. **Playback on a camera.** The labels are seen in om-emu only. RAW photos and edited copies are not checked.
+5. **Hiding.** Films need show settings of their own and rows in Picture Mode Settings.
 6. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
    The menu's own Reset of all settings is not checked.
 7. **Not traced.** The White Balance row, INFO on the tone page, and `cmp` sites at 0x60bb4e60, 0x60bb5107, 0x60bb6831, and
@@ -152,5 +191,5 @@ Open:
 
 ### Code space
 
-The card part is 288 KB in the section 6 extension, 0x60f49800 to 0x60f90090. Pictures take about 280 KB of it. The
+The card part is 288 KB in the section 6 extension, 0x60f49800 to 0x60f90468. Pictures take about 280 KB of it. The
 flashed part is in section 1's tail, before the loader.

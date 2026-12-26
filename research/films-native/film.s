@@ -10,12 +10,15 @@
  *   store_set     the same and a1 value: marks the settings as changed when d0 is a setting's id that is saved
  *   screen_get    d0 setting id -> d0 value, the screens' read
  *   language      -> d0 the language
+ *   photo_tag     d0 group, d1 tag, a0 a copy to make or 0, a1 its size -> a0 the tag's text in the photo shown, or 0
+ *   set_choice    a0 widget, d0 which of its pictures
  * and the places the pictures go on from: WHEEL_*, PANEL_*, and STAR_JOIN. */
  .set IDS, 0x6037eca0              /* stock: 18 x {55, setting id}, COLOR 2's settings */
  .set N_IDS, 18
  .set FIRST_ID, 905                /* the lowest and the highest id in IDS */
  .set LAST_ID, 981
  .set PICTURE_MODE, 111
+ .set ENGINE_COLOR, 11
  .set SIGNED_BYTE, 34041          /* a stock setting's id: its low bits say signed bytes */
  .set N_SATURATIONS, 12
  .set WHEEL_CURSOR, 2198          /* COLOR 2's chosen color on the wheel page */
@@ -423,7 +426,7 @@ film_edited:
 
 /* film_picture: at 0x610f5611, `call ..,[],0`: d0 = picture id -> a0 = its slot. The films' ids are at PICTURES, by style
  * (pictures.py) and film. The list's gets its '*' here. COLOR 2's pictures of the profile that is on (NOW_PICTURES) are
- * the film's while a film is on, with a '*' when it is edited. */
+ * the film's while a film is on, with a '*' when it is edited. In playback COLOR 1..4's (PHOTO_FIRST) are the photo's. */
  .global film_picture
 film_picture:
  exthu d0
@@ -436,6 +439,32 @@ film_picture:
  add -PICTURES,d1
  cmp N_PICTURES,d1
  bcs film_own
+ mov d0,d1
+ add -PHOTO_FIRST,d1
+ cmp N_COLORS,d1
+ bcc 6f
+ mov (GUI_STATE),a0               /* 5..7: playback and the review of a shot */
+ cmp 0,a0
+ beq 7f
+ movbu (a0),d1
+ add -5,d1
+ cmp 2,d1
+ bhi 7f
+ movbu (PHOTO_FILM),d1
+ cmp 0,d1
+ bne 8f
+ jmp PICTURE_JOIN
+8:
+ mov NOW_STYLE * N_FILMS - 1,d0
+ add d1,d0
+ asl2 d0
+ add SLOTS,d0
+ mov d0,a0
+ retf [],0
+7:
+ clr d1
+ movbu d1,(PHOTO_FILM)
+6:
  mov d0,d1
  add -NOW_FIRST,d1
  cmp NOW_LAST - NOW_FIRST,d1
@@ -506,3 +535,131 @@ film_slot:                        /* d0 = the picture's place */
  add 12,sp
  movm (sp),[d2,d3]
  retf [],0
+
+/* photo_text: at 0x60457578, where the camera fills a photo's EXIF. (8,sp) = the photo's record, with its own picture
+ * mode and COLOR number. A film's text goes into ImageDescription, else the zeros the camera has there. */
+ .set RECORD_MODE, 37689          /* 11 = a COLOR */
+ .set RECORD_COLOR, 37719
+ .set RECORD_ORIENTATION, 37666   /* what the camera reads next */
+ .set RECORD_DESCRIPTION, 0x5a8
+ .global photo_text
+photo_text:
+ mov (8,sp),a0
+ add -8,sp
+ mov d1,(4,sp)
+ mov a1,(8,sp)
+ mov PHOTO_TEXTS,a1
+ movbu (RECORD_MODE,a0),d0
+ cmp ENGINE_COLOR,d0
+ bne 1f
+ movbu (RECORD_COLOR,a0),d0
+ add -FIRST_COLOR,d0
+ cmp N_FILMS,d0
+ bcc 1f
+ inc d0                           /* the first text is the empty one */
+ mov PHOTO_TEXT_SIZE,d1
+ mul d1,d0
+ add d0,a1
+1:
+ add RECORD_DESCRIPTION,a0
+ mov PHOTO_TEXT_SIZE,d1
+2:
+ movbu (a1),d0
+ movbu d0,(a0)
+ inc a0
+ inc a1
+ add -1,d1
+ bne 2b
+ mov (4,sp),d1
+ mov (8,sp),a1
+ add 8,sp
+ mov (8,sp),a0
+ movhu (RECORD_ORIENTATION,a0),d0
+ jmp PHOTO_TEXT_JOIN
+
+/* photo_film: at 0x6111341e, as playback collects what it shows of a photo: PHOTO_FILM = its film, 1.., or 0. */
+ .global photo_film
+photo_film:
+ add -16,sp
+ mov d0,(4,sp)
+ mov d1,(8,sp)
+ mov a1,(12,sp)
+ mov 1,d0                         /* the tag's group */
+ mov 270,d1                       /* ImageDescription */
+ mov 0,a0
+ mov a0,a1
+ call photo_tag,[d2,d3,a2,a3],80
+ clr d2
+ cmp 0,a0
+ beq 3f
+ mov PHOTO_TEXTS + PHOTO_TEXT_SIZE,a1
+ mov 5,d2                         /* as long as "FILM " */
+1:
+ movbu (a0),d0
+ movbu (a1),d1
+ cmp d0,d1
+ bne 8f
+ inc a0
+ inc a1
+ add -1,d2
+ bne 1b
+2:
+ movbu (a0),d0                    /* the number, to the space or the end */
+ inc a0
+ cmp 0,d0
+ beq 3f
+ cmp 32,d0
+ beq 3f
+ add -48,d0
+ cmp 9,d0
+ bhi 8f
+ mov 10,d1
+ mul d1,d2
+ add d0,d2
+ cmp N_FILMS,d2
+ bls 2b
+8:
+ clr d2
+3:
+ movbu d2,(PHOTO_FILM)
+ mov (4,sp),d0
+ mov (8,sp),d1
+ mov (12,sp),a1
+ add 16,sp
+ mov (2844,sp),d2
+ mov 78,a0
+ jmp PHOTO_FILM_JOIN
+
+/* photo_label: for 0x61152282's call of set_choice: a0 = the label of the photo's picture mode, d0 = its choice. The
+ * label is not drawn again for the choice it has, so between photos of two films it gets another one first. */
+ .global photo_label
+photo_label:
+ movbu (PHOTO_FILM),d1
+ mov d1,a1
+ movbu (LABEL_FILM),d1
+ cmp a1,d1
+ beq 9f
+ mov a1,d1
+ movbu d1,(LABEL_FILM)
+ add -12,sp
+ mov a0,(4,sp)
+ mov d0,(8,sp)
+ mov d0,d1
+ clr d0
+ cmp 0,d1
+ bne 1f
+ inc d0
+1:
+ call set_choice,[d2,a2],12
+ mov (4,sp),a0
+ mov (8,sp),d0
+ add 12,sp
+ mov (sp),d1                      /* set_choice returns to where MDR says */
+ mov d1,mdr
+9:
+ jmp set_choice
+
+PHOTO_FILM:
+ .byte 0
+LABEL_FILM:
+ .byte 0

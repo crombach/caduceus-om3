@@ -3,7 +3,7 @@
 about 1 GB each).
 
 Builds the prototype from the stock image, so none of our own custom-mode repairs are in it. Prints a line per check and
-exits 1 if one is not as expected. The control runs the pick check on the stock image, where it must fail.
+exits 1 if one is not as expected. The controls run a check on the stock image, where it must fail.
 """
 import concurrent.futures as cf, os, pathlib, shutil, struct, subprocess, sys
 
@@ -105,7 +105,20 @@ def poke(i, value):
 
 HIDE = f'{poke(1073, 0)} {poke(1075, 0)} expect:val:1073=0 expect:val:1075=0'    # COLOR 2 and 4 out of the lists
 EDIT_MODES = ' '.join(poke(i, v) for i, v in {504: 11, 1059: 0, 1060: 5, 1061: 0, 505: 11, 1063: 0, 1064: 6, 1065: 0}.items())
+# playback's detailed info: the box of the photo's picture mode
+LABEL = lambda name: f'fhash:{name}:126,455,226,500'
+SHOOT, PLAY, LEAVE = 's2 wait wait wait', 'play wait wait wait', f'play wait wait {S1}'
+# a COLOR 1 and a film photo have the same picture mode in the camera's own tags
+PHOTOS = (f'{S1} {SHOOT} {PICK} {SHOOT} {PLAY} info wait wait wait {LABEL("film")} left wait wait wait {LABEL("color")} '
+          f'expect:fdiff:film:color right wait wait wait {LABEL("again")} expect:fsame:film:again '
+          f'{LEAVE} {TURN("right")} {PLAY} {LABEL("later")} expect:fsame:film:later')
+# a COLOR 2 photo keeps its label with a film on, whose pictures stand in for COLOR 2's
+PHOTO_2 = (f'{S1} {TURN("right")} {SHOOT} {PLAY} info wait wait wait {LABEL("color")} {LEAVE} {TURN("right", 3)} {number(5)} '
+           f'{PLAY} {LABEL("later")} expect:fsame:color:later')
 FIRST = [
+    job('photo-labels', film, PHOTOS),
+    job('photo-label-color-2', film, PHOTO_2),
+    job('photo-labels-control', stock, PHOTOS),
     job('hidden-colors', film, f"{S1} {HIDE} {TURN('right', 2)} {FILM} {TURN('left')} {number(3)}"),
     job('edit-modes', film, f"{S1} {HIDE} {EDIT_MODES} {TURN('right', 2)} {OPEN} {STEP} {CLOSE} poweroff"),
     job('films-up', film, f"{S1} {UP} {COLORS}"),
@@ -140,7 +153,8 @@ THEN = [
     job('no-card-pick', early, f'{S1} {FILM} {COLORS} {TURN("left")} {number(4)} {setting(916, -4)} {COLORS}', out / 'pick-x.nv'),
     job('no-card-c1', early, f'{S1} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS}', out / 'custom-mode-x.nv'),
 ]
-CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else
+# a control must fail on this, not on something else
+CONTROLS = {'control': 'expect:val 903: 2, not 5', 'photo-labels-control': 'expect:fdiff:film:color'}
 
 named = set(sys.argv[2:])
 if named:                                               # only the checks named, and the ones they start from
@@ -158,8 +172,8 @@ def check(j):
         return j, False, [f"no settings file to start from: {j['nv']}"]
     lines = start(out, j)
     failed = not any(' rc=0 ' in l for l in lines)
-    if j['name'] == 'control':
-        return j, failed and any(CONTROL_FAILS_ON in l for l in lines), lines
+    if j['name'] in CONTROLS:
+        return j, failed and any(CONTROLS[j['name']] in l for l in lines), lines
     return j, not failed, lines
 
 
