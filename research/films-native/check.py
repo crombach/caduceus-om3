@@ -196,6 +196,40 @@ STRIP_PICTURES = [14520, 14523, 14526, 14529, *range(0x7e00 + len(FILMS) + 1, 0x
 EDIT_LISTED = [54, 55, 56, 64, *range(flashed.FIRST_PM + 1, flashed.LAST_PM)]
 
 
+# RAW Data Edit's development: the values its record gets (from the edit's own settings, then from a number put in the record),
+# and the text of the copy. The record is longer than B's room
+VALUES_FROM_SETTINGS, VALUES_BY_NUMBER, VALUES_MADE, TEXT_KEPT, TEXT_MADE = 0x618e580d, 0x618e5ebc, 0x618e60cc, 0x618e57c3, 0x618e57c7
+RECORD = 'B-65536'
+VALUE_FIELDS = ((37648, 2), (37654, 2), (37694, 24), (37722, 1), (38221, 3))
+SOURCE_TEXT = b'FILM 5 ColorPlus 200'.ljust(32, b'\0')
+RAW_EDIT, JPEG_EDIT, COLOR, NATURAL = 1, 2, 11, 1
+TEXTS = ((RAW_EDIT, COLOR, 10, b'FILM 6 Ektar 100'), (RAW_EDIT, COLOR, 2, b''), (RAW_EDIT, NATURAL, 10, b''),
+         (JPEG_EDIT, COLOR, 10, SOURCE_TEXT))
+
+
+def edit_fields(v):
+    return [struct.pack('<h', v[16]), struct.pack('<h', v[17]), struct.pack('<12h', *v[:12]), struct.pack('b', v[12]),
+            struct.pack('<3b', v[15], v[13], v[14])]
+
+
+fields = [[f'{RECORD}+{at}', n] for at, n in VALUE_FIELDS]
+EDIT_DEVELOPS = [{'name': 'settings', 'pc': VALUES_FROM_SETTINGS, 'regs': {'d0': RAW_EDIT, 'a0': RECORD}, 'stop': [VALUES_MADE],
+                  'read': fields}]
+EDIT_DEVELOPS += [{'name': f'number {n}', 'pc': VALUES_BY_NUMBER, 'regs': {'a1': f'{RECORD}+37719', 'a3': RECORD, 'd3': f'{RECORD}+38222'},
+                   'stop': [VALUES_MADE], 'read': fields,
+                   'mem': [[f'{RECORD}+37719', f'{n:02x}'], ['SP+20', f'={RECORD}+38223'], ['SP+24', f'={RECORD}+38221']]}
+                  for n in (2, 10, 24)]
+EDIT_DEVELOPS += [{'name': f'text {kind} {mode} {n}', 'pc': TEXT_KEPT, 'regs': {'a3': RECORD}, 'stop': [TEXT_MADE],
+                   'mem': [['SP+4', '=B'], ['B', struct.pack('<H', kind).hex()], [f'{RECORD}+37689', f'{mode:02x}'],
+                           [f'{RECORD}+37719', f'{n:02x}'], [f'{RECORD}+1448', SOURCE_TEXT.hex()]],
+                   'read': [[f'{RECORD}+1448', 32]]} for kind, mode, n, _ in TEXTS]
+EDIT_DEVELOPED = [edit_fields(v) for v in (EDITED[0], COLOR_2_VALUES, FILMS[5], FILMS[19])] + [[t.ljust(32, b'\0')] for *_, t in TEXTS]
+
+
+def edit_develops(path):
+    return [[bytes.fromhex(h) for h in made['mem']] for made in json.loads(path.read_text())['out']]
+
+
 def edit_lists(path):
     """What the two pages listed -> the picture modes from COLOR 1 on, and the pictures in its strip, then the rows' {type, picture}"""
     lists, called = [], json.loads(path.read_text())['out']
@@ -254,6 +288,9 @@ THEN = [
     # films 1 and 20 are hidden here
     {**job('edit-lists', film, f'{S1} wait ncall', out / 'hide-film-x.nv'),
      'env': {'NCALL': str(out / 'edit-lists.spec'), 'NOUT': str(out / 'edit-lists.out')}},
+    # film 1, edited, is the RAW edit's mode here
+    {**job('edit-develops', film, f'{S1} {COLOR_2_POKES} ncall', out / 'edit-modes-x.nv'),
+     'env': {'NCALL': str(out / 'edit-develops.spec'), 'NOUT': str(out / 'edit-develops.out')}},
     # films 1 and 2 as the RAW and JPEG edits' modes
     job('edit-modes-kept', film, f'{S1} expect:val:1060=5 expect:val:1064=6 {number(5)}', out / 'edit-modes-x.nv'),
     job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),
@@ -294,6 +331,10 @@ def check(j):
         lists = edit_lists(out / 'edit-lists.out')
         failed = failed or lists != [EDIT_LISTED, STRIP_PICTURES] * 2 + EDIT_LABELED
         lines.append(f'listed: {lists}')
+    if j['name'] == 'edit-develops':
+        made = edit_develops(out / 'edit-develops.out')
+        failed = failed or made != EDIT_DEVELOPED
+        lines += [f'made {m}\nnot  {want}' for m, want in zip(made, EDIT_DEVELOPED) if m != want]
     if j['name'] in CONTROLS:
         return j, failed and any(CONTROLS[j['name']] in l for l in lines), lines
     return j, not failed, lines
@@ -301,6 +342,8 @@ def check(j):
 
 (out / 'edit-lists.spec').write_text(json.dumps(EDIT_LISTS))
 (out / 'edit-lists.out').unlink(missing_ok=True)
+(out / 'edit-develops.spec').write_text(json.dumps(EDIT_DEVELOPS))
+(out / 'edit-develops.out').unlink(missing_ok=True)
 for j in THEN:                                          # an earlier run's settings must not stand in for this run's
     pathlib.Path(j['nv']).unlink(missing_ok=True)
 bad = 0

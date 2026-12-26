@@ -818,6 +818,16 @@ photo_text:
  add -8,sp
  mov d1,(4,sp)
  mov a1,(8,sp)
+ call describe,[],4
+ mov (4,sp),d1
+ mov (8,sp),a1
+ add 8,sp
+ mov (8,sp),a0
+ movhu (RECORD_ORIENTATION,a0),d0
+ jmp PHOTO_TEXT_JOIN
+
+/* describe: a0 = a photo's record. `call describe,[],4`: mul changes MDR, so not retf. */
+describe:
  mov PHOTO_TEXTS,a1
  movbu (RECORD_MODE,a0),d0
  cmp ENGINE_COLOR,d0
@@ -840,12 +850,64 @@ photo_text:
  inc a1
  add -1,d1
  bne 2b
- mov (4,sp),d1
- mov (8,sp),a1
- add 8,sp
- mov (8,sp),a0
- movhu (RECORD_ORIENTATION,a0),d0
- jmp PHOTO_TEXT_JOIN
+ ret [],4
+
+/* edit_text: at 0x618e57c3, an edited copy's record (a3) after the source photo's description went into it. (4,sp) = the
+ * kind of edit. JPEG Edit and kinds 6 and 7 do not develop with a profile, so their copy keeps the source's film. */
+ .set EDIT_JPEG, 2
+ .set EDIT_LAST, 5
+ .global edit_text
+edit_text:
+ mov (4,sp),a0
+ movhu (a0),d0
+ cmp EDIT_JPEG,d0
+ beq 1f
+ cmp EDIT_LAST,d0
+ bhi 1f
+ mov a3,a0
+ call describe,[],4
+1:
+ mov (4,sp),a0
+ movhu (a0),d0
+ jmp EDIT_TEXT_JOIN
+
+/* edit_values: at 0x618e5ebc, a developed RAW's record (a3) gets its profile's values. a1 = where the COLOR number is. */
+ .set RECORD_CONTRAST, 37654
+ .set RECORD_SHARPNESS, 37648
+ .set RECORD_SATURATIONS, 37694
+ .set RECORD_SHADING, 37722
+ .set RECORD_SHADOWS, 38221
+ .set RECORD_HIGHLIGHTS, 38222
+ .set RECORD_MIDTONES, 38223
+ .global edit_values
+edit_values:
+ movbu (a1),d0
+ mov d0,d1
+ add -FIRST_COLOR,d1
+ cmp N_FILMS,d1
+ bcs 2f
+ cmp 1,d0
+ beq 1f
+ jmp EDIT_COLOR_2
+1:
+ jmp EDIT_COLOR_1
+2:
+ mov N_IDS,d0
+ mul d0,d1
+ add SAVED + SAVED_VALUES,d1
+ mov d1,a0
+ mov a3,a2
+ add RECORD_SHARPNESS,a2
+ PUT_HALF 17, RECORD_CONTRAST - RECORD_SHARPNESS
+ PUT_HALF 16, 0
+ PUT 15, RECORD_SHADOWS - RECORD_SHARPNESS
+ PUT 13, RECORD_HIGHLIGHTS - RECORD_SHARPNESS
+ PUT 14, RECORD_MIDTONES - RECORD_SHARPNESS
+ PUT 12, RECORD_SHADING - RECORD_SHARPNESS
+ .irp n, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+ PUT_HALF \n, RECORD_SATURATIONS - RECORD_SHARPNESS + 2 * \n
+ .endr
+ jmp EDIT_VALUES_JOIN
 
 /* photo_film: at 0x6111341e, as playback collects what it shows of a photo: PHOTO_FILM = its film, 1.., or 0. */
  .global photo_film

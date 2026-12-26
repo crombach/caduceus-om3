@@ -43,7 +43,8 @@ STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff
          'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
          'STAR_JOIN': 0x61247508, 'language': 0x610f56bd, 'TEXT_JOIN': 0x610f56ac, 'PICTURE_JOIN': 0x610f561b, 'ROW_LABEL_JOIN': 0x611c778a,
          'photo_tag': 0x6042f92e, 'set_choice': 0x6128abe0, 'PHOTO_TEXT_JOIN': 0x60457580, 'PHOTO_FILM_JOIN': 0x61113424,
-         'GUI_STATE': 0x603713a4,
+         'GUI_STATE': 0x603713a4, 'EDIT_TEXT_JOIN': 0x618e57c7, 'EDIT_COLOR_1': 0x618e5f05, 'EDIT_COLOR_2': 0x618e5ec2,
+         'EDIT_VALUES_JOIN': 0x618e5e36,
          'COLOR_EDITED_JOIN': 0x6129ba0e, 'RESET_ROWS_JOIN': 0x611c3bfd}
 
 m = bytearray(open(os.environ['OM3_MAIN'], 'rb').read())
@@ -120,6 +121,10 @@ patch(0x60bb5025, bytes.fromhex('dd19b883ff'), b'\xdd' + struct.pack('<i', sym['
 flashed.jump(m, 0x60457578, '5c08fc6022', sym['photo_text'])
 flashed.jump(m, 0x6111341e, 'fab61c0b90', sym['photo_film'])
 patch(0x61152282, bytes.fromhex('dd5e891300'), b'\xdd' + struct.pack('<i', sym['photo_label'] - 0x61152282))
+
+# RAW Data Edit: develops with the film's values, and the copy has that film's name and not the source photo's
+flashed.jump(m, 0x618e5ebc, 'f041a001c8', sym['edit_values'])
+flashed.jump(m, 0x618e57c3, '5c04f060a0', sym['edit_text'])
 
 # the pictures chosen by COLOR number
 for adr, was, name in ((0x61247500, '58188501f1', 'star_film'),

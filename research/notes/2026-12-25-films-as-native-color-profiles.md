@@ -139,7 +139,18 @@ om-emu cannot open these edits, so only a camera test can show them.
   value that is not there it leaves the memory it was given as it is, so the picture is whatever number was there before.
 - Both of the table's records (504 at 0x61647604, 505 at 0x616476ac) now point at a copy with the films' pictures of the
   Picture Mode list. `film_picture` gives an edited film its '*'. The strip draws up to 7 at once, so its length is no
-  limit. `check.py edit-lists` runs the strip's code too. Not on a camera yet.
+  limit. `check.py edit-lists` runs the strip's code too.
+- **Camera, 2026-12-26: the list, the strip, and the names in RAW Data Edit are right.** JPEG Edit offers neither COLOR 1 to 4
+  nor the films, though setting 505 can hold them.
+- **Camera, same version: a copy had COLOR 1's values and the source photo's film name.** Its maker notes hold 0 for all
+  12 saturations and shading, and its text is the source's "FILM 5 ColorPlus 200". Another film had been picked.
+- Cause of the values: 0x618e580d fills a developed copy's record from the edit's settings. At 0x618e5ebc it knows COLOR 1
+  to 4 and takes COLOR 1's values for any other number. `edit_values` fills in the film's there.
+- Cause of the name: the copy's EXIF fill does run 0x60457578, but 0x618e5780 then copies the source's description over it.
+  `edit_text` writes the profile's again at 0x618e57c3. JPEG Edit's copies keep the source's.
+- `check.py edit-develops` runs both. COLOR 2 through stock's own code proves the places of the values. Not on a camera yet.
+- The same copy is 21:9 (maker note 0x1112 = 7 7), which this version does not offer. The likely source is setting 510, kept
+  in the camera from a build with the crops. That is a guess.
 
 **Open: a freeze and a list without films (camera, 2026-12-26, same version).**
 - Playback was pressed a second or less after power-on, the first press on that version. The camera froze, and the power
@@ -172,6 +183,9 @@ engine mode at +37689 (11 = COLOR) and the profile number at +37719. For the ART
 film of that picture (analysis).
 
 Photos taken on a film before this fix still read "COLOR 1".
+
+**Camera, 2026-12-26: pass for photos as shot.** The detailed page names the film, and the RAW and the JPEG both hold the text.
+The page with the details over the picture has no profile name, on stock either (om-emu).
 
 ### Showing and hiding profiles
 
@@ -250,7 +264,7 @@ Open:
 2. **ART BKT.** The developed frames on a camera, and the grain conflict of #114.
 3. **Lists at run time.** `proto.py` copies the eight lists and the edits' two value lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
-4. **Playback on a camera.** The labels are seen in om-emu only. RAW photos and edited copies are not checked.
+4. **RAW Data Edit's copies on a camera.** Their values and film name, after the fix.
 5. **Maker notes.** A film's photo says COLOR 1 to other software. Its name is in ImageDescription only.
 6. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
 7. **The camera's memory of the films.** A different set, or the same one with changed values, replaces all edits.
