@@ -167,17 +167,28 @@ EDIT_LISTS = [{'name': str(i), 'pc': MAKE_LIST, 'regs': {'a0': 'B'}, 'stop': [LI
                'read': [['B+56', 2], ['W(B+64)', 4 * 80]]} for i in (504, 505)]
 
 
+# and the pages' own look at their rows, for a profile's picture: the rows of the list, or with '*' of an edited profile
+ROW_LABEL, ROW_LABELED = 0x611c7785, 0x611c782c
+EDIT_LISTS += [{'name': f'{pm} {rows}', 'pc': ROW_LABEL, 'regs': {'d0': pm, 'd1': n, 'a0': 'B+512', 'a1': f'W({at})'}, 'stop': [ROW_LABELED],
+                'max': 100000, 'mem': [['SP+28', '=B'], ['B', '00' * 64]], 'read': [['B', 4]]}
+               for rows, at, n in (('list', 0x615863c4, 48 + len(FILMS)), ('edited', 0x6120151f, 8 + len(FILMS)))
+               for pm in (55, flashed.FIRST_PM, flashed.LAST_PM)]
+EDIT_PICTURE, FILM_EDIT_PICTURES = 12, 0x7e00 + 7 * len(FILMS)       # stock's type for these, and the first of ours
+EDIT_LABELED = [[EDIT_PICTURE, i] for i in (14577, FILM_EDIT_PICTURES, FILM_EDIT_PICTURES + len(FILMS) - 1, 14578,
+                                            FILM_EDIT_PICTURES + len(FILMS), FILM_EDIT_PICTURES + 2 * len(FILMS) - 1)]
+
+
 EDIT_LISTED = [54, 55, 56, 64, *range(flashed.FIRST_PM + 1, flashed.LAST_PM)]
 
 
 def edit_lists(path):
-    """What the two pages listed -> the picture modes from COLOR 1 on, one list each"""
-    lists = []
-    for made in json.loads(path.read_text())['out']:
+    """What the two pages listed -> the picture modes from COLOR 1 on, one list each, then the rows' {type, picture}"""
+    lists, called = [], json.loads(path.read_text())['out']
+    for made in called[:2]:
         n, modes = (bytes.fromhex(h) for h in made['mem'])
         modes = struct.unpack_from(f"<{int.from_bytes(n, 'little')}I", modes)
         lists.append([*modes[modes.index(54):]] if made['regs']['pc'] == f'{LIST_MADE:x}' and 54 in modes else [])
-    return lists
+    return lists + [[*struct.unpack('<2H', bytes.fromhex(made['mem'][0]))] for made in called[2:]]
 
 
 FIRST = [
@@ -266,7 +277,7 @@ def check(j):
     failed = not any(' rc=0 ' in l for l in lines)
     if j['name'] == 'edit-lists':
         lists = edit_lists(out / 'edit-lists.out')
-        failed = failed or lists != [EDIT_LISTED] * 2
+        failed = failed or lists != [EDIT_LISTED] * 2 + EDIT_LABELED
         lines.append(f'listed: {lists}')
     if j['name'] in CONTROLS:
         return j, failed and any(CONTROLS[j['name']] in l for l in lines), lines

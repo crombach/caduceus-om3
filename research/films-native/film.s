@@ -389,24 +389,28 @@ panel_film:
  .endm
 
 /* row_label: at 0x611c7785, {value, type, id, text}. A film's row is its own (LABELS), with its name where COLOR 2's
- * has the name, else with its picture: the small one of the open row, or the list's. */
+ * has the name, else with its picture: the small one of the open row, or the list's. A table with other pictures (the RAW
+ * and JPEG edits') has rows for the films. */
  .global row_label
 row_label:
  mov a0,(4,sp)
  FILM_ROW 12, 8f
  movhu (6,a0),d2
- add -FIRST_PM,d0
- mov 12,d3
- mul d3,d0
- mov NAME_ROWS,a1
+ mov NAME_ROWS,d3
  cmp COLOR_2_NAME,d2
  beq 4f
- mov CELL_ROWS,a1
+ mov ROW_ROWS,d3
  cmp ROW_PICTURE,d2
- bne 4f
- mov ROW_ROWS,a1
+ beq 4f
+ mov CELL_ROWS,d3
+ cmp CELL_PICTURE,d2
+ bne 8f
 4:
- add d0,a1
+ add -FIRST_PM,d0
+ mov 12,d2
+ mul d2,d0
+ add d3,d0
+ mov d0,a1
  mov (a1),d0
  mov 1,d1
 8:

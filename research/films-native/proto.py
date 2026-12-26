@@ -6,7 +6,7 @@ proto.py OUT.bin      the films are in every list after COLOR 4
 Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
 is film.s, and flashed.s for the part a loader has to hold. card_build.py makes SD card files of it for a camera.
 """
-import os, pathlib, struct, sys, zlib
+import itertools, os, pathlib, struct, sys, zlib
 
 import flashed, pictures
 from flashed import BASE, FIRST_COLOR, FIRST_PM, LAST_PM, N_SAVED, REFRESH_SITE, SAVED, SAVED_HIDDEN, SAVED_VALUES, SHOW, BRACKET, SAVED_BRACKETED
@@ -19,7 +19,7 @@ COLOR_2_BRACKETED = 1048                                            # and that h
 COLOR_4_PM, COLOR_2_NAME, COLOR_4_NAME = 64, 2756, 4769             # stock text ids "Color Profile 2" and "... 4"
 NAME_IDS = 0x7e00                    # our text ids, which stock has none near
 PICTURES = 0x7e00                    # and our picture ids: a style of pictures.py after the other
-ROW_PICTURES, CELL_PICTURES, PANEL_PICTURES = (PICTURES + len(FILMS) * i for i in (0, 1, 5))
+ROW_PICTURES, CELL_PICTURES, EDIT_PICTURES, EDIT_STAR_PICTURES = (PICTURES + len(FILMS) * i for i in (0, 1, 7, 8))
 TEXT_SIZE = 36                       # bytes of UTF-16 for each text
 PHOTO_TEXT_SIZE = 32                 # ImageDescription's room in a photo's EXIF
 PHOTO_FIRST, N_COLORS = 15706, 4     # the label pictures of COLOR 1 to 4 in playback
@@ -83,7 +83,7 @@ assert max(map(len, photo_texts)) < PHOTO_TEXT_SIZE
 photo_texts = b''.join(t.encode('ascii').ljust(PHOTO_TEXT_SIZE, b'\0') for t in photo_texts)
 # a film's row in a lookup by label: {picture mode, type (3 a picture, 4 a text), its id, the empty text}
 rows_of = lambda kind, ids: b''.join(struct.pack('<IHHI', FIRST_PM + f, kind, ids + f, 0x6154b480) for f in range(len(FILMS)))
-now = pictures.STOCK_IDS[3:]         # the ones that show the profile that is on
+now = pictures.STOCK_IDS[3:7]        # the ones that show the profile that is on
 data = saved.ljust(len(saved) + 3 & ~3, b'\0')
 at_of = {}
 for name, d in (('NAME_ROWS', rows_of(4, NAME_IDS)), ('ROW_ROWS', rows_of(3, ROW_PICTURES)), ('CELL_ROWS', rows_of(3, CELL_PICTURES)),
@@ -145,28 +145,28 @@ for adr, was in KIND_READS_16.items():
 # the RAW and JPEG edits' '*': any other picture mode goes to the COLORs' check, which is no for a mode it does not know
 patch(0x612ce128, b'\xca\x14', b'\xca\x0b')
 
-# the lists: every film after COLOR 4
+# the lists: every film after COLOR 4, with its own name or picture for COLOR 4's
+SHOWN_AS = {COLOR_4_NAME: NAME_IDS, 14528: ROW_PICTURES, 14529: CELL_PICTURES, 14581: EDIT_PICTURES, 14582: EDIT_STAR_PICTURES}
 for base, step, n, uses in LISTS:
     rows = [bytes(m[o(base) + step * k:o(base) + step * (k + 1)]) for k in range(n)]
     pm_at = 4 if step == 20 and rows[0][:4] == bytes(4) else 0
-    last = max(k for k, r in enumerate(rows) if struct.unpack_from('<I', r, pm_at)[0] == COLOR_4_PM)
-    kind, shown = struct.unpack_from('<HH', rows[last], 4)      # COLOR 4's name or picture
-    ids = {COLOR_4_NAME: NAME_IDS, 14528: ROW_PICTURES, 14529: CELL_PICTURES}.get(shown, PANEL_PICTURES)
+    of_color_4 = [k for k, r in enumerate(rows) if struct.unpack_from('<I', r, pm_at)[0] == COLOR_4_PM]     # one, or one more with '*'
+    last = of_color_4[-1]
     new = []
-    for f in range(len(FILMS)):
-        r = bytearray(rows[last])
+    for f, k in itertools.product(range(len(FILMS)), of_color_4):
+        r = bytearray(rows[k])
         for at4 in range(0, step, 4):
             word = struct.unpack_from('<I', r, at4)[0]
             struct.pack_into('<I', r, at4, {COLOR_4_PM: FIRST_PM + f, COLOR_4_SHOWN: SHOW + f}.get(word, word))
         if step == 12:
-            struct.pack_into('<HH', r, 4, kind, ids + f)
+            struct.pack_into('<H', r, 6, SHOWN_AS[struct.unpack_from('<H', r, 6)[0]] + f)
         new.append(bytes(r))
     to = place(b''.join(rows[:last + 1] + new + rows[last + 1:]))
     for ptr_at, count_at, count_size in uses:
         w32(ptr_at, to, base)
         fmt = {1: '<B', 2: '<H', 4: '<I'}[count_size]
         assert struct.unpack_from(fmt, m, o(count_at))[0] == n, hex(count_at)
-        struct.pack_into(fmt, m, o(count_at), n + len(FILMS))
+        struct.pack_into(fmt, m, o(count_at), n + len(new))
 
 # the picture modes that the RAW and JPEG edits offer: the values that their settings can have
 for record, setting in ((0x606195a0, 504), (0x606195b4, 505)):

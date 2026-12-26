@@ -116,13 +116,34 @@ om-emu cannot open these edits, so only a camera test can show them.
 - **Camera, 2026-12-26: no films in RAW Data Edit**, on a version that added them to the page's rows 0x61582790 only.
 - The page 0x612cca84 asks for the count and each value of its setting. They come from the validator records of 504
   (0x606195a0) and 505 (0x606195b4): 48 rows of 64 B and 48 values. `proto.py` now points both at copies with the 20 films
-  added, as the crops do for 510 and 511. Seen in om-emu, not on a camera yet. No new flash.
+  added, as the crops do for 510 and 511. No new flash.
 - Its filter 0x612cd0d4 then drops the hidden profiles. It keeps any profile that its table 0x61645af0 lacks.
 - The row choice reads 504 at 0x612cc857 and 505 at 0x612cc8c9. Both get "COLOR 2" for a film.
 - The '*' at 0x612ce106 goes to the COLORs' check for a film. That check compares the film's own values, not those of the
   profile that is on.
 - 0x60402192 sets 504 and 505 to Natural when their profile is hidden. It runs when a custom mode is left (seen in om-emu)
   and when a profile is shown or hidden.
+
+- **Camera, 2026-12-26, with the longer validator records:** the films are in RAW Data Edit's list, but the box that should
+  name one is empty.
+- Cause: the page looks its choice up in its rows with 0x611c7785. `row_label` answered there with a type 3 row and the
+  100 x 76 picture of the Picture Mode list. These rows are type 12, with pictures 48 high (14575 to 14582, 134 to 154
+  wide, dark edge). Reproduced in om-emu by calling 0x611c7785 with the page's rows.
+- Now `row_label` leaves a table with other pictures to the stock code, which finds the film's own row. The films have
+  pictures in the page's style there. An edited profile's rows (0x615829d0) have the ones with '*'.
+- 0x6151c160 has two rows for each COLOR, without and with '*'. The films have two there too.
+- The new pictures make the card code 134 KB larger. `check.py edit-lists` checks the rows. Not on a camera yet.
+
+**Open: a freeze and a list without films (camera, 2026-12-26, same version).**
+- Playback was pressed a second or less after power-on, the first press on that version. The camera froze, and the power
+  switch did nothing. The newest photo was a RAW+JPEG pair.
+- After the battery was out, playback opened. RAW Data Edit had no films the first time, and had them the second time.
+- `SDLOAD.TXT` has two starts of that version, complete at 2.3 and 2.0 s. The first waited 40 ms for the GUI. Which
+  one froze is not known, as a start that freezes before about 4 s leaves no line.
+- So the press came before the card code was in. That the switch-over during playback's opening is the cause is a guess.
+  The loader waits for the shutter button and for the GUI task, not for playback's other tasks.
+- om-emu goes through six timings of the press without a fault. It has one processor and no caches.
+- The page makes its list anew at each opening (0x612cca1f), so a list kept from before the card code is not the reason.
 
 ### Playback
 

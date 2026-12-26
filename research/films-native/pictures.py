@@ -7,8 +7,9 @@ os.environ.setdefault('OM3_FONT_BOLD', str(FONTS / 'DejaVuSansCondensed-Bold.ttf
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / 'firmware'))
 import mkicons as mk
 
-# COLOR 2's stock picture ids: the row's cell, the list's, with '*', the shooting screen, with '*', the control panel, with '*'
-STOCK_IDS = (14522, 14523, 14524, 15707, 15711, 15747, 15751)
+# COLOR 2's stock picture ids: the row's cell, the list's, with '*', the shooting screen, with '*', the control panel, with '*',
+# the RAW and JPEG edits', with '*'
+STOCK_IDS = (14522, 14523, 14524, 15707, 15711, 15747, 15751, 14577, 14578)
 UNCACHED = 0x40000000                # the picture engine reads memory past the cache
 
 
@@ -27,6 +28,20 @@ def sp_star_film(n, parts, star):
     return out
 
 
+def edit_film(px):
+    """The control panel's lettering as the edit pages have it: at the left, with a dark edge"""
+    MARGIN, EDGE, SOFT = 3, 9, 7
+    columns = px.any(axis=0).nonzero()[0]
+    px = mk.np.pad(px[:, columns[0]:columns[-1] + 1], ((0, 0), (MARGIN, MARGIN)))
+    px = mk.np.pad(px, ((0, 0), (0, px.shape[1] % 2)))
+    ink = px != 0
+    near = mk.ndimage.binary_dilation(ink, iterations=2)
+    out = mk.np.where(mk.ndimage.binary_dilation(near), SOFT, 0).astype(mk.np.uint8)
+    out[near] = EDGE
+    out[px > SOFT] = px[px > SOFT]
+    return out
+
+
 def build(at, films):
     """-> the pictures' slots, descriptors and streams as bytes for the address at: STOCK_IDS' styles, each with every film"""
     cell, digits = mk.film_top(), mk.film_digits()
@@ -35,7 +50,8 @@ def build(at, films):
     lv, lv_star, sp, sp_star = mk.lv_parts(), mk.lv_star(), mk.sp_parts(), mk.sp_star()
     styles = (lambda n: mk.film_lcell(n, row, row_digits), lambda n: mk.film_cell(n, cell, digits),
               lambda n: mk.film_cell(n, cell_star, digits, True), lambda n: mk.lv_film(n, lv),
-              lambda n: mk.lv_film(n, lv, lv_star), lambda n: mk.sp_film(n, sp), lambda n: sp_star_film(n, sp, sp_star))
+              lambda n: mk.lv_film(n, lv, lv_star), lambda n: mk.sp_film(n, sp), lambda n: sp_star_film(n, sp, sp_star),
+              lambda n: edit_film(mk.sp_film(n, sp)), lambda n: edit_film(sp_star_film(n, sp, sp_star)))
     pictures = [f(n) for f in styles for n in range(1, films + 1)]
     slots = at
     descriptors = slots + 4 * len(pictures)
