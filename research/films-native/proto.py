@@ -4,22 +4,19 @@
 proto.py OUT.bin      the films stand in COLOR 2's and COLOR 3's places in the pickers
 
 Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
-is film.s. card_build.py makes SD card files of it for a camera.
+is film.s, and flashed.s for the part a loader has to hold. card_build.py makes SD card files of it for a camera.
 """
-import os, pathlib, struct, subprocess, sys, tempfile
+import os, pathlib, struct, sys, zlib
 
+import flashed
+from flashed import BASE, FIRST_COLOR, FIRST_PM, LAST_PM, REFRESH_SITE, SAVED, SAVED_VALUES
 from proto_films import FILMS
 
-HERE = pathlib.Path(__file__).resolve().parent
-BASE = 0x60021020
 FREE = 0x60f49800                    # section 6's extension, blank in the stock image
-FIRST_PM, FIRST_COLOR = 66, 5
 TEMPLATE_PM = 55                     # all films use COLOR 2's setting ids (film.s sends them to the film's record)
 STANDS_FOR = {TEMPLATE_PM: FIRST_PM, TEMPLATE_PM + 1: FIRST_PM + 1} # COLOR 2 and COLOR 3's picture modes -> the films'
-LAST_PM = FIRST_PM + len(FILMS) - 1
-STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28, 'REFRESH_JOIN': 0x60403c81,
-         'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x604050c7, 'VALUE_TO_ROW': 0x604050ee,
-         'ROW_TO_VALUE_2': 0x604053a4, 'VALUE_TO_ROW_2': 0x604053d2,
+STOCK = {'value_get': 0x603f15b6, 'value_set': 0x603f1637, 'refresh': 0x604040ff, 'value_default': 0x60bb4a28,
+         'store_get': 0x60063380, 'store_set': 0x60063431,
          'screen_get': 0x603f039d, 'WHEEL_COLOR_4': 0x60b1d2ae, 'WHEEL_NONE': 0x60b1d6cc, 'WHEEL_JOIN': 0x60b1d363,
          'PANEL_COLOR_3': 0x60cceab8, 'PANEL_COLOR_4': 0x60cceb67, 'PANEL_JOIN': 0x60cced2b,
          'STAR_JOIN': 0x61247508}
@@ -48,23 +45,19 @@ def patch(adr, was, new):
     m[o(adr):o(adr) + len(new)] = new
 
 
+_, early = flashed.add(m)
+
 # film.s
-as_built = struct.pack(f'<{18 * len(FILMS)}i', *sum(FILMS, []))
-records, built = place(as_built), place(as_built)        # what the menus change, and what a reset gives
-# two stored rows per film, 4 words each: for the picture mode (111, 504, 505), then for the last COLOR (901)
-rows = place(b''.join(struct.pack('<4I', *f) for n in range(FIRST_COLOR, FIRST_COLOR + len(FILMS))
-                      for f in ((11, 0, n, 0), (11, n, 0, 0))))
-tools = pathlib.Path(os.environ['OM3_TOOLCHAIN'])
-with tempfile.TemporaryDirectory() as t:
-    t = pathlib.Path(t)
-    sh = lambda *c: subprocess.run([str(x) for x in c], check=True, capture_output=True, text=True).stdout
-    sh(tools / 'gas/as-new', '--defsym', f'RECORDS={records}', '--defsym', f'BUILT={built}', '--defsym', f'FIRST_PM={FIRST_PM}', '--defsym',
-       f'LAST_PM={LAST_PM}', '--defsym', f'ROWS={rows}', '--defsym', f'FIRST_COLOR={FIRST_COLOR}', '--defsym',
-       f'STAND_IN_COLOR={TEMPLATE_PM - 53}', '-o', t / 'f.o', HERE / 'film.s')
-    sh(tools / 'ld/ld-new', '-Ttext', hex(at), '-e', '0', *(f'--defsym={k}={v}' for k, v in STOCK.items()), '-o', t / 'f.elf', t / 'f.o')
-    sh(tools / 'binutils/objcopy', '-O', 'binary', '-j', '.text', t / 'f.elf', t / 'f.bin')
-    sym = {l.split()[2]: int(l.split()[0], 16) for l in sh(tools / 'binutils/nm-new', t / 'f.elf').splitlines()}
-    place((t / 'f.bin').read_bytes())
+values = struct.pack(f'{18 * len(FILMS)}b', *sum(FILMS, []))
+saved = struct.pack('<I', zlib.crc32(values)) + values   # as the camera keeps them
+assert len(saved) == SAVED_VALUES + len(values)
+code_at = at + len(saved) + 3 & ~3
+code, sym = flashed.link('film.s', code_at, dict(
+    BUILT=at, SAVED=SAVED, SAVED_VALUES=SAVED_VALUES, N_SAVED=len(saved), FIRST_PM=FIRST_PM, LAST_PM=LAST_PM,
+    FIRST_COLOR=FIRST_COLOR, STAND_IN_COLOR=TEMPLATE_PM - 53), {**STOCK, 'refresh_mode': early['refresh_mode']})
+place(saved)
+place(code)
+flashed.jump(m, REFRESH_SITE, bytes(m[o(REFRESH_SITE):o(REFRESH_SITE) + 5]).hex(), sym['film_refresh'])
 for adr, was, name in ((0x603f0111, '1ccda414f014', 'film_get'), (0x603f011a, '1ccd1c15e010', 'film_set')):
     patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr) + b'\xcb')
 
@@ -72,20 +65,10 @@ for adr, was, name in ((0x603f0111, '1ccda414f014', 'film_get'), (0x603f011a, '1
 patch(0x60b86e7f, b'\xdd' + struct.pack('<i', STOCK['value_default'] - 0x60b86e7f) + b'\x00\x04',
       b'\xdd' + struct.pack('<i', sym['film_default'] - 0x60b86e7f) + b'\x00\x04')
 
-# the converters between a stored row and a value
-for adr, was, name in ((0x604050be, '87821e88cd', 'row_to_value'), (0x604050e5, '87821e88cd', 'value_to_row'),
-                       (0x6040539a, '9387821e88', 'row_to_value_2'), (0x604053c8, '9387821e88', 'value_to_row_2')):
-    patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr))
-
 # the pictures chosen by COLOR number
 for adr, was, name in ((0x61247500, '58188501f1', 'star_film'),
                        (0x60b1d0a9, 'a004c905cc', 'wheel_film'), (0x60cce964, 'a003c905cc', 'panel_film')):
     patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr))
-
-# the refresh: a longer jump table
-table = place(bytes(m[o(0x605e0350):o(0x605e0350) + 4 * 66]) + struct.pack('<I', sym['film_refresh']) * len(FILMS))
-w32(0x60403320, table, 0x605e0350)
-patch(0x60403316, b'\xaa\x41', bytes([0xaa, LAST_PM]))
 
 # the pickers: item 111's three option lists, setting 901's list and the control panel's
 lists = [(u32(0x6154c2a8 + 4 * i), 12, 48, (0,)) for i in (2, 5, 8)]
@@ -147,4 +130,4 @@ for bound, load, tab in ((0x611bd9a4, 0x611bd9af, 0x6153346c), (0x612cc942, 0x61
     patch(bound, b'\xa0\x41', bytes([0xa0, LAST_PM]))
     w32(load, new, tab)
 pathlib.Path(sys.argv[1]).write_bytes(m)
-print(f'{sys.argv[1]}: {FREE:#x}..{at:#x}, records {records:#x}')
+print(f'{sys.argv[1]}: {FREE:#x}..{at:#x}')

@@ -5,8 +5,9 @@ about 1 GB each).
 Builds the prototype from the stock image, so none of our own custom-mode repairs are in it. Prints a line per check and
 exits 1 if one is not as expected. The control runs the pick check on the stock image, where it must fail.
 """
-import concurrent.futures as cf, os, pathlib, re, shutil, struct, subprocess, sys
+import concurrent.futures as cf, os, pathlib, shutil, struct, subprocess, sys
 
+import flashed
 from proto_films import FILMS
 from serve import job as start
 from settings_dump import WORDS
@@ -38,19 +39,28 @@ COLORS = f'{setting(904, *[0] * 12)} {setting(928, *sum(SAT, []), *TONE)}'      
 S1 = 's1 wait wait'
 
 out = pathlib.Path(sys.argv[1]).resolve(); out.mkdir(parents=True, exist_ok=True)
-stock, film = out / 'stock.bin', out / 'film.bin'
+# early: what runs until the card code is in, stock with the flashed part only
+stock, film, early = out / 'stock.bin', out / 'film.bin', out / 'early.bin'
 shutil.copy(os.environ['OM3_MAIN'], stock)
-made = subprocess.run([sys.executable, HERE / 'proto.py', film], check=True, stdout=subprocess.PIPE, text=True).stdout
-RECORDS = int(re.search(r'records (0x\w+)', made)[1], 16)
+subprocess.run([sys.executable, HERE / 'proto.py', film], check=True, stdout=subprocess.DEVNULL)
+image = bytearray(stock.read_bytes())
+flashed.add(image)
+early.write_bytes(image)
 job = lambda name, image, tokens, nv=None: {'image': str(image), 'name': name, 'runs': {'x': tokens}, 'nv': nv and str(nv)}
 
 
+def saved(films):
+    """A check of the films' values in the camera's settings image"""
+    values = sum(films, [])
+    return f"expect:mem:{flashed.SAVED + flashed.SAVED_VALUES:x}={struct.pack(f'{len(values)}b', *values).hex()}"
+
+
 def edits(film_no):
-    """Changes three rows of a film and resets them. Each step changes this film's record only, never a COLOR."""
+    """Changes three rows of a film and resets them. Each step changes this film's values only, never a COLOR."""
     rows = [list(f) for f in FILMS]
     r = rows[film_no]
-    SATURATION, SHADING, SHADOWS = 0, 12, 15               # places in a record
-    kept = lambda: f'{store(RECORDS, *sum(rows, []))} {COLORS}'
+    SATURATION, SHADING, SHADOWS = 0, 12, 15               # places in a film's values
+    kept = lambda: f'{saved(rows)} {COLORS}'
     pick = PICK.replace('right wait', 'right wait ' * (film_no + 1))
     t = [S1, pick, number(5 + film_no), 'ok wait ok wait down wait main+1 wait']
     r[SATURATION] += 1
@@ -64,6 +74,11 @@ def edits(film_no):
     rows = [list(f) for f in FILMS]
     return ' '.join(t + [kept()])
 
+
+# one step on the first film's first saturation, saved as the menu closes
+EDITED = [[FILMS[0][0] + 1, *FILMS[0][1:]], *FILMS[1:]]
+OPEN, STEP, CLOSE = 'ok wait ok wait down wait', 'main+1 wait', f'menu wait menu wait wait {S1}'
+TURNS = f'cdial:2 wait wait cdial:1 wait wait {S1}', f'{DIAL(A)} {DIAL(P)}'
 
 # stock: OK held on COLOR 2's Shading Effect row changes nothing (setting 913)
 SHADING_HELD = f"{S1} {PICK} ok wait ok wait {'down wait ' * 3}main+1 wait {setting(913, 1)} hold:ok wait wait {setting(913, 1)}"
@@ -79,6 +94,8 @@ FIRST = [
     job('pick', film, f'{S1} {PICK} {FILM} {COLORS} poweroff'),
     job('custom-mode', film, f'{S1} {PICK} {ASSIGN_C1} {BACK} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS} poweroff'),
     job('dials', film, f'{S1} {PICK} cdial:2 wait wait {S1} {setting(897, 898)} {number(0)} cdial:1 wait wait {S1} {FILM} {DIAL(A)} {FILM}'),
+    job('edit-saved', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} {CLOSE} poweroff'),
+    job('edit-other-films', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} poke:{flashed.SAVED:x}=00000000 {CLOSE} poweroff'),
     job('control', stock, f'{S1} {PICK} {FILM}'),
 ]
 THEN = [
@@ -86,6 +103,16 @@ THEN = [
     job('stock-starts-on-a-film', stock, f'{S1} {COLORS} {BACK} {number(3)} {setting(916, 4)} {COLORS}', out / 'pick-x.nv'),
     job('stock-turns-to-c1-film', stock, f'{S1} {COLOR_1} {DIAL(C1)} {number(4)} {DIAL(P)} {COLOR_1} {COLORS}',
         out / 'custom-mode-x.nv'),
+    job('edit-kept', film, f'{S1} {saved(EDITED)} {setting(916, *EDITED[0][:12])} {COLORS} '
+        f'ok wait ok wait hold:ok wait wait {saved(FILMS)} {setting(916, *FILMS[0][:12])}', out / 'edit-saved-x.nv'),
+    job('other-films-as-built', film, f'{S1} {PICK.replace('right', 'up wait right')} {number(6)} {saved(FILMS)} {BACK} {FILM}', out / 'edit-other-films-x.nv'),
+    # the dials before the card code is in: the film stays on with its values
+    job('early-turns', early, f'{TURNS[0]} {number(5)} {TURNS[1]} {FILM} {COLORS} poweroff', out / 'pick-x.nv'),
+    job('after-early-turns', film, f'{S1} {FILM} {COLORS}', out / 'early-turns-x.nv'),
+    job('early-turns-control', stock, f'{TURNS[0]} {number(4)}', out / 'pick-x.nv'),
+    # no card: another COLOR can be picked, and a custom mode with the film does no harm
+    job('no-card-pick', early, f'{S1} {FILM} {COLORS} {BACK} {number(4)} {setting(916, -4)} {COLORS}', out / 'pick-x.nv'),
+    job('no-card-c1', early, f'{S1} {COLOR_1} {DIAL(C1)} {FILM} {DIAL(P)} {COLOR_1} {COLORS}', out / 'custom-mode-x.nv'),
 ]
 CONTROL_FAILS_ON = 'expect:val 903: 2, not 5'     # the control must fail on the COLOR number, not on something else
 
@@ -94,9 +121,10 @@ if named:                                               # only the checks named,
     unknown = named - {j['name'] for j in FIRST + THEN}
     if unknown:
         sys.exit(f"no such check: {' '.join(sorted(unknown))}")
-    THEN = [j for j in THEN if j['name'] in named]
-    sources = {j['nv'] for j in THEN}
-    FIRST = [j for j in FIRST if j['name'] in named or str(out / f"{j['name']}-x.nv") in sources]
+    for j in reversed(THEN):                            # a check stands after the one it starts from
+        if j['name'] in named:
+            named.add(pathlib.Path(j['nv']).name.removesuffix('-x.nv'))
+    FIRST, THEN = ([j for j in jobs if j['name'] in named] for jobs in (FIRST, THEN))
 
 
 def check(j):

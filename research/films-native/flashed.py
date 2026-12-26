@@ -1,0 +1,57 @@
+"""The flashed part of the #203 prototype (flashed.s), put into a main image."""
+import os, pathlib, struct, subprocess, tempfile
+
+from proto_films import FILMS
+
+HERE = pathlib.Path(__file__).resolve().parent
+BASE = 0x60021020
+AT = 0x6031e920                      # section 1's tail, blank in the stock image and loaded before the settings are used
+FIRST_PM, FIRST_COLOR = 66, 5
+LAST_PM = FIRST_PM + len(FILMS) - 1
+STOCK = {'record_of': 0x6040547b, 'record_of_2': 0x60405484, 'ROW_TO_VALUE': 0x604050c7, 'VALUE_TO_ROW': 0x604050ee,
+         'ROW_TO_VALUE_2': 0x604053a4, 'VALUE_TO_ROW_2': 0x604053d2,
+         'REFRESH_STOCK': 0x6040331d, 'REFRESH_DEFAULT': 0x60403f11, 'REFRESH_JOIN': 0x60403c81}
+SAVED = 0x62920700 + 0x3c100         # the camera's settings image, in its unused end. Free up to +0x3c400
+SAVED_VALUES = 4                     # after a word that names the films
+REFRESH_SITE = 0x60403316            # cmp 65,d2, and the start of the branch on it
+SITES = ((REFRESH_SITE, 'aa41c705cc', 'refresh_mode'),
+         (0x604050be, '87821e88cd', 'row_to_value'), (0x604050e5, '87821e88cd', 'value_to_row'),
+         (0x6040539a, '9387821e88', 'row_to_value_2'), (0x604053c8, '9387821e88', 'value_to_row_2'))
+
+
+def link(source, at, constants, stock):
+    """source, a file of this folder, as code at an address -> its bytes, {symbol: address}"""
+    tools = pathlib.Path(os.environ['OM3_TOOLCHAIN'])
+    defs = lambda d: [f'--defsym={k}={v}' for k, v in d.items()]
+    sh = lambda *c: subprocess.run([str(x) for x in c], check=True, stdout=subprocess.PIPE, text=True).stdout
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        sh(tools / 'gas/as-new', *defs(constants), '-o', t / 'f.o', HERE / source)
+        sh(tools / 'ld/ld-new', '-Ttext', hex(at), '-e', '0', *defs(stock), '-o', t / 'f.elf', t / 'f.o')
+        sh(tools / 'binutils/objcopy', '-O', 'binary', '-j', '.text', t / 'f.elf', t / 'f.bin')
+        names = [l.split() for l in sh(tools / 'binutils/nm-new', t / 'f.elf').splitlines()]
+        return (t / 'f.bin').read_bytes(), {n[2]: int(n[0], 16) for n in names}
+
+
+def put(m, adr, data, was=None):
+    """data into the image m, over blank bytes or over the bytes was"""
+    i = adr - BASE
+    assert m[i:i + len(data)] == (was or b'\xff' * len(data)), hex(adr)
+    m[i:i + len(data)] = data
+
+
+def jump(m, adr, was, to):
+    put(m, adr, b'\xdc' + struct.pack('<i', to - adr), bytes.fromhex(was))
+
+
+def add(m):
+    """The flashed code and the films' stored rows into the image m -> the first address after them, {symbol: address}"""
+    # two rows per film, 4 words each: for the picture mode (111, 504, 505), then for the last COLOR (901)
+    rows = b''.join(struct.pack('<4I', *r) for n in range(FIRST_COLOR, FIRST_COLOR + len(FILMS))
+                    for r in ((11, 0, n, 0), (11, n, 0, 0)))
+    code, sym = link('flashed.s', AT + len(rows),
+                     dict(ROWS=AT, VALUES=SAVED + SAVED_VALUES, FIRST_PM=FIRST_PM, LAST_PM=LAST_PM, FIRST_COLOR=FIRST_COLOR), STOCK)
+    put(m, AT, rows + code)
+    for adr, was, name in SITES:
+        jump(m, adr, was, sym[name])
+    return (AT + len(rows) + len(code) + 15) & ~15, sym
