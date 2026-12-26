@@ -193,6 +193,15 @@ flashed whole does not have the problem. A custom mode holding a film has the sa
 
 Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT, hiding, and the resets.
 
+### Camera test of the version with the flashed part (2026-12-26)
+
+- **Power cycle: pass.** An edited film stays on with its edit through repeated restarts.
+- **No card: pass.** The camera starts with a film on. The profile's name is blank in the control panel, as the names are in
+  the card part. The profile page opens.
+- **Open bug: two restarts at one start.** It was the first start after a film was edited, in the first session after the
+  flash. SDLOAD.TXT has no line for it. That line is written 2 s after the hooks go in, so no failed start got that far.
+  The cause is not known. The same steps repeated gave no restart, nor did COLOR 1, an unedited film, or no card.
+
 ### Decision
 
 **Go: build on the native number, not on a film layer over COLOR k.** #203 advised against a new picture mode value
@@ -201,7 +210,7 @@ lookups remove most of it for the menus.
 
 Open:
 
-1. **Camera test of this version.** It needs one flash, as the loader moves behind the films' flashed part.
+1. **The restart at start-up** in the camera test of 2026-12-26, and the rest of that test.
 2. **ART BKT.** The developed frames on a camera, and the grain conflict of #114.
 3. **Lists at run time.** `proto.py` copies the eight lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
