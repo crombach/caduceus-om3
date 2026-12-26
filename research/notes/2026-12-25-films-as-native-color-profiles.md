@@ -132,7 +132,14 @@ om-emu cannot open these edits, so only a camera test can show them.
 - Now `row_label` leaves a table with other pictures to the stock code, which finds the film's own row. The films have
   pictures in the page's style there. An edited profile's rows (0x615829d0) have the ones with '*'.
 - 0x6151c160 has two rows for each COLOR, without and with '*'. The films have two there too.
-- The new pictures make the card code 134 KB larger. `check.py edit-lists` checks the rows. Not on a camera yet.
+- The new pictures make the card code 134 KB larger. `check.py edit-lists` checks the rows.
+- **Camera, 2026-12-26: the page's left column and the line above the strip name the film.** The strip of choices at the
+  bottom shows COLOR 1 to 4, then unrelated icons for the films.
+- Cause: 0x612cf3c4 looks each choice's picture up in a table of its own, 0x61647118 (49 x {picture mode, picture}). For a
+  value that is not there it leaves the memory it was given as it is, so the picture is whatever number was there before.
+- Both of the table's records (504 at 0x61647604, 505 at 0x616476ac) now point at a copy with the films' pictures of the
+  Picture Mode list. `film_picture` gives an edited film its '*'. The strip draws up to 7 at once, so its length is no
+  limit. `check.py edit-lists` runs the strip's code too. Not on a camera yet.
 
 **Open: a freeze and a list without films (camera, 2026-12-26, same version).**
 - Playback was pressed a second or less after power-on, the first press on that version. The camera froze, and the power

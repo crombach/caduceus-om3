@@ -178,17 +178,32 @@ EDIT_LABELED = [[EDIT_PICTURE, i] for i in (14577, FILM_EDIT_PICTURES, FILM_EDIT
                                             FILM_EDIT_PICTURES + len(FILMS), FILM_EDIT_PICTURES + 2 * len(FILMS) - 1)]
 
 
+# the strip of choices on each page, right after its list: the pictures it finds for them. From after its log line, whose
+# library call om-emu does not have either, with the page's records in a2 and the strip at (20,sp). SIX stands in for the
+# strip's question about the screen (clr d0; ret [d2,a2],16): 6 pictures at once, not 7. UNEDITED does for COLOR 1 to 4's '*'
+# (clr d0; ret [d2,d3,a2],16)
+SCREEN_ASKED, SIX = 0x612d0093, '00dfa010'
+COLOR_EDITED, UNEDITED = 0x6129ba07, '00dfe010'
+MAKE_STRIP, STRIP_MADE, STRIP = 0x612cf1fc, 0x612cf672, 'B+4096'
+STRIPS = [{'name': f'strip {i}', 'pc': MAKE_STRIP, 'regs': {'a2': records}, 'stop': [STRIP_MADE], 'max': 1000000,
+           'mem': [['SP+20', f'={STRIP}'], [STRIP, '00' * 4872], [f'{STRIP}+4816', struct.pack('<H', i).hex()], [f'{STRIP}+4848', '=B'],
+                   [f'{STRIP}+4860', struct.pack('<H', page).hex()], [MEMORY_COPY, COPY], [SCREEN_ASKED, SIX], [COLOR_EDITED, UNEDITED]],
+           'read': [[f'{STRIP}+4842', 2], [f'W({STRIP}+4852)', 4 * 80]]} for i, page, records in ((504, 219, 0x616475f8), (505, 220, 0x616476a0))]
+EDIT_LISTS[:2] = [EDIT_LISTS[0], STRIPS[0], EDIT_LISTS[1], STRIPS[1]]
+STRIP_PICTURES = [14520, 14523, 14526, 14529, *range(0x7e00 + len(FILMS) + 1, 0x7e00 + 2 * len(FILMS) - 1)]   # films 2 to 19
+
+
 EDIT_LISTED = [54, 55, 56, 64, *range(flashed.FIRST_PM + 1, flashed.LAST_PM)]
 
 
 def edit_lists(path):
-    """What the two pages listed -> the picture modes from COLOR 1 on, one list each, then the rows' {type, picture}"""
+    """What the two pages listed -> the picture modes from COLOR 1 on, and the pictures in its strip, then the rows' {type, picture}"""
     lists, called = [], json.loads(path.read_text())['out']
-    for made in called[:2]:
+    for made, stop, first in zip(called, (LIST_MADE, STRIP_MADE) * 2, (54, 14520) * 2):
         n, modes = (bytes.fromhex(h) for h in made['mem'])
         modes = struct.unpack_from(f"<{int.from_bytes(n, 'little')}I", modes)
-        lists.append([*modes[modes.index(54):]] if made['regs']['pc'] == f'{LIST_MADE:x}' and 54 in modes else [])
-    return lists + [[*struct.unpack('<2H', bytes.fromhex(made['mem'][0]))] for made in called[2:]]
+        lists.append([*modes[modes.index(first):]] if made['regs']['pc'] == f'{stop:x}' and first in modes else [])
+    return lists + [[*struct.unpack('<2H', bytes.fromhex(made['mem'][0]))] for made in called[4:]]
 
 
 FIRST = [
@@ -277,7 +292,7 @@ def check(j):
     failed = not any(' rc=0 ' in l for l in lines)
     if j['name'] == 'edit-lists':
         lists = edit_lists(out / 'edit-lists.out')
-        failed = failed or lists != [EDIT_LISTED] * 2 + EDIT_LABELED
+        failed = failed or lists != [EDIT_LISTED, STRIP_PICTURES] * 2 + EDIT_LABELED
         lines.append(f'listed: {lists}')
     if j['name'] in CONTROLS:
         return j, failed and any(CONTROLS[j['name']] in l for l in lines), lines
