@@ -39,6 +39,7 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `pr
 | Photos on COLOR 1 and film 1, then playback with another film on | Each photo keeps its own label, also when stepping between the two. |
 | A COLOR 2 photo in playback with a film on | "COLOR 2". |
 | Films as the modes of the RAW and JPEG edits (504, 505) over a power cycle | Kept. |
+| The RAW and JPEG edits' lists, made by the page's own code, with films 1 and 20 hidden | COLOR 1 to 4, then films 2 to 19. |
 | Hide a film in Picture Mode Settings, power cycle, show it again | The lists skip it until it is shown. |
 | Hide the film that is on | COLOR 1 comes on, as when stock hides COLOR 2. |
 | Reset Shooting Settings | COLOR 1 comes on. Film edits, hidden films, and ART BKT ticks stay, as COLOR 2's do. |
@@ -108,11 +109,15 @@ OK held on the Shading Effect row changes nothing, on a film and on stock COLOR 
 Dead end: pointing the rows at the current settings. Setting 1016 (Shading) has no validator, so one step took it from
 2 to 12.
 
-### RAW and JPEG edits (#155, analysis)
+### RAW and JPEG edits (#155)
 
 om-emu cannot open these edits, so only a camera test can show them.
 
-- The RAW edit's list 0x61582790 holds the films. Its filter 0x612cd0d4 keeps any profile that its table 0x61645af0 lacks.
+- **Camera, 2026-12-26: no films in RAW Data Edit**, on a version that added them to the page's rows 0x61582790 only.
+- The page 0x612cca84 asks for the count and each value of its setting. They come from the validator records of 504
+  (0x606195a0) and 505 (0x606195b4): 48 rows of 64 B and 48 values. `proto.py` now points both at copies with the 20 films
+  added, as the crops do for 510 and 511. Seen in om-emu, not on a camera yet. No new flash.
+- Its filter 0x612cd0d4 then drops the hidden profiles. It keeps any profile that its table 0x61645af0 lacks.
 - The row choice reads 504 at 0x612cc857 and 505 at 0x612cc8c9. Both get "COLOR 2" for a film.
 - The '*' at 0x612ce106 goes to the COLORs' check for a film. That check compares the film's own values, not those of the
   profile that is on.
@@ -215,7 +220,7 @@ Open:
 
 1. **The restart at start-up** in the camera test of 2026-12-26, and the rest of that test.
 2. **ART BKT.** The developed frames on a camera, and the grain conflict of #114.
-3. **Lists at run time.** `proto.py` copies the eight lists from the stock image when it builds. A patch must not hold stock
+3. **Lists at run time.** `proto.py` copies the eight lists and the edits' two value lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
 4. **Playback on a camera.** The labels are seen in om-emu only. RAW photos and edited copies are not checked.
 5. **Maker notes.** A film's photo says COLOR 1 to other software. Its name is in ImageDescription only.

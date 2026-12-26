@@ -168,6 +168,16 @@ for base, step, n, uses in LISTS:
         assert struct.unpack_from(fmt, m, o(count_at))[0] == n, hex(count_at)
         struct.pack_into(fmt, m, o(count_at), n + len(FILMS))
 
+# the picture modes that the RAW and JPEG edits offer: the values that their settings can have
+for record, setting in ((0x606195a0, 504), (0x606195b4, 505)):
+    id, _, rows, values, size, row_size = struct.unpack_from('<HHIIHH', m, o(record))
+    n = size // row_size
+    assert id == setting and n == 48 and u32(values + 4 * (n - 1)) == COLOR_4_PM
+    new = b''.join(struct.pack('<3I', 11, 0, FIRST_COLOR + f).ljust(row_size, b'\0') for f in range(len(FILMS)))
+    w32(record + 4, place(bytes(m[o(rows):o(rows) + size]) + new), rows)
+    w32(record + 8, place(bytes(m[o(values):o(values) + 4 * n]) + struct.pack(f'<{len(FILMS)}I', *range(FIRST_PM, LAST_PM + 1))), values)
+    struct.pack_into('<H', m, o(record + 12), size + len(new))
+
 # Two pages of ticks: the profiles the lists show, and the ones ART BKT takes. Their rows' settings, and their labels
 def longer(base, row_size, n, ptr_at, count_at, new):
     to = place(bytes(m[o(base):o(base) + row_size * n]) + b''.join(new))

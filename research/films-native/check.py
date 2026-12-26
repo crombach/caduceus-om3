@@ -5,7 +5,7 @@ about 1 GB each).
 Builds the prototype from the stock image, so none of our own custom-mode repairs are in it. Prints a line per check and
 exits 1 if one is not as expected. The controls run a check on the stock image, where it must fail.
 """
-import concurrent.futures as cf, os, pathlib, shutil, struct, subprocess, sys
+import concurrent.futures as cf, json, os, pathlib, shutil, struct, subprocess, sys
 
 import flashed
 from proto_films import FILMS
@@ -158,6 +158,28 @@ AGAIN = lambda n: f"{OPEN.replace('down wait', '')} up wait {'right wait ' * n}o
 RESET_FROM = (f"{S1} {TURN('right')} {OPEN} {STEP} {CLOSE} {AGAIN(3)} {number(5)} {OPEN} {STEP} {CLOSE} "
               f"poke:{flashed.SAVED + flashed.SAVED_HIDDEN + 1:x}=01 poke:{flashed.SAVED + flashed.SAVED_BRACKETED + 1:x}=01 menu wait wait {'right wait ' * 5}ok wait wait")
 RESET_DONE = f'up wait ok wait wait wait {COLOR_1} menu wait wait {S1} {COLOR_1}'
+# The RAW and JPEG edits' lists: om-emu cannot open their pages, so the page's own code makes each list in a direct call.
+# om-emu has no memory copy in one: COPY stands in for it (a0 to, a1 from, d0 bytes; ret [d2,d3,a2,a3],28)
+COPY = '9283af00c80cf049f05a45492bffcaf4dff01c'
+MAKE_LIST, LIST_MADE, MEMORY_COPY = 0x612cca84, 0x612cd1ab, 0x50002909
+EDIT_LISTS = [{'name': str(i), 'pc': MAKE_LIST, 'regs': {'a0': 'B'}, 'stop': [LIST_MADE], 'max': 1000000,
+               'mem': [['SP+76', struct.pack('<4H', *[i] * 4).hex()], [MEMORY_COPY, COPY]],
+               'read': [['B+56', 2], ['W(B+64)', 4 * 80]]} for i in (504, 505)]
+
+
+EDIT_LISTED = [54, 55, 56, 64, *range(flashed.FIRST_PM + 1, flashed.LAST_PM)]
+
+
+def edit_lists(path):
+    """What the two pages listed -> the picture modes from COLOR 1 on, one list each"""
+    lists = []
+    for made in json.loads(path.read_text())['out']:
+        n, modes = (bytes.fromhex(h) for h in made['mem'])
+        modes = struct.unpack_from(f"<{int.from_bytes(n, 'little')}I", modes)
+        lists.append([*modes[modes.index(54):]] if made['regs']['pc'] == f'{LIST_MADE:x}' and 54 in modes else [])
+    return lists
+
+
 FIRST = [
     job('reset-shooting', film, f'{RESET_FROM} ok wait wait {RESET_DONE} {saved(EDITED)} {HIDDEN(2)} {BRACKETED(2)} {setting(940, SAT[1][0] + 1)}'),
     job('reset-all', film, f'{RESET_FROM} down wait ok wait wait {RESET_DONE} {saved(FILMS)} {HIDDEN()} {BRACKETED()} {COLORS} poweroff'),
@@ -203,6 +225,9 @@ THEN = [
     job('art-bkt-full', film, f"{S1} {' '.join(poke(i, int(i not in ART_IDS[:3])) for i in ART_IDS)} "
         f"poke:{flashed.SAVED + flashed.SAVED_BRACKETED:x}={'01' * len(FILMS)} "
         + bracket_shot('', *((5 + f, FILMS[f]) for f in range(3)), others=44), out / 'art-bkt-x.nv'),
+    # films 1 and 20 are hidden here
+    {**job('edit-lists', film, f'{S1} wait ncall', out / 'hide-film-x.nv'),
+     'env': {'NCALL': str(out / 'edit-lists.spec'), 'NOUT': str(out / 'edit-lists.out')}},
     # films 1 and 2 as the RAW and JPEG edits' modes
     job('edit-modes-kept', film, f'{S1} expect:val:1060=5 expect:val:1064=6 {number(5)}', out / 'edit-modes-x.nv'),
     job('power-cycle', film, f'{FILM} {S1} {FILM} {COLORS}', out / 'pick-x.nv'),
@@ -239,11 +264,17 @@ def check(j):
         return j, False, [f"no settings file to start from: {j['nv']}"]
     lines = start(out, j)
     failed = not any(' rc=0 ' in l for l in lines)
+    if j['name'] == 'edit-lists':
+        lists = edit_lists(out / 'edit-lists.out')
+        failed = failed or lists != [EDIT_LISTED] * 2
+        lines.append(f'listed: {lists}')
     if j['name'] in CONTROLS:
         return j, failed and any(CONTROLS[j['name']] in l for l in lines), lines
     return j, not failed, lines
 
 
+(out / 'edit-lists.spec').write_text(json.dumps(EDIT_LISTS))
+(out / 'edit-lists.out').unlink(missing_ok=True)
 for j in THEN:                                          # an earlier run's settings must not stand in for this run's
     pathlib.Path(j['nv']).unlink(missing_ok=True)
 bad = 0
