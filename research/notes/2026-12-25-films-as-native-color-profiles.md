@@ -201,6 +201,9 @@ Not reported or not tested: video, the RAW edit, C1 to C5, ART BKT, hiding, and 
 - **Open bug: two restarts at one start.** It was the first start after a film was edited, in the first session after the
   flash. SDLOAD.TXT has no line for it. That line is written 2 s after the hooks go in, so no failed start got that far.
   The cause is not known. The same steps repeated gave no restart, nor did COLOR 1, an unedited film, or no card.
+  SD card builds without this code have had rare restarts at start-up too, cause unknown
+  ([two in a row](2026-12-19-half-press-restart-from-the-color-mix-page.md),
+  [one after the card was written](2026-12-23-color-mix-wheel-as-one-picture.md)). That this is the same fault is a guess.
 
 ### Decision
 
