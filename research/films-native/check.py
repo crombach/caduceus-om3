@@ -336,6 +336,8 @@ FIRST = [
     job('video', film, f"{S1} {PICK} pset:1 {IN_VIDEO()} {S1} {number(1)} pset:2 wait wait wait {S1} {FILM} {COLORS}"),
     # video knows COLOR 1 to 4 only: it gets COLOR 1 for a film, and photo gets the film back, each time
     job('video-keeps-film', film, f"{S1} {PICK} {number(5)} " + f"pset:1 {IN_VIDEO()} pset:2 wait wait wait {S1} {number(5)} {setting(1111, 5)} " * 2),
+    # video's strip has COLOR 1 to 4 only, as stock: the four steps that reach FILM 1 in photo come back to COLOR 1
+    job('video-colors-only', film, f"{S1} {PICK} pset:1 {IN_VIDEO()} {PICK} {number(1)}"),
     job('video-color-2', film, f"{S1} {TURN('right')} {number(2)} pset:1 {IN_VIDEO(2)} pset:2 wait wait wait {S1} {number(2)} {setting(1111, 2)}"),
     # resetting a film (OK held on its name) leaves an edited COLOR 1 as it is
     job('reset-film-keeps-color-1', film, f"{S1} {OPEN} {STEP} {CLOSE} {setting(928, 1, *[0] * 11)} "

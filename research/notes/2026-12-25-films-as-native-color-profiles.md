@@ -302,6 +302,20 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
 - Fix: `proto.py` turns that store into three `nop`s. The strip keeps the column it had.
 - `check.py reset-film-strip` hashes the strip before and after the reset. It fails without the fix and passes with it.
 
+**Fixed: films in video's Color Profile strip (om-emu, 2026-12-29).**
+- The camera's movie Picture Mode setting (video menu, "2. Picture Mode/WB", first row) has COLOR 1 to 4 in video only
+  with **Same as photo**, om-emu's start value. Its other choices (Cine, Flat, OM-Log400, HLG) are video's own presets,
+  and with one of those the films never show ([films kept out of video](2026-12-29-films-kept-out-of-video.md), #284).
+  The camera tests here ran on OM-Log400.
+- With Same as photo, video's strip listed COLOR 1 to 4 and FILM 1 to 20. Stock lists COLOR 1 to 4. A film picked there
+  puts a film's number in video, which stalled the start of video before `video_load`.
+- Fix: `film_get` answers 0 (hidden) for a film's shown tick while the photo / movie / S&Q switch `UI_PSW` 0xa32d9d0d is
+  not 2 (photo). Stock's own hidden-profile skip then leaves the films out. `show_step` still flips the tick it stores.
+- `check.py video-colors-only`: in video, the four steps that reach FILM 1 in photo come back to COLOR 1. It gives 5
+  without the fix. `video`, `video-keeps-film`, `video-color-2`, `video-start` and `hide-film` pass.
+- Open, a decision: a COLOR picked in video stays on in photo, so the photo film is gone. Stock shares one picture mode
+  between photo and video. Main since #284 brings the photo film back after a visit to video.
+
 **Films use COLOR 1's setting ids, not COLOR 2's (om-emu and camera, 2026-12-29).**
 - Why: no reason for COLOR 2 was recorded, and the first COLOR reads as the plain choice. COLOR 2 to 4 ship with tone
   and Color Vivid values of their own. A film never took them: its 18 values replace the ids' values while it is on.

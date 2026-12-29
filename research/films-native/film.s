@@ -18,6 +18,8 @@
  .set FIRST_ID, 904                /* the lowest and the highest id in IDS */
  .set LAST_ID, 978
  .set PICTURE_MODE, 111
+ .set UI_PSW, 0xa32d9d0d           /* stock: the photo / movie / S&Q switch, one byte */
+ .set PHOTO_SWITCH, 2
  .set N_TICKS, 2 * N_FILMS        /* the setting ids from SHOW on: is a film shown, then does ART BKT take it */
  .set ENGINE_COLOR, 11
  .set SIGNED_BYTE, 34041          /* a stock setting's id: its low bits say signed bytes */
@@ -168,6 +170,14 @@ film_get:
  add KIND - SHOW,d1
  cmp N_TICKS,d1
  bcc film_value
+ cmp N_FILMS,d1
+ bcc 3f
+ movbu (UI_PSW),d0                /* video and S&Q have COLOR 1 to 4 only: there a film reads hidden, so stock lists */
+ cmp PHOTO_SWITCH,d0              /* and steps leave it out */
+ beq 3f
+ clr d0
+ ret [],4
+3:
  call film_tick,[d2,d3],12
  ret [],4
 film_value:
