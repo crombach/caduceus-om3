@@ -27,4 +27,5 @@ Covers only how the SD card build's start and the firmware update depend on each
 - Holding the start until the card code is in (#223) is parked: the hold sits in front of the update ([hold parked](../2026-12-28-sd-build-start-up-hold-parked.md)).
 
 ## Open
+- Can the SD card build check every task before it writes the hooks? Works on CPU 0 in om-emu dumps. CPUs 1 to 3 are open ([all-task check](../2026-12-28-sd-build-all-task-check-before-the-switch-over.md)).
 - Does a start with OK held call live view, or decline the fast start?
