@@ -61,14 +61,13 @@ no longer meets the drawing. 80 to 120 ms does: now 100.
     python3 firmware/sdcard/build_sd.py --stock $OM3_STOCK --toolchain $OM3_TOOLCHAIN --out SD \
         --body firmware/sdcard/v41.s --v041 TL/main.bin --tasklog TL
 
-### Next: the camera test (paused 2026-12-28)
+### Next: the camera test
 
-Waits until the films-native camera tests are done, to save flashes: that loader (`74bc8814...`) refuses these card files,
-and that build has none of `main`'s other hooks. Then:
+Rebuilt 2026-12-29 on `main` 0e7de6db, with Night Mode's hooks: 230 jumps and calls through stubs, 153 functions in the
+scan. `CORE.BIN` fb828348..., `CADUCEUS.BIN` f222166614d3..., the loader still 4a92c2f4.... All 21 `sdcard41_test.py` tests pass.
 
-1. Rebuild with the commands above on a build of 5e691c4d. Expected: `CORE.BIN` 91cb6d32..., `CADUCEUS.BIN` 69a3669b....
-2. Back up the card's `OM3MOD` and `DCOLYMP`. Flash the v0.42.1 loader (4a92c2f4...), and copy the card files with the build's
-   `GUIDES.BIN` and `CODE.BIN`, and `DEBUG.TXT`.
-3. About eight starts, the camera on for a minute or more each: some left alone, some with OK or MENU right after power-on,
+1. Back up the card's `OM3MOD`. Copy the card files with the build's `GUIDES.BIN` and `CODE.BIN`, and `DEBUG.TXT`. No flash
+   when the v0.42.1 loader (4a92c2f4...) is on the camera.
+2. About eight starts, the camera on for a minute or more each: some left alone, some with OK or MENU right after power-on,
    one straight into video, some with half-presses and photos.
-4. Read `SDTASKS.TXT` and `SDLOAD.TXT`: hits, scan time, tasks seen on CPUs 1 to 3, CPUs per hook.
+3. Read `SDTASKS.TXT` and `SDLOAD.TXT`: hits, scan time, tasks seen on CPUs 1 to 3, CPUs per hook.
