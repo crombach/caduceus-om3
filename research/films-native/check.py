@@ -82,6 +82,8 @@ EDITED = [[FILMS[0][0] + 1, *FILMS[0][1:]], *FILMS[1:]]
 OPEN, STEP, CLOSE = 'ok wait ok wait down wait', 'main+1 wait', f'menu wait menu wait wait {S1}'
 # COLOR 1's contrast one up from its menu, and then the first film: the menu opens again on the row last used
 CONTRAST = f"ok wait ok wait {'down wait ' * 5}main+1 wait {CLOSE}"
+# on a film's page: edit FILM 1's first saturation, then hold OK on the name, which gives the built values back
+EDIT_RESET = f'ok wait ok wait down wait main+1 wait {saved(EDITED)} up wait hold:ok wait wait {saved(FILMS)}'
 PICK_AGAIN = PICK.replace('ok wait ok wait', 'ok wait ok wait ' + 'up wait ' * 5, 1)
 TURNS = f'cdial:2 wait wait cdial:1 wait wait {S1}', f'{DIAL(A)} {DIAL(P)}'
 
@@ -127,6 +129,9 @@ PHOTO_1 = (f'{S1} {SHOOT} {PLAY} info wait wait wait {LABEL("color")} {LEAVE} {T
            f'{PLAY} {LABEL("later")} expect:fsame:color:later')
 # Picture Mode Settings, the page of ticks: its last rows are the films. Up from the first row goes to the last
 TICKS = f"menu wait wait {'right wait ' * 8}down wait ok wait wait up wait"
+VIDEO_TICKS = "menu wait wait right wait down wait ok wait wait up wait"       # the same page from video's menu
+TICKS_AGAIN = "menu wait wait ok wait wait up wait"                           # and again: the menu opens on its row
+TICK_ROWS = lambda name: f'fhash:{name}:0,75,850,530'
 TO_FILM_1, TICKS_CLOSE = 'up wait ' * (len(FILMS) - 1), f'menu wait menu wait menu wait wait {S1}'
 HIDDEN = lambda *films: (f"expect:mem:{flashed.SAVED + flashed.SAVED_HIDDEN:x}="
                          f"{bytes(n in films for n in range(1, len(FILMS) + 1)).hex()}")
@@ -225,7 +230,8 @@ VALUE_FIELDS = ((37648, 2), (37654, 2), (37694, 24), (37722, 1), (38221, 3))
 SOURCE_TEXT = b'FILM 5 ColorPlus 200'.ljust(32, b'\0')
 CUSTOM_1, CUSTOM_2, COLOR, NATURAL = 1, 2, 11, 1
 STALE = 6                            # the source photo's profile, which the record has before the fill and after it
-# Custom 2 is kind 2 (camera, 2026-12-28). Every copy the fill made names its profile, whatever the kind
+# Custom 2 is kind 2 (camera, 2026-12-28). Every copy the fill made gets its profile's text,
+# whatever the kind: a film's name, else empty
 TEXTS = ((CUSTOM_1, COLOR, 10, b'FILM 6 Ektar 100'), (CUSTOM_1, COLOR, 2, b''), (CUSTOM_1, NATURAL, 10, b''),
          *((kind, COLOR, 10, b'FILM 6 Ektar 100') for kind in (2, 3, 4, 5, 6, 7)),
          (CUSTOM_2, None, None, SOURCE_TEXT))          # no fill since the last copy: the source's text stays
@@ -281,7 +287,8 @@ EDIT_DEVELOPED = ([edit_fields(EDITED[0]), [b'FILM 1 Portra 400'.ljust(32, b'\0'
                   + [[struct.pack('<H', c)] for _, c in BRACKET_CODES])
 
 
-# The '*' check (color_edited 0x6129ba07, d0 picture mode -> d0 1 when edited), called with film 1 on and edited. COLOR 1's ids
+# The '*' check (color_edited 0x6129ba07, d0 picture mode -> d0 1 when edited), called with film 1 on: once with film 1
+# edited, once with COLOR 1's contrast edited. COLOR 1's ids
 # give the film's values while a film is on, but COLOR 1's '*' is its own. The picture mode page's strip never shows COLOR 1
 # while a film is on, so the check is called directly. RETURN stands for its caller: `ret [d2,d3,a2],16` goes to (SP+16)
 COLOR_EDITED_AT, RETURN = 0x6129ba07, 0x6129ba04
@@ -338,17 +345,21 @@ FIRST = [
     job('video-keeps-film', film, f"{S1} {PICK} {number(5)} " + f"pset:1 {IN_VIDEO()} pset:2 wait wait wait {S1} {number(5)} {setting(1111, 5)} " * 2),
     # video's strip has COLOR 1 to 4 only, as stock: the four steps that reach FILM 1 in photo come back to COLOR 1
     job('video-colors-only', film, f"{S1} {PICK} pset:1 {IN_VIDEO()} {PICK} {number(1)}"),
+    # the tick page and playback still see a film's tick in video: video's page shows the films as photo's does
+    job('video-ticks', film, f"{S1} pset:1 {IN_VIDEO()} {VIDEO_TICKS} {TICK_ROWS('video')} {TICKS_CLOSE} pset:2 wait wait wait "
+        f"{S1} {TICKS_AGAIN} {TICK_ROWS('photo')} expect:fsame:photo:video"),
     job('video-color-2', film, f"{S1} {TURN('right')} {number(2)} pset:1 {IN_VIDEO(2)} pset:2 wait wait wait {S1} {number(2)} {setting(1111, 2)}"),
-    # resetting a film (OK held on its name) leaves an edited COLOR 1 as it is
+    # resetting a film (OK held on its name) leaves an edited COLOR 1 as it is. The film is edited first, and the reset gives
+    # its built values back
     job('reset-film-keeps-color-1', film, f"{S1} {OPEN} {STEP} {CLOSE} {setting(928, 1, *[0] * 11)} "
-        f"{PICK.replace('ok wait ok wait', 'ok wait ok wait up wait', 1)} {number(5)} ok wait ok wait hold:ok wait wait {CLOSE} {setting(928, 1, *[0] * 11)} {FILM}"),
-    # and its contrast, sharpness and shading (settings 904, 908, 912: COLOR 1's of 904 to 915)
-    # (edited from its menu: a read of COLOR 1's settings, the films' ids, takes longer than om-emu's expect:val waits)
+        f"{PICK.replace('ok wait ok wait', 'ok wait ok wait up wait', 1)} {number(5)} {EDIT_RESET} {CLOSE} {setting(928, 1, *[0] * 11)} {FILM}"),
+    # the same for COLOR 1's contrast, sharpness and shading (904, 908, 912). Set from its menu: expect:val gives up on a
+    # film's ids
+    job('reset-film-keeps-color-1-tone', film, f"{S1} {CONTRAST} {setting(908, 1)} "
+        f"{PICK_AGAIN} {number(5)} {EDIT_RESET} {CLOSE} {BACK} {number(1)} {setting(908, 1)}"),
     # the strip of profiles stays where it was after a film's reset, far along the list
     job('reset-film-strip', film, f"{S1} ok wait ok wait {'right wait ' * 13}down wait main+1 wait up wait {STRIP_AREA('before')} "
-        f"hold:ok wait wait {STRIP_AREA('after')} expect:fsame:before:after"),
-    job('reset-film-keeps-color-1-tone', film, f"{S1} {CONTRAST} {setting(908, 1)} "
-        f"{PICK_AGAIN} {number(5)} ok wait ok wait hold:ok wait wait {CLOSE} {BACK} {number(1)} {setting(908, 1)}"),
+        f"hold:ok wait wait {saved(FILMS)} {STRIP_AREA('after')} expect:fsame:before:after"),
     job('edit-saved', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} {CLOSE} poweroff'),
     job('edit-other-films', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} poke:{flashed.SAVED:x}=00000000 {CLOSE} poweroff'),
     job('control', stock, f"{S1} {TURN('right')} {FILM}"),

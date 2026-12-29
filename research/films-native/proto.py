@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Throwaway prototype for #203: a stock OM-3 1.1 image with films as COLOR numbers 5 on (picture modes 66 on).
 
-proto.py OUT.bin      the films are in every list after COLOR 4
+proto.py OUT.bin      the films are in every photo list after COLOR 4. Video and S&Q keep COLOR 1 to 4
 
 Reads the decoded main image named by OM3_MAIN, and the assembler from OM3_TOOLCHAIN. The films' own code
-is film.s, and flashed.s for the part a loader has to hold. card_build.py makes SD card files of it for a camera.
+is film.s, and flashed.s and flashed_load.s for the part a loader has to hold. card_build.py makes SD card files of it for a camera.
 """
 import itertools, os, pathlib, struct, sys, zlib
 

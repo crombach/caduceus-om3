@@ -1,4 +1,4 @@
-"""The flashed part of the #203 prototype (flashed.s), put into a main image."""
+"""The flashed part of the #203 prototype (flashed.s and flashed_load.s), put into a main image."""
 import os, pathlib, struct, subprocess, tempfile
 
 from proto_films import FILMS

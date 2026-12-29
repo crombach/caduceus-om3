@@ -17,6 +17,7 @@ exec(compile(source, 'check.py', 'exec'), g)
 (S1, PICK, BACK, FILM, COLORS, COLOR_1, OPEN, STEP, CLOSE, EDITED, FILMS, TURNS, setting, saved, number) = (g[k] for k in (
     'S1 PICK BACK FILM COLORS COLOR_1 OPEN STEP CLOSE EDITED FILMS TURNS setting saved number').split())
 from serve import run
+from flashed import BASE
 
 card = out / 'card.omsd'
 shutil.copy(pathlib.Path(os.environ['OM3_WORK']) / 'card-blank.omsd', card)
@@ -24,7 +25,7 @@ for source, name in (('CADUCEUS-emu.BIN', 'CADUCEUS.BIN'), ('CORE.BIN', 'CORE.BI
     subprocess.run(['node', f"{os.environ['OM3_EMU']}/bin/card.mjs", 'put', card, build / source, f'OM3MOD/{name}'], check=True,
                    stdout=subprocess.DEVNULL)
 task = int(json.loads((build / 'build.json').read_text())['loader_emu']['sl_task'], 16)
-final, base = (build / 'main.bin').read_bytes(), 0x60021020
+final, base = (build / 'main.bin').read_bytes(), BASE
 # in before the card code, and after: the menus' setting read, and RAW Data Edit's two hooks
 SITES = (0x603f0111, 0x618e5ebc, 0x618e60c6, 0x618e57c3, 0x60548ca2, 0x60549b45)
 IN = ' '.join(f'expect:mem:{a:x}={final[a - base:a - base + 5].hex()}' for a in SITES)

@@ -13,7 +13,7 @@ import concurrent.futures as cf, json, os, pathlib, re, shutil, subprocess, sys,
 HERE = pathlib.Path(__file__).resolve().parent
 DRIVER = HERE.parents[1] / 'tools/emulator/session_ed1.mjs'
 WORKERS = int(os.environ.get('WORKERS', 2))
-SHOW = re.compile(r'^(GETV|VALS|MBYTES|expect)|[Ee]rror')
+SHOW = re.compile(r'^(GETV|VALS|MBYTES|expect|atmem )|[Ee]rror')
 JOB_LIMIT = 900    # seconds a job may take before its camera is stopped
 
 

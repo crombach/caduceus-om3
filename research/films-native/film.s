@@ -20,6 +20,9 @@
  .set PICTURE_MODE, 111
  .set UI_PSW, 0xa32d9d0d           /* stock: the photo / movie / S&Q switch, one byte */
  .set PHOTO_SWITCH, 2
+ .set GUI_MENU, 0x0b                /* the GUI state's parent: the menus, and 5 to 7 playback */
+ .set GUI_PLAYBACK, 5
+ .set GUI_PLAYBACK_LAST, 7
  .set N_TICKS, 2 * N_FILMS        /* the setting ids from SHOW on: is a film shown, then does ART BKT take it */
  .set ENGINE_COLOR, 11
  .set SIGNED_BYTE, 34041          /* a stock setting's id: its low bits say signed bytes */
@@ -173,8 +176,18 @@ film_get:
  cmp N_FILMS,d1
  bcc 3f
  movbu (UI_PSW),d0                /* video and S&Q have COLOR 1 to 4 only: there a film reads hidden, so stock lists */
- cmp PHOTO_SWITCH,d0              /* and steps leave it out */
+ cmp PHOTO_SWITCH,d0              /* and steps leave it out. The menus' tick page and playback's edits still see */
+ beq 3f                           /* the tick */
+ mov (GUI_STATE),a0
+ cmp 0,a0
+ beq 4f
+ movbu (a0),d0
+ cmp GUI_MENU,d0
  beq 3f
+ add -GUI_PLAYBACK,d0
+ cmp GUI_PLAYBACK_LAST-GUI_PLAYBACK,d0
+ bls 3f
+4:
  clr d0
  ret [],4
 3:
@@ -401,7 +414,7 @@ panel_film:
 3:
  .endm
 
-/* row_label: at 0x611c7785, {value, type, id, text}. A film's row is its own (LABELS), with its name where COLOR 1's
+/* row_label: at 0x611c7785, {value, type, id, text}. A film's row is its own (NAME_ROWS, ROW_ROWS, CELL_ROWS), with its name where COLOR 1's
  * has the name, else with its picture: the small one of the open row, or the list's. A table with other pictures (the RAW
  * and JPEG edits') has rows for the films. */
  .global row_label
@@ -547,8 +560,13 @@ edit_shown:
  jmp EDIT_SHOWN_JOIN
 
 /* bracketed: d0 = 0..: the film to start at, d1 = the film that is on -> d0 = the next film that ART BKT takes besides
- * that one, or N_FILMS. `call bracketed,[d2],8`. */
+ * that one, or N_FILMS. Keeps d1. `call bracketed,[d2,d3],12`. */
 bracketed:
+ mov d0,d2
+ mov d1,d3
+ call film_init,[d2,d3,a2],16
+ mov d2,d0
+ mov d3,d1
  mov SAVED + SAVED_BRACKETED,a0
 1:
  cmp N_FILMS,d0
@@ -562,7 +580,7 @@ bracketed:
  inc d0
  bra 1b
 9:
- ret [d2],8
+ ret [d2,d3],12
 
 /* ART BKT takes the profile that is on and then the ticked ones, MAX_BRACKET in all. The camera lists them three times, and
  * the films go in after the others in each. bracket_record: at 0x60560d67, a photo's record. (20,sp) = the record,
@@ -594,7 +612,7 @@ bracket_record:
  clr d0
 2:
  mov a3,d1
- call bracketed,[d2],8
+ call bracketed,[d2,d3],12
  cmp N_FILMS,d0
  bcc 9f
  cmp MAX_BRACKET,d3
@@ -642,7 +660,7 @@ bracket_count:
  clr d0
 1:
  mov d3,d1
- call bracketed,[d2],8
+ call bracketed,[d2,d3],12
  cmp N_FILMS,d0
  bcc 9f
  movhu (a2),d1
@@ -673,7 +691,7 @@ bracket_count_2:
  clr d0
 1:
  mov a3,d1
- call bracketed,[d2],8
+ call bracketed,[d2,d3],12
  cmp N_FILMS,d0
  bcc 9f
  cmp MAX_BRACKET - 1,d2
@@ -711,6 +729,9 @@ film_text:
 
 /* film_edited: `call film_edited,[d2,d3],12`, d0 = 0..: the film -> d0 = 1 when its values are not as built. */
 film_edited:
+ mov d0,d2
+ call film_init,[d2,d3,a2],16     /* the first read after the card code is in may come before any other */
+ mov d2,d0
  mov N_IDS,d1
  mul d1,d0
  mov d0,d2

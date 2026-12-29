@@ -12,7 +12,8 @@ issues: [203, 155]
 power-on with its own code. Its own pages list, edit, and reset films. COLOR 1-4 keep their own values.
 
 A throwaway patch of the stock 1.1 image with 20 films (picture modes 66 to 85) shows this in om-emu. The patch holds none
-of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). Camera-tested for photos, restarts, no card, and RAW Data Edit's lists, names, and Custom 1 and 2 (see below). Not yet camera-tested: ART BKT, hiding, resets, and video. An earlier one with two films
+of our custom-mode repairs (`cm_*`, `rc_*`, `ss_*`). Camera-tested for photos, restarts, no card, and RAW Data Edit's lists, names, and Custom 1 and 2 (see below). ART BKT, hiding, a film's reset and video were camera-tested later (below). Not yet camera-tested: Reset Shooting
+Settings and Initialize All Settings. An earlier one with two films
 took correct photos on an OM-3 and lost its film at power-off ("Camera result").
 
 Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `proto.py`, `film.s` (card part), `flashed.s`
@@ -47,7 +48,7 @@ Rerun it with `python3 research/films-native/check.py OUT_DIR`. The patch is `pr
 | ART BKT with COLOR 2 and films 19 and 20 | The shot's record holds each one's values. The menus count the same number of frames. |
 | ART BKT with a film on that is ticked too | It is taken once. |
 | ART BKT with 44 stock profiles and 20 films ticked | 48 frames, the camera's limit: COLOR 1, the 44, and three films. |
-| Switch to video with an edited film on, take a clip, and switch back | The photo film and its edit stay. Video has no picture mode to pick or edit (camera, 2026-12-28). |
+| Switch to video with an edited film on, take a clip, and switch back | The photo film and its edit stay (camera, 2026-12-28, on a video preset). With Same as photo, video lists COLOR 1 to 4 only. |
 
 Screenshots show the names, the "FILM n" pictures, and the '*' of an edited film in the list, on the shooting screen, and
 on the control panel.
@@ -175,7 +176,7 @@ om-emu cannot open these edits, so only a camera test can show them.
   text and profile put back in the record between them. The check fails on the build before the fix.
 - **Camera, same day, that build: Custom 1 on FILM 10 is named FILM 10. Custom 2 on FILM 9 has FILM 9's values but the
   source's "FILM 1 Portra 400".** `edit_text` skipped kind 2, taken for JPEG Edit. Custom 2 is kind 2, which explains each
-  earlier Custom 2 result too. `edit_text` now names every copy the fill made, whatever its kind. A copy made without the
+  earlier Custom 2 result too. `edit_text` now gives every copy the fill made its profile's text, whatever its kind: a film's name, else empty. A copy made without the
   fill keeps the source's text, as `EDIT_COLOR` is unset. JPEG Edit's copy keeps the source's film (camera).
 - **Camera, 2026-12-28, the build with that fix (CADUCEUS sha256 `22ad626caaa6a679`): passed.** Custom 2 on FILM 9 and Custom 1 on
   FILM 10 each name their own film in playback, and JPEG Edit's copy keeps the source's. No restarts.
@@ -248,9 +249,9 @@ om-emu cannot open these edits, so only a camera test can show them.
   black screen until the battery came out. The camera's video loads the list of shooting mode 90 (setting 26 read over
   USB). om-emu's uses 76, and a start in video loads 77 first. Each list holds 1111.
 - Fix (`video_load`, at the load of any list): for the video shooting modes (76, 77, 89, 90, stock's own test) a film's
-  number becomes COLOR 2. For any other mode, while the picture mode (word 2149, one for all modes) is a film, the load
-  gives the film's number, whatever the slot holds. No save hook. om-emu: `check.py video video-keeps-film
-  video-color-2 video-start` pass, and `video-keeps-film` and `video-start` fail without the hook. Modes 89 and 90
+  number becomes COLOR 2 (COLOR 1 since 07e13b68, below). For any other mode, while the picture mode (word 2149, one for all modes) is a film, the load
+  gives the film's number, whatever the slot holds. No save hook. om-emu: `check.py video video-keeps-film video-color-2 video-start`
+  pass, and `video-keeps-film` and `video-start` fail without the hook. Modes 89 and 90
   are not reachable in om-emu (the camera, which uses 90, passed: below).
 - The `record_code` hook (0x6043c13f) and the logger are gone.
 - Camera, 2026-12-29, build 291c57af: the photo to video switch works with FILM 1 on (no freeze). Starting the
@@ -271,7 +272,7 @@ om-emu cannot open these edits, so only a camera test can show them.
 - Fix: `video_load` moved into the flashed part (`flashed_load.s`), in section 2's tail (0x607187a8, 70 of 88 B):
   section 1's tail had no room next to the loader, section 4's tail may not be loaded yet at start-up, and section 2
   holds the hook site and both stock reads. It runs from power-on, so the stock start's own list load gives video
-  COLOR 2 and photo the film. `load_check.py video-start` (real loader, before the card code) passes. New flashed
+  COLOR 2 (COLOR 1 since 07e13b68) and photo the film. `load_check.py video-start` (real loader, before the card code) passes. New flashed
   firmware E1479999.BIN dc9b8dc8.
 - Camera, 2026-12-29, dc9b8dc8 flashed: a start in video with FILM 1 on starts normally, a start in photo shows FILM 1,
   the switch between photo and video does not freeze, and FILM 1 stays after the mode dial turns away and back.
@@ -291,7 +292,8 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
   sends those ids to the film's values.
 - Fix: for COLOR 2, `color_edited` runs the same loop with `COLOR_2_OWN` set. `film_index` passes through while it is
   set. `check.py color-2-star-*` fail before the fix for every row (saturation, tone with both dials, shading,
-  sharpness, contrast, and with COLOR 1 edited too), and pass after it. Camera test still to do.
+  sharpness, contrast, and with COLOR 1 edited too), and pass after it. Superseded: the films use COLOR 1's ids
+  now, and `check.py color-1-star` and `color-1-star-edited` cover the '*'.
 - Also seen: the strip scrolls back to its start after a reset. Fixed, see below.
 
 **Fixed: the strip scrolled back to COLOR 1 after a film's reset (om-emu, 2026-12-29).**
@@ -310,11 +312,24 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
 - With Same as photo, video's strip listed COLOR 1 to 4 and FILM 1 to 20. Stock lists COLOR 1 to 4. A film picked there
   puts a film's number in video, which stalled the start of video before `video_load`.
 - Fix: `film_get` answers 0 (hidden) for a film's shown tick while the photo / movie / S&Q switch `UI_PSW` 0xa32d9d0d is
-  not 2 (photo). Stock's own hidden-profile skip then leaves the films out. `show_step` still flips the tick it stores.
+  not 2 (photo). Stock's own hidden-profile skip then leaves the films out. The menus (GUI state parent 0x0b) and
+  playback (5 to 7) still see the stored tick: the photo menus open in video too, with Picture Mode Settings, and
+  RAW Data Edit runs in playback. `check.py video-ticks` compares that page from video and from photo. It fails
+  with the gate on every read.
 - `check.py video-colors-only`: in video, the four steps that reach FILM 1 in photo come back to COLOR 1. It gives 5
   without the fix. `video`, `video-keeps-film`, `video-color-2`, `video-start` and `hide-film` pass.
 - Open, a decision: a COLOR picked in video stays on in photo, so the photo film is gone. Stock shares one picture mode
   between photo and video. Main since #284 brings the photo film back after a visit to video.
+
+**Audit, 2026-12-29 (om-emu).**
+- `film_edited` and `bracketed` read the films' saved area without `film_init`. Both call it now, so a first read
+  after the card code goes in cannot see another set's values. `bracketed` keeps d1 for its callers.
+- `reset-film-keeps-color-1`, `-tone` and `reset-film-strip` now edit the film before the held OK and check its built
+  values after it. Before, a reset that did nothing passed.
+- `serve.py` keeps the driver's `atmem` lines, so `art-bkt-full` no longer forgives a failed atmem check.
+- A scan of our 10 internal calls found no `call` / `ret` frame mismatch (the #271 kind).
+- Not changed, to look at: `EDIT_COLOR` stays set after a fill whose edit is cancelled. `TEMPLATE_OWN` is one global
+  flag while `color_edited` loops. Nothing checks the edits' '*' patch 0x612ce128, `star_film` or `panel_film`.
 
 **Films use COLOR 1's setting ids, not COLOR 2's (om-emu and camera, 2026-12-29).**
 - Why: no reason for COLOR 2 was recorded, and the first COLOR reads as the plain choice. COLOR 2 to 4 ship with tone
@@ -456,26 +471,27 @@ lookups remove most of it for the menus.
 Open:
 
 1. **The restart at start-up** in the camera test of 2026-12-26, and the rest of that test.
-2. **ART BKT.** The developed frames on a camera, and the grain conflict of #114.
+2. **ART BKT.** Whether the frames are developed with their shading and tones, and the grain conflict of #114.
 3. **Lists at run time.** `proto.py` copies the eight lists and the edits' two value lists from the stock image when it builds. A patch must not hold stock
    data, so a shipping build has to copy them on the camera.
-4. **RAW Data Edit's copies on a camera.** Their values and film name, after the fix.
-5. **Maker notes.** A film's photo says COLOR 1 to other software. Its name is in ImageDescription only.
-6. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
-7. **The camera's memory of the films.** A different set, or the same one with changed values, replaces all edits.
-8. **Our own features.** `xb_slot` accepts profile numbers 1 to 4, and `editor.s` finds the film through `LIDX`. Both need the
+4. **Maker notes.** A film's photo says COLOR 1 to other software. Its name is in ImageDescription only.
+5. **Changed sets.** The camera's copy has one id for the whole set. Films that are loaded one at a time (#232) need an id each.
+6. **The camera's memory of the films.** A different set, or the same one with changed values, replaces all edits.
+7. **Our own features.** `xb_slot` accepts profile numbers 1 to 4, and `editor.s` finds the film through `LIDX`. Both need the
    number instead.
-9. **Moving over.** Saved films, `EDITS.BIN`, custom modes, and COLOR values a film has overwritten.
+8. **Moving over.** Saved films, `EDITS.BIN`, custom modes, and COLOR values a film has overwritten.
 
 ### Code space
 
-The card part is 289 KB in the section 6 extension, 0x60f49800 to 0x60f916b0. Pictures take about 280 KB of it. The
-flashed part is in section 1's tail, before the loader.
+The card part is 426 KB in the section 6 extension, 0x60f49800 to 0x60fb1800, inside the room the GX4 probe proved on a
+camera (to 0x6103f000). Pictures take 396 KB of it: 9 styles for each of the 20 films, about 4 bits a pixel
+in type 11's runs. The flashed part
+is in section 1's tail, before the loader, and `video_load` is in section 2's tail.
 
 **Build, check, and card (2026-12-28).**
 - `card_build.py OUT_BASE_SD OUT` makes the card files from the ordinary SD card build (`firmware/sdcard/build_sd.py`
   with `--body firmware/sdcard/v41.s`). The camera runs only card files whose `E1479999.BIN` matches the flashed loader
-  (74bc8814 in the test camera). A change of `flashed.s`, `flashed.py`, the number of films, or the base build's
+  (07e13b68 in the test camera). A change of `flashed.s`, `flashed_load.s`, `flashed.py`, the number of films, or the base build's
   flashed part needs a flash first.
 - `check.py OUT [CHECK ...]` runs the om-emu checks. One emulated camera takes about 1 GB.
 - A routine that uses `mul` must end in `ret` or save MDR first: `mul` changes MDR, and `retf` returns to it.
