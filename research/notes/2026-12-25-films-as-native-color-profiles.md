@@ -292,7 +292,15 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
 - Fix: for COLOR 2, `color_edited` runs the same loop with `COLOR_2_OWN` set. `film_index` passes through while it is
   set. `check.py color-2-star-*` fail before the fix for every row (saturation, tone with both dials, shading,
   sharpness, contrast, and with COLOR 1 edited too), and pass after it. Camera test still to do.
-- Also seen: the strip scrolls back to its start after a reset. Not looked at yet.
+- Also seen: the strip scrolls back to its start after a reset. Fixed, see below.
+
+**Fixed: the strip scrolled back to COLOR 1 after a film's reset (om-emu, 2026-12-29).**
+- After OK held on FILM 10's page, the strip showed COLOR 1 to FILM 3 with the cursor off screen.
+- Cause: the held OK's reset (0x611c3bd5) stores the profile's place in the list as the strip's cursor column, at
+  0x611c3cba (`movhu d0,(88,a0)`). The draw (0x611d0c80) reads that column through 0x611c225f. A film's place (13 for
+  FILM 10) is past the strip's 7 columns. Stock's four COLORs always fit, so there the place and the column agree.
+- Fix: `proto.py` turns that store into three `nop`s. The strip keeps the column it had.
+- `check.py reset-film-strip` hashes the strip before and after the reset. It fails without the fix and passes with it.
 
 **Films use COLOR 1's setting ids, not COLOR 2's (om-emu and camera, 2026-12-29).**
 - Why: no reason for COLOR 2 was recorded, and the first COLOR reads as the plain choice. COLOR 2 to 4 ship with tone

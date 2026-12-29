@@ -116,6 +116,7 @@ HIDE = f'{poke(1073, 0)} {poke(1075, 0)} expect:val:1073=0 expect:val:1075=0'   
 EDIT_MODES = ' '.join(poke(i, v) for i, v in {504: 11, 1059: 0, 1060: 5, 1061: 0, 505: 11, 1063: 0, 1064: 6, 1065: 0}.items())
 # playback's detailed info: the box of the photo's picture mode
 LABEL = lambda name: f'fhash:{name}:126,455,226,500'
+STRIP_AREA = lambda name: f'fhash:{name}:0,510,900,600'      # the picture mode page's strip of profiles
 SHOOT, PLAY, LEAVE = 's2 wait wait wait', 'play wait wait wait', f'play wait wait {S1}'
 # a COLOR 1 and a film photo have the same picture mode in the camera's own tags
 PHOTOS = (f'{S1} {SHOOT} {PICK} {SHOOT} {PLAY} info wait wait wait {LABEL("film")} left wait wait wait {LABEL("color")} '
@@ -341,6 +342,9 @@ FIRST = [
         f"{PICK.replace('ok wait ok wait', 'ok wait ok wait up wait', 1)} {number(5)} ok wait ok wait hold:ok wait wait {CLOSE} {setting(928, 1, *[0] * 11)} {FILM}"),
     # and its contrast, sharpness and shading (settings 904, 908, 912: COLOR 1's of 904 to 915)
     # (edited from its menu: a read of COLOR 1's settings, the films' ids, takes longer than om-emu's expect:val waits)
+    # the strip of profiles stays where it was after a film's reset, far along the list
+    job('reset-film-strip', film, f"{S1} ok wait ok wait {'right wait ' * 13}down wait main+1 wait up wait {STRIP_AREA('before')} "
+        f"hold:ok wait wait {STRIP_AREA('after')} expect:fsame:before:after"),
     job('reset-film-keeps-color-1-tone', film, f"{S1} {CONTRAST} {setting(908, 1)} "
         f"{PICK_AGAIN} {number(5)} ok wait ok wait hold:ok wait wait {CLOSE} {BACK} {number(1)} {setting(908, 1)}"),
     job('edit-saved', film, f'{S1} {PICK} {OPEN} {STEP} {saved(EDITED)} {CLOSE} poweroff'),

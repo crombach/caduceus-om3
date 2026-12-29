@@ -152,6 +152,11 @@ for adr in KIND_READS:
 for adr, was in KIND_READS_16.items():
     patch(adr, b'\x2c' + struct.pack('<H', was), b'\x2c' + struct.pack('<H', KIND + was))
 
+# the held OK's reset sets the strip's cursor column (+88 of the page) to the profile's place in the list (0x611c3cba).
+# Stock's four COLORs always fit, so the two are the same there. A film's place is past the strip's width, which then
+# starts at COLOR 1 with the cursor off it. The column the strip has is kept
+patch(0x611c3cba, bytes.fromhex('f87058'), bytes.fromhex('cbcbcb'))
+
 # the RAW and JPEG edits' '*': any other picture mode goes to the COLORs' check, which is no for a mode it does not know
 patch(0x612ce128, b'\xca\x14', b'\xca\x0b')
 
