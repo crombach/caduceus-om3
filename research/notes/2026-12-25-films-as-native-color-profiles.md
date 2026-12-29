@@ -318,8 +318,8 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
   with the gate on every read.
 - `check.py video-colors-only`: in video, the four steps that reach FILM 1 in photo come back to COLOR 1. It gives 5
   without the fix. `video`, `video-keeps-film`, `video-color-2`, `video-start` and `hide-film` pass.
-- Open, a decision: a COLOR picked in video stays on in photo, so the photo film is gone. Stock shares one picture mode
-  between photo and video. Main since #284 brings the photo film back after a visit to video.
+- Decided (2026-12-29): a COLOR picked in video with Same as photo stays on in photo, as stock shares one picture mode
+  between photo and video. Main since #284 brings the photo film back after a visit to video instead.
 
 **Audit, 2026-12-29 (om-emu).**
 - `film_edited` and `bracketed` read the films' saved area without `film_init`. Both call it now, so a first read
@@ -346,6 +346,7 @@ handled, 21 safe as they are, 2 gaps, 5 unsure. Ids built at run time and unfoun
   `KIND_READS` alias it read 54 for a film, so a film's page showed the guide for COLOR 1's edits. 0x611d1640 is no
   alias now. Its other check, 0x6129b9c4, knows only 57, 58, 59 and 65 (MONO) and answers 0 for a film.
   `check.py film-guide-own` (om-emu screenshot before the fix: the guide on an unedited FILM 1 with COLOR 1 edited).
+  Camera, card build fca315c1: no guide on an unedited FILM 1 with COLOR 1 edited, and the guide once FILM 1 is edited.
 - Gap, open: 0x603f66be -> 0x6040234f replaces a hidden last profile (901) from COLOR 1 to 4 only (table 0x605e023c).
   With all four hidden it gives a hidden COLOR 1. What the camera shows then is not known.
 - Unsure: the remote app's record for 111 (0x60619398), not extended as 504 and 505 are. The record code 0x6043c0e6
