@@ -88,9 +88,10 @@ def loader(t, out, m, emu):
     return sy
 
 
-def body(t, out, src, stock_main):
+def body(t, out, src, stock_main, tasklog=None):
     """the card body: src linked at two bases, its moving fields listed (as build.py's link_block) -> bytes"""
-    run(tc(t, 'as'), '-o', out / 'body.o', src)
+    flags = ['--defsym', 'TASKLOG=1', '-I', tasklog, '-I', HERE] if tasklog else []
+    run(tc(t, 'as'), *flags, '-o', out / 'body.o', src)
     imgs, xs = [], None
     for L in (FB_L1, FB_L2):
         d = {**FW, 'FB_LINK': L}
@@ -157,6 +158,8 @@ def main():
     ap.add_argument('--v041', '--release-main', dest='v041',
                     help="a release build's main.bin (firmware/build.py --out, v0.41 on): also CADUCEUS.BIN, "
                          "SDFULL.BIN and sd.json. Its build.json next to it gives the version and checks the main block")
+    ap.add_argument('--tasklog', type=Path, help='diagnostic only: tasklog.py\'s output folder, also the --v041 '
+                    'one: CORE.BIN logs the tasks at the switch-over and each hook\'s CPU (taskscan.inc)')
     ap.add_argument('--skip-crossing-jumps', action='store_true', help='diagnostic only: leave out the hook jumps that '
                     'cross a 16-byte cache line (CADUCEUS.BIN is then not the whole release)')
     ap.add_argument('--ok-skip', action='store_true', help='the loader that skips the card while OK is held at '
@@ -212,7 +215,7 @@ def main():
     changed = [i for i, (x, y) in enumerate(zip(m, stock_main)) if x != y]
     (out / 'main.bin').write_bytes(bytes(m))
     (out / 'E1479999.BIN').write_bytes(pkg)
-    core, info = body(a.toolchain, out, Path(a.body), stock_main)
+    core, info = body(a.toolchain, out, Path(a.body), stock_main, a.tasklog)
     (out / 'CORE.BIN').write_bytes(core)
     card41 = None
     if a.v041:

@@ -26,6 +26,11 @@ om-emu only) and `SDFULL.BIN` (the switch: on the card = v0.41's hooks go in; wi
 blocks and tests the memory). Emulator: `tools/test/sdcard41_test.py BUILD V041_BUILD`. Details:
 `research/notes/2026-12-12-sd-card-v0-41-from-the-card-sl2.md`.
 
+## The task log (diagnostic, not for use)
+
+`tasklog.py` and `build_sd.py --tasklog` make card files that log the tasks in the way at the switch-over and the CPU
+that runs each hook (`taskscan.inc`, #223): `research/notes/2026-12-28-sd-build-task-log-diagnostic.md`.
+
 ## The installer (patch.py --sd)
 
 `sdcard.py` (pure Python, shared with `firmware/patch.py`) makes the SD card build's files from the official firmware:

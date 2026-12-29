@@ -35,8 +35,13 @@
  .set UNC, 0x40000000
  .set CCR2, 0x98100008             /* CPU 0's second cache control word (the others' 0x400 / 0x800 / 0x1000 on) */
  .set CCR, 0x8070                  /* cache control: bit 0 instructions on, 1 data on, 0x10 / 0x20 empties them */
+ .ifdef TASKLOG                    /* diagnostic builds: taskscan.inc */
+ .set KB_BUF, 12288
+ .set KB_KEEP, 10000
+ .else
  .set KB_BUF, 8192                 /* the log text */
  .set KB_KEEP, 6000
+ .endif
  .set K_CHUNK, 65536               /* one fread */
  .set K_SLOW, 16384                /* the memory test reads this much, then waits 2 ms */
  .set K_NBMAX, 4
@@ -102,6 +107,13 @@
  .macro MSV var
  mov (\var),d0
  call k_ms,[d2,d3,a2],32
+ .endm
+ .macro LOGPATH                    /* a0 = the log file's name */
+ .ifdef TASKLOG
+ mov (k_path),a0
+ .else
+ mov k_plog,a0
+ .endif
  .endm
 
  .text
@@ -366,6 +378,9 @@ k_main:
  NOW d0
  mov d0,(k_t2)
  call k_mkfast,[d2,d3,a2,a3],24    /* the cached routines and the nops */
+ .ifdef TASKLOG
+ call k_tlinit,[d2,d3,a2,a3],24
+ .endif
  STEP 5
  mov k_tab,a2                      /* their sums, read back from memory (kf_sum, through the cached view) */
  mov (k_nb),d3
@@ -482,6 +497,9 @@ k_main:
  mov 12,d0
  jmp k_fail
 83:
+ .ifdef TASKLOG
+ call k_tlscan,[d2,d3,a2,a3],24
+ .endif
  STEP 3
  NOW d0
  mov d0,(k_tl0)
@@ -558,9 +576,22 @@ k_main:
  call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
+ .ifdef TASKLOG
+ call k_tllog,[d2,d3,a2,a3],24
+ .endif
 86:
  add -1,d2
  bne 85b
+ .ifdef TASKLOG
+ mov TL_ROUNDS,d2
+88:
+ call k_tllog,[d2,d3,a2,a3],24
+ mov TL_PERIOD,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ add -1,d2
+ bne 88b
+ call k_tllog,[d2,d3,a2,a3],24
+ .endif
  call sdl_ext_tsk,[a2],8           /* the task ends here: its caller's code (.ext1) is v0.41's now */
 9:
  bra 9b
@@ -1170,7 +1201,7 @@ k_rdlog:
  clr d0
  mov d0,(k_len)
  mov d0,(k_rok)                    /* k_rok 1: the file was opened and taken whole (or is empty / too long) */
- mov k_plog,a0
+ LOGPATH
  mov k_rmode,a1
  call OS_FOPEN,[],4
  cmp 0,a0
@@ -1256,7 +1287,7 @@ k_wlog:
  mov (k_dbg),d0                    /* no DEBUG.TXT: nothing written */
  cmp 0,d0
  beq 9f
- mov k_plog,a0
+ LOGPATH
  mov k_wmode,a1
  call OS_FOPEN,[],4
  cmp 0,a0
@@ -1543,6 +1574,11 @@ k_x8:
  bge 1b
  mov a1,(k_wp)
  ret [d2,d3,a2],24
+
+ .ifdef TASKLOG
+ .include "tasklog.inc"
+ .include "taskscan.inc"
+ .endif
 
  .balign 4
 k_ids:                             /* {address, first 8 bytes in firmware 1.1} until 0: build_sd.py fills the bytes */

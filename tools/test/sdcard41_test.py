@@ -307,15 +307,98 @@ def main():
     @test('hooks-wait-for-a-page-being-drawn')
     def _(d):                                   # #216: OK pressed right after power-on restarted the camera (camera)
         # The GUI task stops in the middle of a page's drawing (its stack 1612 bytes deep, 704 in its main loop): OK
-        # 190 ms after the half-press's release has it there when the hooks are due.
+        # 100 ms after the half-press's release has it there when the hooks are due (80 to 120 all do).
         card(d / 'c0.omsd', full_files(f41))
         rc, _, lines, mem = boot(d, 1, d / 'c0.omsd',
-                                 'wait kd:s1 ms:150 ku:s1 ms:190 kd:ok ms:30 ku:ok ms:3500 wait')
+                                 'wait kd:s1 ms:150 ku:s1 ms:100 kd:ok ms:30 ku:ok ms:3500 wait')
         e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
         if not lines or len(lines) != 1 or not one(lines[0], 'ms for the GUI (stack ', 'hooks in (locked '):
             e.append(f'SDLOAD.TXT: {lines}')
         return e + [x for x in compare(mem, True, True, vars_ok=True) if x.startswith('record') and
                     not x.startswith(('record 0x6031e920', 'record 0x60a8f100'))]
+
+    if 'k_tllog' in bj['body']['symbols']:       # a diagnostic build (build_sd.py --tasklog): SDTASKS.TXT
+        import re
+
+        def tasks_log(d, out):
+            """SDTASKS.TXT after boot 1 -> its text, the scans' numbers, the hits {(cpu, task, word)}, {hook: CPU mask}"""
+            g = node(f'{emu}/bin/card.mjs', 'get', out, 'OM3MOD/SDTASKS.TXT', d / 'sdtasks.txt')
+            text = (d / 'sdtasks.txt').read_text() if g.returncode == 0 else ''
+            m = re.search(r'start 1: scans (\d+), with a hit (\d+), hits in the last (\d+); first scan: (\d+) tasks '
+                          r'\(by CPU (\d+) (\d+) (\d+) (\d+)\), (\d+) words, (\d+) us; longest (\d+) us', text)
+            hits = {(int(c), int(t), int(w, 16)) for c, t, w in re.findall(r'hit: CPU (\d+) task (\d+) at (0x\w+)', text)}
+            hooks = {int(x, 16): int(k) for x, k in re.findall(r' (0x\w{8})=(\d+)', text)}
+            return text, [int(x) for x in m.groups()] if m else None, hits, hooks
+
+        tl = json.loads((v / 'tasklog.json').read_text())
+        sites = {int(x['addr'], 16) for x in tl['sites']}
+
+        @test('tasklog-idle-start-has-no-task-in-the-way')
+        def _(d):
+            card(d / 'c0.omsd', full_files(f41))
+            rc, out, lines, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} s1 wait wait')
+            text, n, hits, hooks = tasks_log(d, out)
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if not n or n[:3] != [1, 0, 0] or hits or n[3] < 40 or n[3] != sum(n[4:8]):
+                e.append(f'SDTASKS.TXT: {text!r}')
+            if not hooks or set(hooks.values()) != {1} or not set(hooks) <= sites:      # (om-emu runs CPU 0 only)
+                e.append(f'hooks run: {hooks}')
+            return e
+
+        @test('tasklog-scan-finds-a-planted-return-address')
+        def _(d):
+            # The scan called directly after a load-only start (its code is in memory, no hook is), each time with one
+            # word put where the waiting GUI task's saved stack pointer points
+            K_SC, SCO, KS_CODE = 0x60fe8180, 0xa0fe9180, 768         # (taskscan.inc)
+            at = 32 + int(bj['body']['symbols']['ks_scan'], 16)
+            end = core.rindex(b'\xf0\xfc', at, at + KS_CODE) - at    # its `rets`
+            ranges_ = [(int(x, 16), int(y, 16)) for x, y in tl['ranges']]
+            first, gap = ranges_[0][0], next(y for (_, y), (x, _) in zip(ranges_, ranges_[1:]) if x > y)
+            RET, ENTRY = 0x610f60a2, 0x611998ec                      # after a `calls`; a function's first address
+            WAITS_, READY, GUI = 4, 2, 168
+            tcb = f'W(W(W(0x97f00004)+204)+{4 * (GUI - 1)})'
+            CPU1 = 0x97f00008                                        # its kernel block's pointer: none in om-emu
+            both = "a return address, CPU 0's tasks as CPU 1's too"
+            cases = (('nothing planted', None, WAITS_, 0), ('a return address', RET, WAITS_, 1), (both, RET, WAITS_, 2),
+                     ('an entry address, waiting', ENTRY, WAITS_, 0), ('an entry address, interrupted', ENTRY, READY, 1),
+                     ("a range's first address", first, READY, 1), ("a range's end", gap, READY, 0),
+                     ('the word and state put back', None, None, 0))
+            KEEP = SCO + 0x200                                       # their old values, put back by the last case
+            word = lambda x: struct.pack('<I', x).hex()
+            spec = [dict(name=name, pc=K_SC, stop=[K_SC + end], max=2000000, read=[[SCO, 48]],
+                         mem=[[SCO + 28, word(0)]] +
+                             ([[KEEP, f'=W({tcb}+12)'], [KEEP + 4, f'=W(W({tcb}+24))'],
+                               [KEEP + 8, f'=W({CPU1})']] if name == cases[0][0] else []) +
+                             [[CPU1, '=W(0x97f00004)' if name == both else f'=W({KEEP + 8})']] +
+                             ([[f'{tcb}+12', struct.pack('<H', state).hex()]] if state else
+                              [[f'{tcb}+12', f'=W({KEEP})'], [f'W({tcb}+24)', f'=W({KEEP + 4})']]) +
+                             ([[f'W({tcb}+24)', word(plant)]] if plant else []))
+                    for name, plant, state, _ in cases]
+            (d / 'ncall.json').write_text(json.dumps(spec))
+            card(d / 'c0.omsd', {'CORE.BIN': core, 'CADUCEUS.BIN': f41, 'DEBUG.TXT': debug})
+            rc, _, lines, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS} ncall',
+                                   more_env={'NCALL': str(d / 'ncall.json'), 'NOUT': str(d / 'nout.txt')})
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if not lines or '(load only)' not in lines[0]:
+                e.append(f'SDLOAD.TXT: {lines}')
+            got = json.loads((d / 'nout.txt').read_text())['out'] if (d / 'nout.txt').exists() else []
+            if len(got) != len(cases):
+                return e + [f'{len(got)} direct calls, not {len(cases)}']
+            for (name, plant, _, want), o_ in zip(cases, got):
+                tasks, _, n, *_, kept = struct.unpack_from('<8I', w := bytes.fromhex(o_['mem'][0]))
+                hits = [struct.unpack_from('<II', w, 32 + 8 * k) for k in range(min(kept, 2))]
+                if tasks < 40 or n != want or hits != [(cpu << 16 | GUI, plant) for cpu in range(want)]:
+                    e.append(f'{name}: {tasks} tasks, {n} hits, {hits}')
+            return e
+
+        @test('tasklog-writes-nothing-without-debug-txt')
+        def _(d):
+            card(d / 'c0.omsd', {k: f for k, f in full_files(f41).items() if k != 'DEBUG.TXT'})
+            rc, out, lines, mem = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
+            e = [] if rc == 0 else [f'exit {rc} (boot1.log)']
+            if tasks_log(d, out)[0]:
+                e.append('SDTASKS.TXT written')
+            return e + compare(mem, True, True, vars_ok=True)
 
     def early(d, tokens, extra=(), watch=None):
         # Boot 1 puts the films in the camera's memory. Boot 2 releases the half-press and presses OK before the hooks go in.
@@ -367,7 +450,8 @@ def main():
 
     @test('a-full-sd-log-starts-again')
     def _(d):                                   # #216: the camera's "w" does not cut a file: every start was "start 1"
-        card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': (b'C' + b'x' * 98 + b'\n') * 63})
+        old = 102 if 'k_tllog' in bj['body']['symbols'] else 63     # 100-byte lines: over KB_KEEP, under KB_BUF (v41.s)
+        card(d / 'c0.omsd', {**full_files(f41), 'SDLOAD.TXT': (b'C' + b'x' * 98 + b'\n') * old})
         rc, c1, l1, _ = boot(d, 1, d / 'c0.omsd', f's1 {WAITS}')
         rc2, _, l2, _ = boot(d, 2, c1, f's1 {WAITS}')
         l1, l2 = ([x for x in l or [] if x] for l in (l1, l2))

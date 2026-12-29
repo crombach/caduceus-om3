@@ -1,6 +1,6 @@
 ---
 area: debug-log
-through: 2026-12-22
+through: 2026-12-28
 ---
 
 # Debug log
@@ -53,3 +53,4 @@ With `OM3MOD/DEBUG.TXT` on the card, the camera writes a text report to `OM3MOD/
 - 2026-11-19: the card write moved to a task of its own (#85).
 - 2026-11-20: Halation's longest photo in the shot timing ([r4](../2026-11-20-r4-the-halation-radius-pictures-and-the.md)).
 - 2026-12-22: format 2, event times, and `CADPREV.TXT` (#202).
+- 2026-12-28: an SD card diagnostic, not for release, writes the tasks in the way at the switch-over to `SDTASKS.TXT` (emulator, [task log](../2026-12-28-sd-build-task-log-diagnostic.md), #223).
