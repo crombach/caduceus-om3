@@ -337,7 +337,7 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
 - Picture Mode Settings from video's menu lists the films as photo's does.
 - Playback with the lever at video offers JPEG Edit only, no RAW Data Edit, also for RAW+JPEG photos. Our code does not
   touch which edits are offered, and the camera's own firmware does the same (camera).
-- A card with no OM3MOD folder starts normally. Reset Shooting Settings not tried.
+- A card with no OM3MOD folder starts normally. Reset Shooting Settings is left to om-emu (`reset-shooting`, `reset-all`).
 
 **Sweep of stock's COLOR 1 to 4 code (static analysis, 2026-12-29).** Every read of 111, 903, 901, 1111 and 2149, the
 compares and jump tables on 54 to 57 and 64, and the users of COLOR 1 to 4's ids tables, pictures and names. 18
@@ -348,8 +348,12 @@ handled, 21 safe as they are, 2 gaps, 5 unsure. Ids built at run time and unfoun
   `check.py film-guide-own` (om-emu screenshot before the fix: the guide on an unedited FILM 1 with COLOR 1 edited).
   Camera, card build fca315c1: no guide on an unedited FILM 1 with COLOR 1 edited, and the guide once FILM 1 is edited.
 - Gap, open: 0x603f66be -> 0x6040234f replaces a hidden last profile (901) from COLOR 1 to 4 only (table 0x605e023c).
-  With all four hidden it gives a hidden COLOR 1. What the camera shows then is not known.
-- Unsure: the remote app's record for 111 (0x60619398), not extended as 504 and 505 are. The record code 0x6043c0e6
+  With all four hidden it gives a hidden COLOR 1. Camera, 2026-12-29: FILM 1 on and unticked goes to COLOR 1. With COLOR 1
+  to 4 unticked too, COLOR 1 stays on and in the strip. That is stock's own fallback, so it is kept.
+- Settled on the camera, 2026-12-29: OI.Share has no Picture Mode control. Its remote shot on FILM 1 and FILM 7 gives
+  the film's look, and the camera's detailed playback names the film.
+- Unsure: the remote app's record for 111 (0x60619398), not extended as 504 and 505 are (no Picture Mode control in
+  OI.Share, see above). The record code 0x6043c0e6
   (5 and up give 0 and log 0x04018001) in modes not tried. 0x611ebb92 (table 0x615605c8), 0x60ce4971 and 0x60cca07a
   (a settings copy), 0x612242e1 (drawing): the value's reader is not traced.
 
