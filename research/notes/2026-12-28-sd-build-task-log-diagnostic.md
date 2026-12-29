@@ -42,8 +42,10 @@ diagnostic is card files only and taking the card out gives a stock start.
 
 - The GUI task was inside a page's drawing at the switch-over in the second case, but no longer inside a changed function.
   A dump 1 ms after OK's release does show it in one (0x610f60a2, in `hook_gx`'s function). That window is about 1 ms wide.
-- om-emu runs CPU 0 only. Which hooks CPUs 1 to 3 run, whether their tasks can be read from CPU 0, and the real time
-  are open until a camera test. For those CPUs a scan is only a hint: they keep running during it.
+- The scan saw only CPU 0's tasks in om-emu. A later trace of the flashed build
+  ([2026-12-29](2026-12-29-sd-build-start-restart-or-task-check.md)) found 116 of 117 hooks on CPU 0 and one on CPU 3.
+  Whether the other CPUs' tasks can be read from CPU 0, and the real time, are open until a camera test. For those CPUs a
+  scan is only a hint: they keep running during it.
 
 ### Tests
 
