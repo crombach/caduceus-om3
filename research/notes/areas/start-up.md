@@ -10,6 +10,7 @@ Covers only how the SD card build's start and the firmware update depend on each
 ## Now
 - The firmware update with OK held is the only known way to recover a camera. The task that runs it, FIRMUP_SRV, is started late in the normal start-up, by USTART5 (analysis, [hold parked](../2026-12-28-sd-build-start-up-hold-parked.md)).
 - The SD card build does not hold the camera's start. Its flashed loader is hooked at FastEndCb, after live view has started (analysis, [hold parked](../2026-12-28-sd-build-start-up-hold-parked.md)).
+- The camera has its own list of dropped button events. Card code could use it to block buttons during the load, but only from when `CORE.BIN` runs (analysis, [input block](../2026-12-28-sd-build-input-block-from-the-card.md)).
 
 ## Code and addresses
 
