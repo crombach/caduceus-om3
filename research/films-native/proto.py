@@ -26,7 +26,7 @@ PHOTO_FIRST, N_COLORS = 15706, 4     # the label pictures of COLOR 1 to 4 in pla
 KIND_111, KIND, KIND_IDS = 116, 0x2800, 1024         # setting ids stock does not have, see film_get
 # `mov 111,d0` before a read that picks rows, setting ids or pages by profile
 KIND_READS = (0x611bd831, 0x611c2d59, 0x611c2dbb, 0x611c2e1d, 0x611c2e7f, 0x611c2ee1, 0x611c2f43, 0x611c2fa5, 0x611c3006,
-              0x611c3038, 0x611c306a, 0x611c309c, 0x611c30ce, 0x611c3100, 0x611d0918, 0x611d1640, 0x611d18d4, 0x611d19c8,
+              0x611c3038, 0x611c306a, 0x611c309c, 0x611c30ce, 0x611c3100, 0x611d0918, 0x611d18d4, 0x611d19c8,
               0x6129ba6a, 0x612b0524)
 KIND_READS_16 = {0x612cc857: 504, 0x612cc8c9: 505, 0x611d1349: 901, 0x611d1864: 901}    # the RAW edit's, JPEG edit's, last COLOR
 # lists of profiles: table, row size, rows, ((where its address is, where its row count is, size of the count), ...)

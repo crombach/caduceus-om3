@@ -331,6 +331,27 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
 - Not changed, to look at: `EDIT_COLOR` stays set after a fill whose edit is cancelled. `TEMPLATE_OWN` is one global
   flag while `color_edited` loops. Nothing checks the edits' '*' patch 0x612ce128, `star_film` or `panel_film`.
 
+**Camera, 2026-12-29, card build bfe84365 (loader 07e13b68, no flash).**
+- A film's reset keeps the strip in place.
+- Video with Same as photo: the strip has COLOR 1 to 4 only. COLOR 3 picked in video stays on in photo. No freeze.
+- Picture Mode Settings from video's menu lists the films as photo's does.
+- Playback with the lever at video offers JPEG Edit only, no RAW Data Edit, also for RAW+JPEG photos. Our code does not
+  touch which edits are offered, and the camera's own firmware does the same (camera).
+- A card with no OM3MOD folder starts normally. Reset Shooting Settings not tried.
+
+**Sweep of stock's COLOR 1 to 4 code (static analysis, 2026-12-29).** Every read of 111, 903, 901, 1111 and 2149, the
+compares and jump tables on 54 to 57 and 64, and the users of COLOR 1 to 4's ids tables, pictures and names. 18
+handled, 21 safe as they are, 2 gaps, 5 unsure. Ids built at run time and unfound tables would be missed.
+- Gap, fixed: the page's "Reset [OK Hold]" guide reads 111 at 0x611d1640 and asks `color_edited` (0x611d182f). As a
+  `KIND_READS` alias it read 54 for a film, so a film's page showed the guide for COLOR 1's edits. 0x611d1640 is no
+  alias now. Its other check, 0x6129b9c4, knows only 57, 58, 59 and 65 (MONO) and answers 0 for a film.
+  `check.py film-guide-own` (om-emu screenshot before the fix: the guide on an unedited FILM 1 with COLOR 1 edited).
+- Gap, open: 0x603f66be -> 0x6040234f replaces a hidden last profile (901) from COLOR 1 to 4 only (table 0x605e023c).
+  With all four hidden it gives a hidden COLOR 1. What the camera shows then is not known.
+- Unsure: the remote app's record for 111 (0x60619398), not extended as 504 and 505 are. The record code 0x6043c0e6
+  (5 and up give 0 and log 0x04018001) in modes not tried. 0x611ebb92 (table 0x615605c8), 0x60ce4971 and 0x60cca07a
+  (a settings copy), 0x612242e1 (drawing): the value's reader is not traced.
+
 **Films use COLOR 1's setting ids, not COLOR 2's (om-emu and camera, 2026-12-29).**
 - Why: no reason for COLOR 2 was recorded, and the first COLOR reads as the plain choice. COLOR 2 to 4 ship with tone
   and Color Vivid values of their own. A film never took them: its 18 values replace the ids' values while it is on.

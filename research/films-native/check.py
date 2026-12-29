@@ -131,6 +131,7 @@ PHOTO_1 = (f'{S1} {SHOOT} {PLAY} info wait wait wait {LABEL("color")} {LEAVE} {T
 TICKS = f"menu wait wait {'right wait ' * 8}down wait ok wait wait up wait"
 VIDEO_TICKS = "menu wait wait right wait down wait ok wait wait up wait"       # the same page from video's menu
 TICKS_AGAIN = "menu wait wait ok wait wait up wait"                           # and again: the menu opens on its row
+GUIDE = lambda name: f'fhash:{name}:690,385,890,445'                  # the page's "Reset [OK Hold]" guide
 TICK_ROWS = lambda name: f'fhash:{name}:0,75,850,530'
 TO_FILM_1, TICKS_CLOSE = 'up wait ' * (len(FILMS) - 1), f'menu wait menu wait menu wait wait {S1}'
 HIDDEN = lambda *films: (f"expect:mem:{flashed.SAVED + flashed.SAVED_HIDDEN:x}="
@@ -357,6 +358,10 @@ FIRST = [
     # film's ids
     job('reset-film-keeps-color-1-tone', film, f"{S1} {CONTRAST} {setting(908, 1)} "
         f"{PICK_AGAIN} {number(5)} {EDIT_RESET} {CLOSE} {BACK} {number(1)} {setting(908, 1)}"),
+    # a film's page shows the "Reset [OK Hold]" guide for the film's own edits only, not for COLOR 1's
+    job('film-guide-own', film, f"{S1} {PICK} ok wait ok wait {GUIDE('clean')} {CLOSE} {BACK} {CONTRAST} {PICK_AGAIN} "
+        f"ok wait ok wait {GUIDE('color-1-edited')} expect:fsame:clean:color-1-edited down wait main+1 wait {GUIDE('edited')} "
+        f"expect:fdiff:clean:edited"),
     # the strip of profiles stays where it was after a film's reset, far along the list
     job('reset-film-strip', film, f"{S1} ok wait ok wait {'right wait ' * 13}down wait main+1 wait up wait {STRIP_AREA('before')} "
         f"hold:ok wait wait {saved(FILMS)} {STRIP_AREA('after')} expect:fsame:before:after"),
