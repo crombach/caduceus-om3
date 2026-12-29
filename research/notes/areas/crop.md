@@ -1,6 +1,6 @@
 ---
 area: crop
-through: 2026-12-24
+through: 2026-12-28
 ---
 
 # Crop modes: 5:4, XPan, 21:9
@@ -69,7 +69,7 @@ Image Aspect (setting 269, key 0x3081) has three extra values: 5 = 5:4 (the came
 | Space: `.ext12` 128504 / 131072 after cb1 (2.5 KB free); `.ext4` 1768 / 1776; GUIDES.BIN code block 16428 / 16448 | build.py | emulator | [step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md) |
 
 ## Rules and dead ends
-- SD card build: never hold or reorder the camera's start-up to wait for the card code. A hold at the start-up task's live view call showed XPan right; video was black on those builds (camera-tested, sdw1-sdw3 on `feature/sd-load-wait`), but it is black on scs1 too, which has no hold, and the cause was the camera's saved state (a full reset cleared it), so the hold is not shown to be the cause ([scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)). Setting Image Aspect to the base and back in one call after the load does not lay live view out again (camera-tested, cb13 SD). What the stock start needs goes into the flashed loader image ([first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)).
+- SD card build: never hold or reorder the camera's start-up to wait for the card code. A hold at the start-up task's live view call showed XPan right; video was black on those builds (camera-tested, sdw1-sdw3 on `feature/sd-load-wait`), but it is black on scs1 too, which has no hold, and the cause was the camera's saved state (a full reset cleared it), so the hold is not shown to be the cause ([scs1 on the camera](../2026-12-20-sd-card-build-scs1-on-the-camera.md)). The hold is parked because it runs before the firmware update can start ([hold parked](../2026-12-28-sd-build-start-up-hold-parked.md)). Setting Image Aspect to the base and back in one call after the load does not lay live view out again (camera-tested, cb13 SD). What the stock start needs goes into the flashed loader image ([first frame](../2026-12-20-sd-card-build-the-crop-at-the-first-frame.md)).
 - Not "start-up untouched": saving a stock ratio plus a tag and putting the crop back raced the camera's start-up and was dropped at cb1. It caused #83, #105 and xs1 (a half-press held at switch-on put XPan back to 16:9; branch `fix/xpan-halfpress-startup`, never merged) ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 - A crop saved the old way (16:9 plus the tag) comes up once as 16:9 on a build with the crops built in. The owner chose not to convert it ([step 1](../2026-12-17-crop-built-in-step-1-saved-as-themselves.md)).
 - The camera saves M without a callback while it runs, not only at power-off. The old cr_sin patch then lost the crop; crop83-3 put it back after each save. All of that is removed with the save code ([crop83-3](../2026-11-18-83-crop83-3-the-crop-put-back-after-the.md)).
