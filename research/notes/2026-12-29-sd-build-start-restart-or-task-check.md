@@ -12,6 +12,10 @@ stock-index: none
 **Question (#223):** what goes wrong when Caduceus goes in 1.2 to 2.8 s after switch-on, and what would remove all of it?
 Research only. No firmware code was written and nothing ran on a camera.
 
+**Update (2026-12-29):** the second start is set aside, and no restart test is planned. The screen goes dark in between, it adds
+about 2 s to each start, and extra wear cannot be ruled out. See
+[permanent switches](2026-12-29-sd-build-permanent-switches.md) for the comparison.
+
 **Result:** checking the tasks before the switch-over can remove one of two causes. Starting the camera a second time with
 the hooks already in RAM would remove both, but three facts about the camera are open.
 
@@ -69,9 +73,7 @@ review and approval before any flash. Further rules:
 2. Does the camera come back on by itself every time, and how long does it take?
 3. Is a restart at 1 to 3 s safe for the lens, the stabilizer and the card?
 
-All three can go into the camera session planned for the
-[task log](2026-12-28-sd-build-task-log-diagnostic.md): `CORE.BIN` fills the RAM with a pattern, restarts once, and logs what is
-left. That needs no flash beyond the one planned, and no early check.
+These stay open: the restart test is not planned.
 
 ### Set aside
 - **Each task switches its own hooks at a safe moment.** The GUI task alone would cover 81 hooks, but it does nothing for
