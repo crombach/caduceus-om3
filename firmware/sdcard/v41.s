@@ -1,4 +1,4 @@
-/* Caduceus from the SD card, sl2: v0.41 from the card. The CORE.BIN body (loader ABI 1, firmware/sdcard/loader.s):
+/* Caduceus from the SD card, sl2: v0.41 from the card. The CORE.BIN body (loader ABI 2, firmware/sdcard/loader.s):
  * it puts the released v0.41 build into the camera's memory from OM3MOD/CADUCEUS.BIN (made by build_sd.py from
  * v0.41's own main block: the same bytes the flashed v0.41 has, as a list of what differs from stock 1.1).
  *
@@ -177,7 +177,7 @@ k_main:
  mov a1,(k_info)
  mov a1,a0                         /* the loader's record, copied: .ext4 is v0.41's in full mode */
  mov k_li,a1
- mov 15,d1
+ mov 16,d1
 1:
  mov (a0),d0
  mov d0,(a1)
@@ -504,6 +504,15 @@ k_main:
  call sdl_dly_tsk,[d2,a2,a3],16
  jmp 82b
 84:
+ mov (k_li + 60),a0                /* the start-up still held for us (loader.s h_st)? If not, the camera runs as stock */
+ mov (a0),d0                       /* already: never write its code then (#223) */
+ cmp 1,d0
+ beq 841f
+ mov (k_tok),d0
+ call UNLOCK,[d2],8
+ mov 14,d0
+ jmp k_fail
+841:
  call FLUSH,[d2,d3],16             /* inside the lock (LOCK nests): nothing cached between it and the words */
  STEP 7
  mov (k_wt),a1                     /* the word table {uncached address, word} x n (the tails' words, then each
@@ -531,6 +540,7 @@ k_main:
  mov K_SLED,a0                     /* the nops: no instruction-cache line from before the switch-over stays */
  calls (a0)
  STEP 10
+ call k_letgo,[],0                 /* our code is in: the start-up goes on */
  mov (k_tok),d0
  call UNLOCK,[d2],8
  NOW d0
@@ -558,6 +568,7 @@ k_main:
  call k_logstart,[d2,d3,a2,a3],24
  call k_line,[d2,d3,a2,a3],24
  call k_wlog,[d2,d3,a2,a3],24
+ call k_boot,[d2,d3,a2,a3],24      /* and the camera's own start-up timeline (SDBOOTn.TXT) */
 86:
  add -1,d2
  bne 85b
@@ -567,6 +578,7 @@ k_main:
 
 /* load mode: the blocks are in; the camera stays stock. The task stays: the memory test. */
 k_load:
+ call k_letgo,[],0
  NOW d0
  mov d0,(k_t4)
  mov 11,d0
@@ -639,6 +651,7 @@ k_failc:
 k_fail:
  mov d0,(k_res)
 1:
+ call k_letgo,[],0                 /* before the log is written: the start-up does not wait for that */
  NOW d0
  mov d0,(k_t4)
  call k_mode,[d2,d3,a2,a3],24      /* (for the line, when the failure came before the mode was looked at) */
@@ -649,6 +662,13 @@ k_fail:
  call free,[],4
 k_ret:
  ret [d2,d3,a2,a3],40
+
+/* k_letgo: `call k_letgo,[],0`: the hold ends (loader.s h_st = H_OVER). Uses d0, a0. */
+k_letgo:
+ mov (k_li + 60),a0
+ mov 2,d0
+ mov d0,(a0)
+ retf [],0
 
 /* k_poll: `call k_poll,[d2,d3,a2,a3],24`: the shutter button now (S1, S2 through key_state: 0 = held): held ->
  * k_lastheld = now (never 0), k_nheld + 1. Called all through the load. */
@@ -1287,6 +1307,116 @@ k_wlog:
 9:
  ret [d2,d3,a2,a3],24
 
+/* k_boot: `call k_boot,[d2,d3,a2,a3],24`, 2 s after the switch-over, with DEBUG.TXT only (sd-load-wait probe sdt1,
+ * 2026-12-19): the camera's own start-up timeline into OM3MOD/SDBOOTn.TXT (n = this start's number in SDLOAD.TXT,
+ * modulo 10), one line per event, "TIME_MS NAME". The firmware writes it at 0x60044f21 (each event's name, 20 bytes,
+ * and 0x60023c05's time: microseconds since power-on, the loader's clock): a u16 count at 0xa32dd2e4, records
+ * {char name[20]; u32 time} from 0xa32dd2e8, at most 196 (analysis; the OM-5 II's same table, 0xa26e1400, is
+ * camera-read by OMKit). Read only. The file is always BT_LEN bytes (spaces after the text): the camera's "w" does
+ * not cut a file shorter. Local (4) the file. */
+ .set BT_N, 0xa32dd2e4
+ .set BT_R, 0xa32dd2e8
+ .set BT_MAX, 196
+ .set BT_LEN, 6144                 /* 196 x (6 + 1 + 20 + 2) + the first line < 6144 <= KB_BUF */
+k_boot:
+ mov (k_dbg),d0
+ cmp 0,d0
+ bne 1f
+ jmp 9f
+1:
+ mov (k_buf),a0
+ mov a0,(k_wp)
+ S k_b1
+ mov (k_n),d0                      /* the starts before this one in SDLOAD.TXT */
+ inc d0
+ mov d0,(k_bn)
+ D
+ S k_b2
+ mov (k_t4),d0
+ call k_ms,[d2,d3,a2],32
+ S k_b3
+ movhu (BT_N),d0
+ D
+ S k_eol
+ movhu (BT_N),d2
+ cmp BT_MAX,d2
+ bls 2f
+ mov BT_MAX,d2
+2:
+ mov BT_R,a2
+3:
+ cmp 0,d2
+ beq 6f
+ mov (20,a2),d0
+ call k_ms,[d2,d3,a2],32
+ mov (k_wp),a1
+ mov 32,d0
+ movbu d0,(a1)
+ inc a1
+ mov a2,a0
+ mov 20,d3
+4:
+ movbu (a0),d0
+ cmp 0,d0
+ beq 5f
+ cmp 32,d0
+ bcs 41f
+ cmp 127,d0
+ bcs 42f
+41:
+ mov 63,d0                         /* '?' */
+42:
+ movbu d0,(a1)
+ inc a0
+ inc a1
+ add -1,d3
+ bne 4b
+5:
+ mov a1,(k_wp)
+ S k_eol
+ add 24,a2
+ add -1,d2
+ bra 3b
+6:
+ mov (k_wp),a0                     /* spaces up to BT_LEN - 2, then CR LF */
+ mov (k_buf),a1
+ add BT_LEN - 2,a1
+ mov 32,d0
+7:
+ cmp a1,a0
+ bcc 71f
+ movbu d0,(a0)
+ inc a0
+ bra 7b
+71:
+ mov 13,d0
+ movbu d0,(a0)
+ mov 10,d0
+ movbu d0,(1,a0)
+ mov (k_bn),d0                     /* the file's digit */
+ clr d1
+ mov d1,mdr
+ mov 10,d1
+ divu d1,d0
+ mov mdr,d0
+ add 48,d0
+ movbu d0,(k_pboot + 16)
+ mov k_pboot,a0
+ mov k_wmode,a1
+ call OS_FOPEN,[],4
+ cmp 0,a0
+ beq 9f
+ mov a0,(4,sp)
+ mov a0,a1
+ mov BT_LEN,d1
+ mov (k_buf),a0
+ mov 1,d0
+ call fwrite,[d2,d3,a2,a3],24
+ mov (4,sp),a0
+ call OS_FCLOSE,[d2,a2,a3],16
+9:
+ ret [d2,d3,a2,a3],24
+
 /* k_begin: the write point after the old text (none if over KB_KEEP) */
 k_begin:
  mov (k_len),d0
@@ -1395,9 +1525,9 @@ k_line:
  S k_s18
 32:
  mov (k_res),d0                    /* the result's text */
- cmp 13,d0
+ cmp 14,d0
  bls 3f
- mov 13,d0
+ mov 14,d0
 3:
  asl 2,d0
  mov k_rtab,a0
@@ -1564,11 +1694,11 @@ k_ids:                             /* {address, first 8 bytes in firmware 1.1} u
  .long sdl_ext_tsk, 0, 0
  .long 0
 k_rtab:                            /* k_res -> its text */
- .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12, k_r13
+ .long k_r0, k_r1, k_r2, k_r3, k_r4, k_r5, k_r6, k_r7, k_r8, k_r9, k_r10, k_r11, k_r12, k_r13, k_r14
 k_info:
  .long 0
-k_li:                              /* the loader's record, copied (sl_info, 60 bytes) */
- .space 60
+k_li:                              /* the loader's record, copied (sl_info, 64 bytes) */
+ .space 64
 k_hdr:
  .space 64
 k_tab:                             /* {address, length, sum, seen changed} x K_NBMAX */
@@ -1655,6 +1785,8 @@ k_t4:
  .long 0
 k_dbg:
  .long 0
+k_bn:
+ .long 0
 k_pdbg:
  .asciz "C:\\OM3MOD\\DEBUG.TXT"
 k_plog:
@@ -1663,6 +1795,14 @@ k_pdat:
  .asciz "C:\\OM3MOD\\CADUCEUS.BIN"
 k_pfull:
  .asciz "C:\\OM3MOD\\SDFULL.BIN"
+k_pboot:
+ .asciz "C:\\OM3MOD\\SDBOOT0.TXT"        /* +16 the digit, set by k_boot */
+k_b1:
+ .asciz "Caduceus SD start-up timeline (the camera's own record, ms from power-on), start "
+k_b2:
+ .asciz "; hooks in at "
+k_b3:
+ .asciz " ms; events "
 k_rmode:
  .asciz "r"
 k_wmode:
@@ -1739,6 +1879,8 @@ k_r11:
  .asciz "blocks in and checked, hooks not put in (load only): stock; memory test every 10 s"
 k_r12:
  .asciz "the shutter button held for 60 s: hooks not put in, stock"
+k_r14:
+ .asciz "too late: the camera had started without it, hooks not put in, stock"
 k_r13:
  .asciz "putting the hooks in (no \"hooks in\" line after this: the camera restarted then)"
 k_hin:

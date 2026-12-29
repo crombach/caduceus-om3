@@ -1,5 +1,9 @@
 # Caduceus from the SD card (work in progress)
 
+> **DO NOT FLASH a build of this branch (`feature/sd-boot-hold`).** The start-up hold is unfinished, untested and parked: a fault in it could
+> block the firmware update that recovers a camera. See
+> `research/notes/2026-12-28-sd-build-start-up-hold-parked.md`.
+
 The card version of Caduceus flashes only a small loader into the official OM-3 1.1 firmware; everything else is on
 the card. The method is OMKit's (github.com/necrostaz/omkit, for the OM-5 Mark II, Apache-2.0): one hook at the end
 of the fast start-up makes a task that waits for the camera, reads `OM3MOD/CORE.BIN`, checks it and runs it. Our

@@ -277,7 +277,8 @@ def poly_sites(m, o):
     return out
 RECORD_KEYS = {0x615adcc4: 0x1540, 0x615adcfc: 0x1541, 0x615add34: 0x1542, 0x615add6c: 0x1543}
 SHUTTER_CONTEXT = (0x604151fc, '5810fae0fffffac80001c80e5810fae0fffffac80101c9095c0c')
-EXT1 = (0x6031e920, 0x6031eff0)          # section-1 tail (FF from 0x6031e910, end 0x6031f000)
+EXT1 = (0x6031e920, 0x6031ef50)          # section-1 tail (FF from 0x6031e910, end 0x6031f000). To 0x6031eff0: the SD loader's hold
+                                         # (sdcard/sdcard.py HOLD), kept free here
 EXT4 = (0x60a8f100, 0x60a8f7f0)
 EXT10 = (0x61aa4300, 0x61aa47f0)
 EXT8 = (0x617e45f0, 0x617e47f0)            # section-8 tail (FF from 0x617e45e0, end 0x617e4800)

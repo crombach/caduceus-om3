@@ -284,7 +284,8 @@ def apply_sd(raw, patch, sd):
         raise Refuse('internal: CORE.BIN does not match the expected SHA-256')
     print('Making CADUCEUS.BIN (Caduceus for the card) ...')
     cad, _ = sdc.caduceus(stock, rel, cam, sd['caduceus_label'].encode('ascii'), fmt=sd.get('caduceus_format', 1),
-                          marks=[(int(a, 16), int(w, 16)) for a, w in sd.get('caduceus_marks', [])])
+                          marks=[(int(a, 16), int(w, 16)) for a, w in sd.get('caduceus_marks', [])],
+                          hold=tuple(int(a, 16) for a in sd['hold']) if 'hold' in sd else None)
     if sha(cad) != sd['caduceus_sha256']:
         raise Refuse('internal: CADUCEUS.BIN does not match the expected SHA-256')
     return pkg, core, cad

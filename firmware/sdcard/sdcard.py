@@ -16,6 +16,8 @@ BASE = 0x60021020
 FWID = 0x01471100
 END_WORDS = (0x60045e94, 0x60045e9c)   # the boot loader's section 4 and section 6 end words (each a mov imm32's)
 EXT1 = (0x6031e920, 0x6031eff0)        # section-1 tail, as editor.ld (the loader's code is here)
+HOLD = (0x6031ef50, 0x6031eff0)        # its end: the loader's hold (loader.s .hold). The camera's start-up tasks sleep in
+                                       # it during the switch-over, so CADUCEUS.BIN never writes it: free in a release
 EXT4 = (0x60a8f100, 0x60a8f7f0)        # section-4 tail (the loader's record, sl_info)
 TAILS = [EXT1, EXT4, (0x607187a8, 0x60718800), (0x6081fe10, 0x60820000), (0x60adb5b0, 0x60adb800),
          (0x60f49590, 0x60f49800), (0x6164afd0, 0x6164b000), (0x617e45f0, 0x617e4800), (0x619a9670, 0x619a9800),
@@ -87,13 +89,14 @@ def blank_core(core, ids_at, count):
     return bytes(c)
 
 
-def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=()):
+def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=(), hold=None):
     """CADUCEUS.BIN (firmware/sdcard/v41.s): the release main block rel as blocks + a patch list over cam (stock +
     the loader, as the camera has it in memory; its hook site is one more record, back to what rel has there).
     Checks that cam + the file = rel byte for byte (all but the two end words, used only by the boot).
     fmt 1 (the v0.41 SD build as camera-tested 2026-12-12): the card code writes the records byte by byte.
     fmt 2: after the records' end mark, a word table: u32 n, n x {uncached address, word}: the tails' words, then
     each record's (its first word last), each word as it is in the finished image, for one aligned store each.
+    hold (from the start-up hold on, #223): the region (HOLD) left as the loader has it; the release has nothing there.
     marks (fmt 2 only): (address, word) pairs stored last, after the image equals rel: words that only a start from the
     card has (crop built-in, #204: crop.s cr_sdl = 1, the card code's sign that it came from the card)."""
     o = lambda a: a - BASE
@@ -104,8 +107,13 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
         assert hi > lo and u32(cam, w) == lo, hex(w)
         blocks.append((lo, hi))
         skip.update(range(o(w), o(w) + 4))
+    tails = list(TAILS)
+    if hold:
+        assert EXT1[0] < hold[0] < hold[1] == EXT1[1] and set(rel[o(hold[0]):o(hold[1])]) <= {0xff}, 'hold region not free'
+        rel = bytes(rel[:o(hold[0])]) + bytes(cam[o(hold[0]):o(hold[1])]) + bytes(rel[o(hold[1]):])
+        tails[0] = (EXT1[0], hold[0])
     recs = []                                  # (address, kind, new, expected)
-    for k, (lo, hi) in enumerate(TAILS):
+    for k, (lo, hi) in enumerate(tails):
         if k < 2:                              # .ext1 / .ext4: the loader's own, written whole
             recs.append((lo, 2, rel[o(lo):o(hi)], None))
             continue
@@ -113,7 +121,7 @@ def caduceus(stock, rel, cam, label, skip_crossing_jumps=False, fmt=1, marks=())
         d = diffs(cam, rel, o(lo), o(hi))
         if d:
             recs.append((lo, 2, rel[o(lo):d[-1] + 1], None))
-    out = sorted([(o(lo), o(hi)) for lo, hi in blocks] + [(o(lo), o(hi)) for lo, hi in TAILS])
+    out = sorted([(o(lo), o(hi)) for lo, hi in blocks] + [(o(lo), o(hi)) for lo, hi in tails])
     d, at = [], 0
     for lo, hi in out:
         d += diffs(cam, rel, at, lo)

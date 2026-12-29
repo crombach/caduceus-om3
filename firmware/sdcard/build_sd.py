@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Caduceus from the SD card: build the flashed loader (loader.s) into the official OM-3 1.1 firmware, and a card body.
 
-The firmware it makes is stock 1.1 plus loader.s only: the 5-byte hook at FastEndCb, the hook body and loader task in
+The firmware it makes is stock 1.1 plus loader.s only: its two start-up hooks (SITES), the hold and loader task in
 the section-1 tail, the loader's state in the section-4 tail, and the main component's checksum. Nothing else of
 Caduceus is flashed. The card file CORE.BIN (header + a self-relocating body) is made from BODY (default probe.s).
 
 usage: build_sd.py --stock OLY_E_147_1100_0000_0000.BIN --toolchain BINUTILS_BUILD_DIR --out NEW_DIR [--body SRC]
 
 Outputs in NEW_DIR: E1479999.BIN (the camera's firmware), main.bin (its decoded main block), main-emu.bin (the same
-loader hooked on the shutter handler, for om-emu, which does not run FastEndCb; never for a camera), CORE.BIN,
+loader hooked on the shutter handler too, for om-emu, which does not run the start-up tasks; never for a camera), CORE.BIN,
 build.json (sha256s, sizes, the loader's symbols), loader.elf, loader-emu.elf.
 
-CORE.BIN, loader ABI 1 (loader.s): +0 'OM3C', +4 u16 1, +6 u16 32, +8 body length, +12 sum of the body's 32-bit words,
+CORE.BIN, loader ABI 2 (loader.s): +0 'OM3C', +4 u16 2, +6 u16 32, +8 body length, +12 sum of the body's 32-bit words,
 +16 entry offset, +20 0x01471100, +24 8 x 0, +32 the body: [code | relocations], its +8 relocation count, +12 code
 length; relocation p | 0x80000000: the field moves with the block, p: against it (a PC-relative call out of it).
 """
@@ -28,10 +28,11 @@ MAIN_SHA = '5e8d376e9111a44ac0352f26030d7c1b17026d42c45f3600cfa02a0e8c5b7d59'
 BASE = 0x60021020
 EXT1 = (0x6031e920, 0x6031eff0)     # section-1 tail (FF from 0x6031e910, end 0x6031f000), as editor.ld
 EXT4 = (0x60a8f100, 0x60a8f7f0)     # section-4 tail (FF from 0x60a8f088, end 0x60a8f800)
-SITE = (0x60217eab, bytes.fromhex('cf20f8fefc'))        # FastEndCb: movm [a2],(sp); add -4,sp
+SITES = {'.hook_lv': (0x60215b60, bytes.fromhex('cd3c050004')),     # the start-up task: call 0x6021609c,[],4 (live view)
+         '.hook_ov': (0x6021920b, bytes.fromhex('fca852e52da3'))}   # USTART4: movbu (0xa32de552),d0
 SITE_EMU = (0x60415216, bytes.fromhex('cd2d01f024'))    # the shutter handler: call trig,[d2,d3,a2,a3],36
 FW = {                               # firmware 1.1 addresses (editor.ld's, camera-used, and loader.s's notes)
-    'fe_back': 0x60217eb0, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
+    'lv_start': 0x6021609c, 'lv_back': 0x60215b65, 'ov_back': 0x60219211, 'trig': 0x60415343, 'trig_resume': 0x6041521b,
     'sdl_heap_alloc': 0x60dd92e0, 'sdl_heap_tag': 0x60de941d, 'sdl_task_create': 0x6004da3f,
     'sdl_task_start': 0x60030899, 'sdl_dly_tsk': 0x60031581, 'sdl_ext_tsk': 0x60031808,
     'gp_build': 0x610f48c3, 'gp_send': 0x610f48ef,   # a GUI event's message (editor.ld), its send (0x6119a080)
@@ -41,7 +42,7 @@ FW = {                               # firmware 1.1 addresses (editor.ld's, came
     'LOCK': 0x60075f73, 'UNLOCK': 0x60075fbc, 'FLUSH': 0x60070e69,   # editor.ld's (camera-used by v0.41)
     'ar_setv': 0x61085d05}           # editor.ld's: the setter (crop built-in, #204: loader.s sl_crx)
 FB_L1, FB_L2 = 0x10000000, 0x12345670
-MAGIC, ABI, FWID = 0x43334d4f, 0x00200001, 0x01471100
+MAGIC, ABI, FWID = 0x43334d4f, 0x00200002, 0x01471100
 BODY_MAX = 16384
 
 
@@ -58,32 +59,32 @@ def syms_of(t, elf):
     return {l.split()[2]: int(l.split()[0], 16) for l in nm.splitlines() if len(l.split()) == 3}
 
 
-OKSKIP = False                       # --ok-skip: the loader with the OK-held skip (the v0.41 SD tests' dd17db5c)
-
-
 def loader(t, out, m, emu):
     """assemble and link loader.s; write its hook and tails into m (a bytearray of the main block) -> symbols"""
     tag = '-emu' if emu else ''
-    site, stock = SITE_EMU if emu else SITE
+    sites = {**SITES, **({'.hook_fe': SITE_EMU} if emu else {})}
     o = lambda a: a - BASE
-    assert bytes(m[o(site):o(site) + 5]) == stock, ('hook site', hex(site))
+    for site, stock in sites.values():
+        assert bytes(m[o(site):o(site) + len(stock)]) == stock, ('hook site', hex(site))
     lds = out / f'loader{tag}.ld'
-    lds.write_text('SECTIONS {\n  .hook_fe 0x%x : { *(.hook_fe) }\n  .ext1 0x%x : { *(.ext1) }\n'
-                   '  .ext4 0x%x : { *(.ext4) }\n  /DISCARD/ : { *(.text) *(.data) *(.bss) }\n}\n' % (site, EXT1[0], EXT4[0]))
-    run(tc(t, 'as'), *(['--defsym', 'EMU=1'] if emu else []), *(['--defsym', 'OKSKIP=1'] if OKSKIP else []),
+    lds.write_text('SECTIONS {\n' + ''.join(f'  {n} {a:#x} : {{ *({n}) }}\n' for n, a in
+                   [(n, a) for n, (a, _) in sites.items()] + [('.ext1', EXT1[0]), ('.hold', sdc.HOLD[0]), ('.ext4', EXT4[0])])
+                   + '  /DISCARD/ : { *(.text) *(.data) *(.bss) }\n}\n')
+    run(tc(t, 'as'), *(['--defsym', 'EMU=1'] if emu else []),
         '-o', out / f'loader{tag}.o', HERE / 'loader.s')
     run(tc(t, 'ld'), '-T', lds, *[f'--defsym={k}={v:#x}' for k, v in FW.items()], '-o', out / f'loader{tag}.elf',
         out / f'loader{tag}.o')
     sy = syms_of(t, out / f'loader{tag}.elf')
-    for sec, lo, hi in (('.hook_fe', site, site + 5), ('.ext1', *EXT1), ('.ext4', *EXT4)):
+    for sec, lo, hi in [(n, a, a + len(b)) for n, (a, b) in sites.items()] + [
+            ('.ext1', EXT1[0], sdc.HOLD[0]), ('.hold', *sdc.HOLD), ('.ext4', *EXT4)]:
         b = out / f'{sec[1:]}{tag}.bin'
         run(tc(t, 'objcopy'), '-O', 'binary', '-j', sec, out / f'loader{tag}.elf', b)
         blob = b.read_bytes()
         assert lo + len(blob) <= hi, (sec, len(blob), hi - lo)
-        if sec != '.hook_fe':
+        if not sec.startswith('.hook'):
             assert set(m[o(lo):o(lo) + len(blob)]) <= {0xff}, (sec, 'not free in the stock image')
         else:
-            assert len(blob) == 5 and blob[0] == 0xdc, ('the hook must be one 5-byte jmp', blob.hex())
+            assert len(blob) == hi - lo and blob[0] == 0xdc, ('the hook must be one jmp', blob.hex())
         m[o(lo):o(lo) + len(blob)] = blob
     return sy
 
@@ -159,11 +160,8 @@ def main():
                          "SDFULL.BIN and sd.json. Its build.json next to it gives the version and checks the main block")
     ap.add_argument('--skip-crossing-jumps', action='store_true', help='diagnostic only: leave out the hook jumps that '
                     'cross a 16-byte cache line (CADUCEUS.BIN is then not the whole release)')
-    ap.add_argument('--ok-skip', action='store_true', help='the loader that skips the card while OK is held at '
-                    'switch-on (as camera-tested with v0.41, E1479999 dd17db5c); default: no skip (owner, 2026-12-12)')
     a = ap.parse_args()
-    global OKSKIP, SKIPX
-    OKSKIP = a.ok_skip
+    global SKIPX
     SKIPX = a.skip_crossing_jumps
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=False)
@@ -235,22 +233,22 @@ def main():
                   core_ids=14, core_sha256=hashlib.sha256(core).hexdigest(),
                   caduceus_label=label, caduceus_sha256=card41['sha256'],
                   release_package_sha256=rbj['package_sha256'], release_main_sha256=rbj['main_sha256'],
-                  ok_skip=OKSKIP, caduceus_format=2)
+                  ok_skip=True, caduceus_format=2, hold=[f'{x:#x}' for x in sdc.HOLD])
         if marks:
             sd['caduceus_marks'] = [[f'{x:#x}', f'{w:#x}'] for x, w in marks]
         assert sdc.fill_core(bytes.fromhex(sd['core_template']), stock_main, sd['core_ids_at'], 14) == core
         assert sdc.loader_main(stock_main, sd['loader_runs']) == m
         (out / 'sd.json').write_text(json.dumps(sd, indent=1) + '\n')
         (out / 'SDFULL.BIN').write_bytes(sdc.SDFULL_TEXT)
-    rep = dict(loader_ok_skip=OKSKIP, package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
+    rep = dict(loader_ok_skip=True, package_sha256=hashlib.sha256(pkg).hexdigest(), main_sha256=hashlib.sha256(bytes(m)).hexdigest(),
                core_sha256=hashlib.sha256(core).hexdigest(), core_bytes=len(core),
                main_bytes_changed=len(changed), main_changed_ranges=ranges(changed),
                body=dict(src=Path(a.body).name, **info),
                crop_tables=[[f'{x:#x}', n] for x, n in crop_runs],
                crop_start_tables=[[f'{x:#x}', n] for x, n in start_runs],
                crop_start_code=[[f'{x:#x}', nb.hex()] for x, nb in start_code],
-               loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext'))},
-               loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith('sl_')})
+               loader={k: hex(v) for k, v in sy.items() if k.startswith(('sl', 'ext', 'h_'))},
+               loader_emu={k: hex(v) for k, v in images[True][1].items() if k.startswith(('sl_', 'h_'))})
     if card41:
         rep['caduceus_bin'] = {k: v for k, v in card41.items() if k != 'file'}
     (out / 'build.json').write_text(json.dumps(rep, indent=1))
@@ -263,7 +261,7 @@ SKIPX = False                        # --skip-crossing-jumps: diagnostic CADUCEU
 
 
 def mk41(stock, v41, cam, label, marks=()):
-    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2, marks=marks)
+    f, info = sdc.caduceus(stock, v41, cam, label.encode('ascii'), SKIPX, fmt=2, marks=marks, hold=sdc.HOLD)
     return dict(file=f, sha256=hashlib.sha256(f).hexdigest(), bytes=len(f), **info)
 
 

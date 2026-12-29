@@ -1,3 +1,5 @@
+/* DO NOT FLASH: unfinished, untested, parked (#223). The hold runs before the firmware update can start, so a fault in
+ * it could make a camera unrecoverable. See research/notes/2026-12-28-sd-build-start-up-hold-parked.md. */
 /* Caduceus from the SD card: the flashed loader (feature/sd-card-loader, 2026-12-11). Everything flashed for the
  * card version of Caduceus is in this file: one 5-byte hook, the hook body and the loader task in the section-1 tail,
  * and the loader's state in the section-4 tail. Everything else lives on the card in OM3MOD/CORE.BIN.
@@ -6,39 +8,41 @@
  * end of the fast start-up (FastEndCb), only make a task there, and let that task wait for every section, read the
  * card file, check it and call it. This is our own code for the OM-3; no OMKit code is copied. Thanks to OMKit.
  *
- * The hook: FastEndCb 0x60217eab (stock `movm [a2],(sp); add -4,sp`, cf 20 f8 fe fc; the OM-3's copy of the OM-5 II's
- * callback, registered by 0x60215e10 through 0x60ae7319). Its 5 bytes become `jmp sl_fe`; sl_fe calls sl_hook, then
- * replays the two instructions and goes on at 0x60217eb0. om-emu does not run the fast start-up's end (no hit at
- * 0x60215e10 or 0x60217eab in a whole session), so the emulator build (EMU=1) puts the same body on the shutter
- * handler's call 0x60415216 (`call trig,[d2,d3,a2,a3],36`) instead: the task, the card read, the checks and the payload
- * are the same code.
+ * The hold (#223, 2026-12-28): the camera's start-up waits at two places until the card's code is in, so nothing is
+ * drawn and no button counts before that:
+ *   h_lv  the start-up task's live view call 0x60215b60 (`call 0x6021609c,[],4`), for photo, movie and S&Q
+ *   h_ov  USTART4 at 0x6021920b, before SetPermit(5) hands the camera over to its app (every start, also those with no
+ *         fast live view: playback, USB)
+ * IT FAILS OPEN, because a firmware update (OK held) needs this start-up to go on: its task FIRMUP_SRV is made by
+ * USTART5, after h_ov. No stock signal is withheld. The wait (h_wait) ends by itself on the clock (HOLD_US) and, apart
+ * from that, after HOLD_N passes, whatever the card, the heap or the loader do. OK held ends it before the loader is
+ * made: that start is stock. Once a wait has ended without our code (h_st 2) the loader never writes it.
+ * h_* are in the hold region (sdcard.py HOLD), which the switch-over leaves alone: a task may sleep there through it.
  *
- * sl_hook (the camera's start-up task): makes the task SLOAD (priority 56, a 4 KiB stack from the heap: the debug log
- * writer's way, camera-run) once; writes nothing but its own state words, and those only once section 4 is copied
- * (else it makes the task and writes nothing).
+ * om-emu runs neither place, so the emulator build (EMU=1) also makes the task at the shutter handler's call 0x60415216
+ * (`call trig,[d2,d3,a2,a3],36`): the task, the card read, the checks and the payload are the same code.
+ *
+ * sl_hook (from h_wait): makes the task SLOAD (priority 56, a 4 KiB stack from the heap: the debug log writer's way,
+ * camera-run) once.
  * sl_task (SLOAD):
- *   1. waits until the sections-loaded word is 0x3ff (100 ms steps, 30 s at most);
+ *   1. waits until every section is in and its constructors have run (10 ms steps, 30 s at most);
  *   2. once per power-on (sl_done: the section-4 tail is loaded again at every start);
- *   3. built with OKSKIP=1 only (the loader of the v0.41 SD tests, dd17db5c): OK held (the camera's key state read
- *      0x601780e5, OK = key 4) skips the card. Without it (owner, 2026-12-12: "remove the hold ok at launch to go back
- *      to stock") the card is read whatever is held: the way back to stock is the card out, or SDFULL.BIN off it;
- *   4. opens C:\OM3MOD\CORE.BIN, 10 tries 1 s apart while the card mounts;
- *   5. reads its 32-byte header and checks it (below), takes one heap block for the body (16 KiB at most: the camera's
+ *   3. opens C:\OM3MOD\CORE.BIN, every 50 ms while the card mounts, until the hold ends;
+ *   4. reads its 32-byte header and checks it (below), takes one heap block for the body (16 KiB at most: the camera's
  *      largest heap block, camera-proven), reads the body, checks the sum of its 32-bit words;
- *   6. calls the body's entry (`calls`) with d0 = body length, d1 = body address, a1 = sl_info; when it returns, the
+ *   5. calls the body's entry (`calls`) with d0 = body length, d1 = body address, a1 = sl_info; when it returns, the
  *      task ends. A body may also keep running in this task.
- * Any failure: the task ends, the camera stays as stock. No card: 10 tries, nothing else.
+ * Any failure: the hold ends, the task ends, the camera stays as stock.
  *
- * CORE.BIN, loader ABI 1: +0 'OM3C', +4 u16 ABI 1, +6 u16 header length 32, +8 u32 body length (4..16384, a multiple
+ * CORE.BIN, loader ABI 2: +0 'OM3C', +4 u16 ABI 2, +6 u16 header length 32, +8 u32 body length (4..16384, a multiple
  * of 4), +12 u32 the sum of the body's 32-bit words, +16 u32 the entry's offset in the body (below the length, a
  * multiple of 2... any byte), +20 u32 0x01471100 (OM-3 = E147, firmware 1.1), +24 8 bytes 0; +32 the body, which
  * relocates itself (it gets its address in d1).
  *
- * sl_info (section-4 tail, fixed address; its layout is part of ABI 1): see the words below. sl_st's values: */
+ * sl_info (section-4 tail, fixed address; its layout is part of ABI 2): see the words below. sl_st's values: */
  .am33_2
  .set ST_WAIT, 1                   /* the task runs, waiting for the sections */
  .set ST_CARD, 2                   /* every section in: looking at the card */
- .set ST_OKHELD, 3                 /* OK held: card skipped */
  .set ST_NOFILE, 4                 /* no CORE.BIN after every try (or no card) */
  .set ST_BADHDR, 5                 /* the header could not be read, or not 'OM3C' */
  .set ST_BADABI, 6                 /* another loader ABI, header length or firmware */
@@ -54,13 +58,26 @@
                                    /* firmware's clock 0x60023c0d reads it the same way) */
  .set SL_PRI, 56                   /* as the debug log's writer (lg_wk) and the SDLOAD worker, camera-run */
  .set SL_STK, 4096
- .set SL_SECTRIES, 300             /* x 100 ms */
- .set SL_TRIES, 10                 /* x 1 s */
+ .set SL_SECTRIES, 3000            /* x 10 ms */
+ .set SL_TRIES, 60                 /* x 50 ms: as long as the hold */
  .set SL_MAX, 16384                /* the body, at most: one heap block */
  .set SL_MAGIC, 0x43334d4f         /* 'OM3C' */
- .set SL_ABI, 0x00200001           /* u16 ABI 1, u16 header length 32 */
+ .set SL_ABI, 0x00200002           /* u16 ABI 2 (1: before the hold), u16 header length 32 */
  .set SL_FW, 0x01471100
  .set KEY_OK, 4
+ .set READY, 0xa32de58c            /* bit id - 1 once a section's constructors have run (0x60046064) */
+ .set OVL_DONE, 0xa32de552         /* CPU 2: every section copied (read by USTART4) */
+ .set UNC, 0x40000000              /* the uncached view */
+ .set HOLD_US, 3000000             /* the hold's end, microseconds after power-on */
+ .set HOLD_N, 300                  /* and its passes, 10 ms each */
+ .set H_NONE, 0                    /* h_st: no loader task yet */
+ .set H_LOADER, 1                  /* the loader works */
+ .set H_OVER, 2                    /* over: our code is in, or this start stays stock */
+.ifdef EMU
+ .set INWORD, SECBITS              /* (om-emu's sessions fill only the copied bits) */
+.else
+ .set INWORD, READY
+.endif
 
  .macro NOW reg                    /* \reg = microseconds since power-on */
  mov (USCLK),\reg
@@ -68,33 +85,92 @@
  and 0x7fffffff,\reg
  .endm
 
-/* ------------------------------------------------------------------ the hook */
- .section .hook_fe,"ax"
- jmp sl_fe
+/* ------------------------------------------------------------------ the hooks */
+ .section .hook_lv,"ax"
+ jmp h_lv
+ .section .hook_ov,"ax"
+ jmp h_ov
+ nop                               /* (the stock instruction is 6 bytes) */
+
+/* ------------------------------------------------------------------ the hold region (kept through the switch-over) */
+ .section .hold,"ax"
+/* h_lv: the start-up task's live view call. */
+h_lv:
+ call h_wait,[d2,d3,a2,a3],24
+ call lv_start,[],4
+ jmp lv_back
+/* h_ov: USTART4's look at OVL_DONE (it comes back here every 2 ms until that is set). */
+h_ov:
+ call h_wait,[d2,d3,a2,a3],24
+ movbu (OVL_DONE),d0
+ jmp ov_back
+/* h_wait: `call h_wait,[d2,d3,a2,a3],24`: returns when the hold is over, at the latest HOLD_US after power-on or after
+ * HOLD_N passes. Never two callers at once: USTART4 waits for live view (0x60215e42) before it gets to h_ov. */
+h_wait:
+ mov HOLD_N,d2
+1:
+ mov (h_st + UNC),d0
+ cmp H_OVER,d0
+ beq 9f
+ mov KEY_OK,d0                     /* OK held: a firmware update. First of all, before anything of ours is made */
+ call key_state,[d2,d3,a2,a3],24   /* 0 held */
+ extbu d0
+ cmp 0,d0
+ beq 8f
+ mov (USCLK),d0                    /* counts down from 0x7fffffff */
+ cmp 0x7fffffff - HOLD_US,d0
+ blt 8f
+ movbu (READY),d0
+ btst 0x20,d0                      /* section 6 (the heap) */
+ beq 2f
+ mov (h_st + UNC),d0
+ cmp H_NONE,d0
+ bne 2f
+ mov H_LOADER,d0
+ mov d0,(h_st + UNC)
+ call sl_hook,[d2,d3,a2,a3],32
+2:
+ mov 10,d0
+ call sdl_dly_tsk,[d2,a2,a3],16
+ add -1,d2
+ bne 1b
+8:
+ mov H_OVER,d0
+ mov d0,(h_st + UNC)
+9:
+ ret [d2,d3,a2,a3],24
+ .balign 4
+h_st:
+ .long H_NONE
+h_end:
 
 /* ------------------------------------------------------------------ section-1 tail: read and run only */
  .section .ext1,"ax"
-/* sl_fe: the hook's trampoline. Camera: at FastEndCb's entry, (0,sp) holds its return address, so our call slot is
- * below it; d0, d1, a0, a1 are kept for it all the same. */
+.ifdef EMU
+ .section .hook_fe,"ax"
+ jmp sl_fe
+ .section .ext1,"ax"
+/* sl_fe: the emulator hook's trampoline: the hold's first step, then the call it replaced. */
 sl_fe:
  add -20,sp                        /* (0) our call slot, (4..19) d0, d1, a0, a1 */
  mov d0,(4,sp)
  mov d1,(8,sp)
  mov a0,(12,sp)
  mov a1,(16,sp)
+ mov (h_st + UNC),d0
+ cmp H_NONE,d0
+ bne 1f
+ mov H_LOADER,d0
+ mov d0,(h_st + UNC)
+1:
  call sl_hook,[d2,d3,a2,a3],32
  mov (4,sp),d0
  mov (8,sp),d1
  mov (12,sp),a0
  mov (16,sp),a1
  add 20,sp
-.ifdef EMU
- call trig,[d2,d3,a2,a3],36        /* the shutter handler's call the emulator hook replaced */
+ call trig,[d2,d3,a2,a3],36
  jmp trig_resume
-.else
- movm [a2],(sp)                    /* FastEndCb's first two instructions */
- add -4,sp
- jmp fe_back                       /* 0x60217eb0 */
 .endif
 
 /* sl_hook: `call sl_hook,[d2,d3,a2,a3],32`. Counts the hook, notes the first one, makes the task once. Local (4..12)
@@ -152,11 +228,11 @@ sl_task:
  add -40,sp
  mov SL_SECTRIES,d2
 1:
- mov (SECBITS),d0
+ mov (INWORD),d0
  and 0x3ff,d0
  cmp 0x3ff,d0
  beq 2f
- mov 100,d0
+ mov 10,d0
  call sdl_dly_tsk,[d2,a2,a3],16
  add -1,d2
  bne 1b
@@ -176,16 +252,6 @@ sl_task:
  mov d0,(sl_t1)
  mov ST_CARD,d0
  mov d0,(sl_st)
-.ifdef OKSKIP
- mov KEY_OK,d0
- call key_state,[d2,d3,a2,a3],24   /* 1 released, 0 held */
- extbu d0
- cmp 0,d0
- bne 4f
- mov ST_OKHELD,d0
- jmp sl_set
-4:
-.endif
  mov SL_TRIES,d2
 5:
  mov (sl_try),d0
@@ -198,7 +264,10 @@ sl_task:
  bne 6f
  add -1,d2
  beq 51f
- mov 1000,d0
+ mov (h_st + UNC),d0
+ cmp H_OVER,d0
+ beq 51f                           /* the start went on: this session is stock */
+ mov 50,d0
  call sdl_dly_tsk,[d2,a2,a3],16
  bra 5b
 51:
@@ -289,7 +358,11 @@ sl_task:
  mov ST_BACK,d0
 sl_set:
  mov d0,(sl_st)
-sl_fin:                            /* every section in, the card looked at: the crops without our code (sl_crx) */
+sl_fin:                            /* every section in, the card looked at, our code not in: the hold ends */
+ mov H_OVER,d0
+ mov d0,(h_st + UNC)
+ mov 1000,d0                       /* and once the camera is up, the crops without our code */
+ call sdl_dly_tsk,[d2,a2,a3],16
  call sl_crx,[d2,d3,a2,a3],24
 sl_end:
  call sdl_ext_tsk,[a2],8
@@ -350,7 +423,7 @@ sl1_end:
  * the camera: Film Rolls' fc_* words live here, camera-tested). Its image values come back at every start. */
  .section .ext4,"aw"
  .balign 4
-sl_info:                           /* ABI 1, fixed address (the USB tool and the body read it) */
+sl_info:                           /* ABI 2, fixed address (the USB tool and the body read it) */
  .long 0x31444c53                  /* +0  'SLD1' */
 sl_st:
  .long 0                           /* +4  state (ST_*) */
@@ -383,4 +456,7 @@ sl_made:
 sl_done:
  .byte 0                           /* +57 the task looked at the card */
  .balign 4
+sl_hst:
+ .long h_st + UNC                  /* +60 the hold's word: the body writes the camera's code only under LOCK while it is */
+                                   /* H_LOADER, and sets it to H_OVER */
 sl4_end:
