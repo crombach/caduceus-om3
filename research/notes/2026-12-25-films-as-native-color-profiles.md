@@ -318,8 +318,20 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
   with the gate on every read.
 - `check.py video-colors-only`: in video, the four steps that reach FILM 1 in photo come back to COLOR 1. It gives 5
   without the fix. `video`, `video-keeps-film`, `video-color-2`, `video-start` and `hide-film` pass.
-- Decided (2026-12-29): a COLOR picked in video with Same as photo stays on in photo, as stock shares one picture mode
-  between photo and video. Main since #284 brings the photo film back after a visit to video instead.
+- Decided (2026-12-29), replacing a first decision that a COLOR picked in video stays on in photo: keep #284's
+  behavior. Photo gets its film back after a visit to video, whatever COLOR was picked there.
+
+**Fixed: photo gets its film back after video (om-emu, 2026-12-29).**
+- The profile travels in the last COLOR's slot (1111, set 0, in every mode's list). Engine 901 holds 11 and the number
+  sits in 1111. Setting 111 loads as 2 and is not the profile. A `pcdump` at 0x60404a5f (after the stored-set read)
+  showed both.
+- Fix: `mode_load` in `film.s` replaces `video_load` at LOAD_SITE 0x60404a58, from the card. On the 1111 entry of a
+  video list (modes 76, 77, 89, 90) it keeps a film's number in RAM byte `KEPT_COLOR` and loads COLOR 1. On the next
+  load of any other list it hands the kept film back, unless that list's own value is already a film. Other entries go
+  to `video_load` unchanged. The flashed bytes do not change.
+- Limit: memory only. A start after power-off in video takes what video had, as before.
+- `check.py video-pick-keeps-film` (FILM 1 in photo, COLOR 3 picked in video, photo shows FILM 1 again, video COLOR 1)
+  and `video-pick-color` pass. Without `mode_load` the first fails.
 
 **Audit, 2026-12-29 (om-emu).**
 - `film_edited` and `bracketed` read the films' saved area without `film_init`. Both call it now, so a first read

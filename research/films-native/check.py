@@ -349,6 +349,11 @@ FIRST = [
     # the tick page and playback still see a film's tick in video: video's page shows the films as photo's does
     job('video-ticks', film, f"{S1} pset:1 {IN_VIDEO()} {VIDEO_TICKS} {TICK_ROWS('video')} {TICKS_CLOSE} pset:2 wait wait wait "
         f"{S1} {TICKS_AGAIN} {TICK_ROWS('photo')} expect:fsame:photo:video"),
+    # a COLOR picked in video: photo gets its film back (#284), and a photo COLOR follows video's pick, as stock
+    job('video-pick-keeps-film', film, f"{S1} {PICK} pset:1 {IN_VIDEO()} {TURN('right', 2)} {number(3)} pset:2 wait wait wait "
+        f"{S1} {FILM} pset:1 {IN_VIDEO()} {number(1)}"),
+    job('video-pick-color', film, f"{S1} {TURN('right')} pset:1 {IN_VIDEO(2)} {TURN('right')} {number(3)} pset:2 wait wait wait "
+        f"{S1} {number(3)}"),
     job('video-color-2', film, f"{S1} {TURN('right')} {number(2)} pset:1 {IN_VIDEO(2)} pset:2 wait wait wait {S1} {number(2)} {setting(1111, 2)}"),
     # resetting a film (OK held on its name) leaves an edited COLOR 1 as it is. The film is edited first, and the reset gives
     # its built values back

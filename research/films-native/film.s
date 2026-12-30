@@ -20,6 +20,13 @@
  .set PICTURE_MODE, 111
  .set UI_PSW, 0xa32d9d0d           /* stock: the photo / movie / S&Q switch, one byte */
  .set PHOTO_SWITCH, 2
+ .set LIST_KEY, -8                 /* at the list load: the shooting mode (setting 26) of the list, from a2 */
+ .set VIDEO_MODE_1, 76             /* stock's video shooting modes, as flashed_load.s has them */
+ .set VIDEO_MODE_2, 77
+ .set VIDEO_MODE_3, 89
+ .set VIDEO_MODE_4, 90
+ .set LAST_COLOR_ID, 1111
+ .set VIDEO_COLOR, TEMPLATE_COLOR  /* what video gets for a film, as flashed_load.s */
  .set GUI_MENU, 0x0b                /* the GUI state's parent: the menus, and 5 to 7 playback */
  .set GUI_PLAYBACK, 5
  .set GUI_PLAYBACK_LAST, 7
@@ -310,6 +317,51 @@ film_default:
  add 8,sp
  call value_default,[],4
  ret [],4
+
+/* mode_load: in place of the flashed video_load at the settings list load (0x60404a58), with the card code in. Same
+ * registers: d0, d1 = the stored-set read's id and set, a3 = the entry {id, set}, a2 = its table entry + 8.
+ * `call mode_load,[d2],8`. A COLOR's profile number is the last COLOR (1111), one slot for every shooting mode. Video
+ * and S&Q know COLOR 1 to 4 only, so a COLOR picked there replaces the photo film's number in it. The load into video
+ * keeps the film's number, and the next load into another mode gives it back in place of a COLOR's. In memory only, so
+ * nothing is written at a switch: a start after power off in video takes what video had. */
+ .global mode_load
+mode_load:
+ movhu (a3),d2
+ cmp LAST_COLOR_ID,d2
+ beq 1f
+ jmp video_load
+1:
+ movhu (LIST_KEY,a2),d2
+ cmp VIDEO_MODE_1,d2
+ beq 2f
+ cmp VIDEO_MODE_2,d2
+ beq 2f
+ cmp VIDEO_MODE_3,d2
+ beq 2f
+ cmp VIDEO_MODE_4,d2
+ beq 2f
+ call video_load,[d2],8
+ movbu (KEPT_COLOR),d1
+ cmp 0,d1
+ beq 9f
+ clr d2
+ movbu d2,(KEPT_COLOR)
+ mov d0,d2
+ add -FIRST_COLOR,d2
+ cmp N_FILMS,d2
+ bcs 9f
+ mov d1,d0
+ bra 9f
+2:
+ call bank_get,[d2],8
+ mov d0,d2
+ add -FIRST_COLOR,d2
+ cmp N_FILMS,d2
+ bcc 9f
+ movbu d0,(KEPT_COLOR)
+ mov VIDEO_COLOR,d0
+9:
+ ret [d2],8
 
 /* film_refresh: the refresh comes here first with the card code in. d2 = picture mode, d3 = 0: kept. */
  .global film_refresh
@@ -1113,6 +1165,8 @@ photo_label:
  jmp set_choice
 
 PHOTO_FILM:
+ .byte 0
+KEPT_COLOR:                       /* the photo film's profile number while in video, or 0 */
  .byte 0
 LABEL_FILM:
  .byte 0

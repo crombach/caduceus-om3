@@ -106,10 +106,13 @@ code, sym = flashed.link('film.s', code_at, dict(
     PICTURES=PICTURES, N_PICTURES=len(FILMS) * len(pictures.STOCK_IDS), NOW_STYLE=3,
     NOW_FIRST=now[0], NOW_LAST=now[-1], ROW_PICTURE=pictures.STOCK_IDS[0], CELL_PICTURE=pictures.STOCK_IDS[1],
     ROW_PICTURES=ROW_PICTURES, CELL_PICTURES=CELL_PICTURES, **at_of,
-    KIND_111=KIND_111, KIND=KIND, KIND_IDS=KIND_IDS), {**STOCK, 'refresh_mode': early['refresh_mode']})
+    KIND_111=KIND_111, KIND=KIND, KIND_IDS=KIND_IDS), {**STOCK, 'refresh_mode': early['refresh_mode'], 'video_load': early['video_load'], 'bank_get': flashed.STOCK['bank_get']})
 place(data)
 place(code)
 flashed.jump(m, REFRESH_SITE, bytes(m[o(REFRESH_SITE):o(REFRESH_SITE) + 5]).hex(), sym['film_refresh'])
+# the settings list load: mode_load, with the card code in, around the flashed video_load
+patch(flashed.LOAD_SITE, b'\xdd' + struct.pack('<i', early['video_load'] - flashed.LOAD_SITE) + b'\x80\x08',
+      b'\xdd' + struct.pack('<i', sym['mode_load'] - flashed.LOAD_SITE) + b'\x80\x08')
 for adr, was, name in ((0x603f0111, '1ccda414f014', 'film_get'), (0x603f011a, '1ccd1c15e010', 'film_set')):
     patch(adr, bytes.fromhex(was), b'\xdc' + struct.pack('<i', sym[name] - adr) + b'\xcb')
 

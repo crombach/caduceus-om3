@@ -70,4 +70,4 @@ def add(m):
     put(m, EXT2[0], load)
     put(m, LOAD_SITE, b'\xdd' + struct.pack('<i', load_sym['video_load'] - LOAD_SITE) + b'\x80\x08',
         bytes.fromhex('dd8a4d01008008'))
-    return (AT + len(rows) + len(code) + 15) & ~15, sym
+    return (AT + len(rows) + len(code) + 15) & ~15, {**sym, 'video_load': load_sym['video_load']}
