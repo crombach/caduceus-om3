@@ -330,6 +330,8 @@ om-emu does not show it: `check.py reset-film-keeps-color-1` and `-tone` pass, a
   load of any other list it hands the kept film back, unless that list's own value is already a film. Other entries go
   to `video_load` unchanged. The flashed bytes do not change.
 - Limit: memory only. A start after power-off in video takes what video had, as before.
+- Camera, 2026-12-29, card build c0d26956 (loader 07e13b68, no flash): FILM 1 in photo, COLOR 3 in video, photo shows
+  FILM 1 again. A COLOR picked in either mode stays on in the other, as on stock. No freeze.
 - `check.py video-pick-keeps-film` (FILM 1 in photo, COLOR 3 picked in video, photo shows FILM 1 again, video COLOR 1)
   and `video-pick-color` pass. Without `mode_load` the first fails.
 
